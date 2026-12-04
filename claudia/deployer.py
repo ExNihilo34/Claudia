@@ -1,0 +1,417 @@
+"""Deployer: backup, CURRENT repoint, restart, heartbeat watch and automatic rollback. No model."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from claudia import config
+from claudia.proposals import parse_ts
+
+log = logging.getLogger(__name__)
+
+HEARTBEAT_WINDOW = timedelta(minutes=15)
+POLL_SECONDS = 10.0
+KEEP_BACKUPS = 10
+
+
+class DeployError(Exception):
+    """A deploy or rollback was refused before anything changed."""
+
+
+@dataclass
+class DeployResult:
+    agent: str
+    ok: bool = False
+    rolled_back: bool = False
+    urgent: bool = False
+    dry_run: bool = False
+    old_version: str = ""
+    new_version: str = ""
+    old_current: str | None = None
+    new_current: str | None = None
+    backup: str | None = None
+    started_at: datetime | None = None
+    restarted_at: datetime | None = None
+    heartbeat_at: datetime | None = None
+    finished_at: datetime | None = None
+    message: str = ""
+    events: list[str] = field(default_factory=list)
+
+
+def _utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def heartbeat_time(path: Path) -> datetime | None:
+    path = Path(path)
+    if not path.is_file():
+        return None
+    try:
+        raw = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    ts = None
+    try:
+        data = json.loads(raw) if raw else None
+    except ValueError:
+        data = raw
+    if isinstance(data, dict):
+        for key in ("ts", "timestamp", "time", "last_beat", "heartbeat", "updated"):
+            if data.get(key):
+                ts = data[key]
+                break
+    elif isinstance(data, str):
+        ts = data
+    parsed = None
+    if ts is not None:
+        try:
+            parsed = parse_ts(ts)
+        except Exception:
+            parsed = None
+    if parsed is None:
+        try:
+            parsed = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+        except OSError:
+            return None
+    return _utc(parsed)
+
+
+def heartbeat_fresh(path: Path, since: datetime) -> bool:
+    beat = heartbeat_time(path)
+    return beat is not None and beat > _utc(since)
+
+
+def _current_file(entry: Any) -> Path:
+    cf = getattr(entry, "current_file", None)
+    if callable(cf):
+        cf = cf()
+    return Path(cf) if cf else Path(entry.folder) / "CURRENT"
+
+
+def _read_current(entry: Any) -> str | None:
+    path = _current_file(entry)
+    if path.is_file():
+        value = path.read_text(encoding="utf-8").strip()
+        return value or None
+    return None
+
+
+def _default_guard(registry: Any, settings: Any) -> Any:
+    from claudia.safety import FileGuard
+    base = Path(getattr(settings, "base_dir", None) or config.base_dir())
+    backups = Path(getattr(settings, "backups_dir", None) or base.parent / "backups")
+    specs_dir = Path(getattr(settings, "triumvirate_runs_dir", None) or base.parent / "Triumvirate_runs") / "specs"
+    return FileGuard(base, backups, registry, extra_dirs=[specs_dir], dry_run=config.is_dry_run())
+
+
+def _backups_dir(guard: Any, settings: Any) -> Path:
+    for obj in (settings, guard):
+        d = getattr(obj, "backups_dir", None) if obj is not None else None
+        if d:
+            return Path(d)
+    return config.base_dir().parent / "backups"
+
+
+def _history_path(guard: Any, settings: Any) -> Path:
+    d = getattr(settings, "evolve_dir", None) if settings is not None else None
+    if d:
+        return Path(d) / "deploys.json"
+    base = getattr(guard, "base", None) or config.base_dir()
+    return Path(base) / "evolve" / "deploys.json"
+
+
+def read_history(path: Path) -> dict:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def find_deploy(history_path: Path, proposal_id: str) -> dict | None:
+    for items in read_history(history_path).values():
+        for item in reversed(items):
+            if item.get("proposal_id") == proposal_id and item.get("ok"):
+                return item
+    return None
+
+
+def _break_room_id(settings: Any) -> int | None:
+    value = getattr(settings, "break_room_channel_id", None) if settings is not None else None
+    value = value or os.environ.get("BREAK_ROOM_CHANNEL_ID")
+    try:
+        return int(value) if value else None
+    except (TypeError, ValueError):
+        return None
+
+
+class _Ops:
+    """Shared helpers for deploy and rollback."""
+
+    def __init__(self, agent: str, registry: Any, kw: dict) -> None:
+        self.registry = registry
+        self.entry = registry.get(agent)
+        self.settings = kw.get("settings")
+        self.guard = kw.get("guard") or _default_guard(registry, self.settings)
+        if kw.get("proc") is None:
+            from claudia.process import ProcessControl
+            self.proc = ProcessControl()
+        else:
+            self.proc = kw["proc"]
+        self.messenger = kw.get("messenger")
+        self.store = kw.get("store")
+        self.state = kw.get("state")
+        self.limits = kw.get("limits")
+        self.clock: Callable[[], datetime] = kw.get("clock") or _now
+        self.sleep: Callable[[float], None] = kw.get("sleep") or time.sleep
+        self.claudia_channel = kw.get("claudia_channel_id")
+        self.dry_run = config.is_dry_run() or bool(getattr(self.guard, "dry_run", False))
+
+    def say(self, channel: int | None, text: str, key: str | None = None) -> None:
+        if self.messenger is None:
+            log.info("notice: %s", text)
+            return
+        try:
+            self.messenger.send(channel, text, key=key)
+        except Exception:
+            log.exception("could not post notice")
+
+    def save_state(self) -> None:
+        if self.state is not None and hasattr(self.state, "save"):
+            try:
+                self.state.save()
+            except Exception:
+                log.exception("state save failed")
+
+    def preflight(self) -> None:
+        missing = self.entry.missing_fields()
+        if missing:
+            raise DeployError(f"{self.entry.name}'s registry entry is missing: {', '.join(missing)}.")
+        if self.state is not None and self.state.is_blocked(self.entry.name):
+            raise DeployError(f"{self.entry.name} is on hold after a failed rollback; the owner must act first.")
+        if self.limits is not None:
+            self.limits.check_deploy(self.entry.name)
+
+    def set_current(self, value: str | None, target: Path | None) -> None:
+        path = _current_file(self.entry)
+        if value is None:
+            if path.exists():
+                self.guard.unlink(path)
+            return
+        self.guard.write_text(path, value + "\n")
+        if self.dry_run or target is None:
+            return
+        try:
+            ok = self.entry.current_folder().resolve() == target.resolve()
+        except OSError:
+            ok = False
+        if not ok and value != str(target):
+            self.guard.write_text(path, str(target) + "\n")
+
+    def wait_heartbeat(self, since: datetime) -> datetime | None:
+        deadline = since + HEARTBEAT_WINDOW
+        while True:
+            beat = heartbeat_time(self.entry.health_file())
+            if beat is not None and beat > _utc(since):
+                return beat
+            if self.clock() >= deadline:
+                return None
+            self.sleep(POLL_SECONDS)
+
+    def history(self) -> tuple[Path, dict]:
+        path = _history_path(self.guard, self.settings)
+        return path, read_history(path)
+
+    def save_history(self, path: Path, data: dict) -> None:
+        self.guard.write_text(path, json.dumps(data, indent=2, default=str))
+
+    def mark_proposal(self, proposal: Any, status: str, note: str) -> None:
+        if proposal is None:
+            return
+        proposal.set_status(status, note)
+        if self.store is not None:
+            self.store.save(proposal)
+
+    def restore(self, result: DeployResult, previous: str | None, why: str, proposal: Any) -> DeployResult:
+        """Put the previous CURRENT back and restart; urgent notice if that fails too."""
+        name = self.entry.name
+        self.set_current(previous, None)
+        result.rolled_back = True
+        result.events.append(f"restored CURRENT to {previous or '(registered folder)'}")
+        if self.state is not None:
+            self.state.record_graduation_event(name, clean=False)
+        self.mark_proposal(proposal, "rolled_back", why)
+        try:
+            restart_at = self.clock()
+            self.proc.restart(self.entry)
+            beat = None if self.dry_run else self.wait_heartbeat(restart_at)
+            if beat is None and not self.dry_run:
+                raise RuntimeError("no heartbeat after the rollback restart")
+        except Exception as exc:
+            result.urgent = True
+            if self.state is not None:
+                self.state.block_agent(name)
+            self.say(self.claudia_channel, f"URGENT: {name} rolled back but did not come back up ({exc}). "
+                     f"I will not touch {name} until you act.", key=f"urgent:{name}:{restart_at.isoformat()}")
+        self.say(self.claudia_channel, f"Rollback: {name} is back on {previous or 'its registered folder'} "
+                 f"({why}).", key=f"rollback:{name}:{self.clock().isoformat()}")
+        self.save_state()
+        return result
+
+
+def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None, proc: Any = None,
+           messenger: Any = None, proposal: Any = None, clock: Callable[[], datetime] | None = None,
+           sleep: Callable[[float], None] | None = None, store: Any = None, state: Any = None,
+           settings: Any = None, limits: Any = None, claudia_channel_id: int | None = None) -> DeployResult:
+    """Deploy a built version folder: backup, repoint CURRENT, restart, heartbeat watch, rollback on miss."""
+    ops = _Ops(agent, registry, dict(guard=guard, proc=proc, messenger=messenger, clock=clock, sleep=sleep,
+                                     store=store, state=state, settings=settings, limits=limits,
+                                     claudia_channel_id=claudia_channel_id))
+    ops.preflight()
+    entry = ops.entry
+    version_folder = Path(version_folder)
+    if not version_folder.is_dir():
+        raise DeployError(f"Version folder not found: {version_folder}")
+
+    from claudia.evolve import _VERSION_RE  # local import to avoid a cycle
+    m = _VERSION_RE.search(version_folder.name)
+    result = DeployResult(agent=entry.name, started_at=ops.clock(), dry_run=ops.dry_run)
+    result.old_version = entry.current_version() or "0.0.0"
+    result.new_version = m.group(0) if m else version_folder.name
+    previous = _read_current(entry)
+    result.old_current = previous
+    old_folder = entry.current_folder()
+    new_value = (version_folder.name if version_folder.parent.resolve() == Path(entry.folder).parent.resolve()
+                 else str(version_folder))
+    result.new_current = new_value
+
+    if ops.state is not None:
+        ops.state.start_deploy(entry.name)
+        ops.save_state()
+    try:
+        # 1. backup before any change
+        bdir = _backups_dir(ops.guard, ops.settings) / entry.name
+        stamp = _utc(result.started_at).strftime("%Y-%m-%d")
+        zip_path = bdir / f"{entry.name}_v{result.old_version}_{_utc(result.started_at):%Y-%m-%d_%H%M%S}.zip"
+        ops.guard.zip_folder(old_folder, zip_path)
+        result.backup = str(zip_path)
+        result.events.append(f"backup {zip_path.name}")
+        if bdir.is_dir():
+            zips = sorted(bdir.glob("*.zip"), key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
+            for old in zips[KEEP_BACKUPS:]:
+                ops.guard.unlink(old)
+
+        # 2. repoint CURRENT and restart
+        ops.set_current(new_value, version_folder)
+        hist_path, hist = ops.history()
+        record = {"from": previous, "to": new_value, "old_version": result.old_version,
+                  "new_version": result.new_version, "backup": result.backup,
+                  "proposal_id": getattr(proposal, "id", None),
+                  "tier": getattr(proposal, "tier", None), "ts": _utc(result.started_at).isoformat(),
+                  "ok": False}
+        hist.setdefault(entry.name, []).append(record)
+        ops.save_history(hist_path, hist)
+
+        if ops.dry_run:
+            ops.proc.restart(entry)
+            result.ok = True
+            result.message = f"[DRY RUN] Would deploy {entry.name} v{result.new_version}; nothing was changed."
+            result.finished_at = ops.clock()
+            return result
+
+        result.restarted_at = ops.clock()
+        restart_error = ""
+        try:
+            ops.proc.restart(entry)
+            beat = ops.wait_heartbeat(result.restarted_at)
+        except Exception as exc:
+            restart_error = str(exc)
+            beat = None
+        if beat is None:
+            why = (f"restart failed: {restart_error}" if restart_error
+                   else "no heartbeat within 15 minutes")
+            ops.restore(result, previous, why, proposal)
+            record["rolled_back"] = True
+            ops.save_history(hist_path, hist)
+            result.message = f"{entry.name} v{result.new_version} rolled back: {why}."
+            result.finished_at = ops.clock()
+            return result
+
+        # 3. success
+        result.heartbeat_at = beat
+        result.ok = True
+        record["ok"] = True
+        record["deployed_at"] = _utc(result.restarted_at).isoformat()
+        ops.save_history(hist_path, hist)
+        pid = getattr(proposal, "id", None) or "manual"
+        summary = (getattr(proposal, "change", "") or "manual deploy").replace("\n", " ")[:200]
+        line = f"- v{result.new_version} | {stamp} | {pid} | {summary}"
+        ops.guard.append(Path(entry.folder) / "CHANGELOG.md", line + "\n")
+        if proposal is not None:   # the measurement scheduler and !rollback read these
+            proposal.deployed_at = _utc(result.restarted_at).isoformat()
+            proposal.previous_folder = previous
+            proposal.version_folder = str(version_folder)
+        ops.mark_proposal(proposal, "shipped", f"v{result.new_version} deployed")
+        text = f"Shipped {entry.name} v{result.new_version} ({pid}): {summary}"
+        ops.say(_break_room_id(ops.settings), text, key=f"ship:br:{entry.name}:{result.new_version}")
+        ops.say(int(entry.channel_id) if entry.channel_id else None, text,
+                key=f"ship:ch:{entry.name}:{result.new_version}")
+        result.message = text
+        result.finished_at = ops.clock()
+        return result
+    finally:
+        if ops.state is not None:
+            ops.state.finish_deploy(entry.name)
+            ops.save_state()
+
+
+def rollback(agent: str, registry: Any, **kw: Any) -> DeployResult:
+    """Restore the CURRENT value from before the last deploy and restart the agent."""
+    ops = _Ops(agent, registry, kw)
+    missing = ops.entry.missing_fields()
+    if missing:
+        raise DeployError(f"{ops.entry.name}'s registry entry is missing: {', '.join(missing)}.")
+    if ops.limits is not None:
+        ops.limits.check_deploy(ops.entry.name)
+    hist_path, hist = ops.history()
+    items = hist.get(ops.entry.name) or []
+    # only deploys that actually went live can be undone; failed or already-restored ones are skipped
+    live = [i for i in items if i.get("ok") and not i.get("rolled_back")]
+    if not live:
+        raise DeployError(f"No previous version of {ops.entry.name} is recorded, so there is nothing to roll back to.")
+    last = live[-1]
+    result = DeployResult(agent=ops.entry.name, started_at=ops.clock(), dry_run=ops.dry_run,
+                          old_current=_read_current(ops.entry), new_current=last.get("from"))
+    proposal = kw.get("proposal")
+    if proposal is None and last.get("proposal_id") and ops.store is not None:
+        try:
+            proposal = ops.store.load(last["proposal_id"])
+        except Exception:
+            proposal = None
+    if ops.state is not None:
+        ops.state.start_deploy(ops.entry.name)
+    try:
+        ops.restore(result, last.get("from"), kw.get("reason", "rollback requested"), proposal)
+        if not ops.dry_run:
+            last["rolled_back"] = True
+            last["rolled_back_at"] = _utc(ops.clock()).isoformat()
+            ops.save_history(hist_path, hist)
+        result.ok = not result.urgent
+        result.message = f"{ops.entry.name} rolled back to {last.get('from') or 'its registered folder'}."
+        result.finished_at = ops.clock()
+        return result
+    finally:
+        if ops.state is not None:
+            ops.state.finish_deploy(ops.entry.name)
+            ops.save_state()

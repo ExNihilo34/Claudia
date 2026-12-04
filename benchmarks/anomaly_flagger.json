@@ -1,0 +1,42 @@
+{
+  "name": "AnomalyFlagger",
+  "package": "anomaly_flagger",
+  "version": "1.0.0",
+  "summary": "Flags unusual readings in a CSV of timestamped sensor values and reports them.",
+  "purpose": "Benchmark task for Triumvirate's self-improvement: a small decision-making agent with a backtest.",
+  "users": "Benchmark only.",
+  "functions": ["Load a CSV of readings", "Flag readings that deviate strongly from the recent rolling median", "Print a summary"],
+  "capabilities": ["Rolling-median anomaly detection", "Backtest against labelled sample data"],
+  "interface": {
+    "public_api": [
+      {"signature": "anomaly_flagger.core.load_readings(path: str) -> list[tuple[str, float]]", "behavior": "Reads timestamp,value rows; skips the header; raises ValueError on malformed rows with the line number."},
+      {"signature": "anomaly_flagger.core.flag_anomalies(values: list[float], window: int = 5, threshold: float = 3.0) -> list[int]", "behavior": "Indexes whose absolute deviation from the median of the previous `window` values exceeds threshold times the median absolute deviation of that window; the first `window` values are never flagged; ValueError if window < 2 or threshold <= 0."}
+    ],
+    "cli": [{"command": "python -m anomaly_flagger readings.csv --window 5 --threshold 3", "behavior": "Prints 'anomalies: N' then one 'timestamp value' line per flagged reading."}]
+  },
+  "requirements": [
+    {"id": "R1", "text": "load_readings returns (timestamp, value) tuples in file order and skips the header row.", "verification": "test"},
+    {"id": "R2", "text": "load_readings raises ValueError naming the line number for a malformed row.", "verification": "test"},
+    {"id": "R3", "text": "flag_anomalies never flags the first `window` values.", "verification": "test"},
+    {"id": "R4", "text": "flag_anomalies flags a value far outside the rolling median band and does not flag values inside it.", "verification": "test"},
+    {"id": "R5", "text": "flag_anomalies raises ValueError if window < 2 or threshold <= 0.", "verification": "test"},
+    {"id": "R6", "text": "When the median absolute deviation of a window is zero, any value different from the median is flagged.", "verification": "test"},
+    {"id": "R7", "text": "The CLI prints 'anomalies: N' followed by the flagged readings.", "verification": "test"}
+  ],
+  "targets": {"latency": "under 2 seconds for 100k rows"},
+  "side_effect_tier": 0,
+  "permissions": ["Read the CSV file given on the command line"],
+  "prohibited_actions": ["Network access", "Modifying the input file"],
+  "credentials": [],
+  "dependencies": [],
+  "data_handling": ["Readings are processed in memory only"],
+  "failure_handling": ["Missing file or malformed rows produce a clear error message and exit code 1"],
+  "backtest": {
+    "enabled": true,
+    "description": "Replays bundled labelled sample data (data/sample_labelled.csv with columns timestamp,value,is_anomaly) and measures detection quality.",
+    "command": "python -m anomaly_flagger.backtest",
+    "metrics": {"precision": ">=0.8", "recall": ">=0.8"}
+  },
+  "conditions_of_use": ["Benchmark task; not for production monitoring."],
+  "exclusions": ["No alerting, no plotting"]
+}

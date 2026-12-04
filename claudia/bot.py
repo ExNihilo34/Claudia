@@ -1,0 +1,345 @@
+"""Discord client: #claudia and #break-room only, card buttons, reaction fallback, schedulers."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from . import certification
+from .answers import answer
+from .commands import Context, handle_button, handle_command
+from .proposals import parse_ts
+
+log = logging.getLogger(__name__)
+
+TICK_SECONDS = 60
+MEASURE_AFTER = timedelta(days=7)
+CUSTOM_ID_RE = re.compile(r"^claudia:(approve|deny):([A-Za-z0-9_\-]+)$")
+APPROVE_EMOJI = {"\u2705", "\u2714\ufe0f", "\u2714", "\U0001F44D"}
+DENY_EMOJI = {"\u274c", "\u274e", "\U0001F44E"}
+
+
+def _shipped_at(p: Any) -> datetime | None:
+    for attr in ("shipped_at", "deployed_at"):
+        ts = parse_ts(getattr(p, attr, None))
+        if ts:
+            return ts
+    for item in reversed(getattr(p, "history", None) or []):
+        # history rows are {"ts", "from", "to", "note"}; older notes used "status"/"at"
+        if isinstance(item, dict) and (item.get("to") == "shipped" or item.get("status") == "shipped"):
+            return parse_ts(item.get("at") or item.get("ts") or item.get("time"))
+    return None
+
+
+def _make_view_factory(discord: Any):
+    def factory(proposal_id: str) -> Any:
+        view = discord.ui.View(timeout=None)
+        view.add_item(discord.ui.Button(label="Approve", style=discord.ButtonStyle.success,
+                                        custom_id=f"claudia:approve:{proposal_id}"))
+        view.add_item(discord.ui.Button(label="Deny", style=discord.ButtonStyle.danger,
+                                        custom_id=f"claudia:deny:{proposal_id}"))
+        return view
+    return factory
+
+
+def _card_owner(ctx: Context, cards: Any, message_id: int) -> str | None:
+    for p in ctx.store.all():
+        info = cards.get(p.id)
+        if info and int(info.get("message_id", 0)) == int(message_id):
+            return p.id
+    return None
+
+
+def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> None:
+    """One pass of the background jobs (blocking; run in a worker thread)."""
+    from .evolve import evolve_job
+    from .measure import measure
+    from .scribe import run_scribe
+    from .triage import promote_graduated, reminder_text, triage_pending
+
+    try:                                   # 3.0.0: watching continues even when frozen or stopped
+        from .watch import fleet_watch
+        fleet_watch(ctx, now)
+    except Exception:  # noqa: BLE001
+        log.exception("fleet watch failed")
+    if ctx.limits.stopped():
+        return
+    try:
+        for p in certification.expire_stale(ctx.store, now):
+            ctx.say(f"{p.id} expired: not certified within 48 h.")
+    except Exception:  # noqa: BLE001
+        log.exception("certification expiry failed")
+
+    if messages is not None and ctx.state.due("scribe", now, 24):
+        try:
+            if not ctx.limits.frozen():
+                written = run_scribe(messages, ctx.store, ctx.ledger, ctx.registry, now)
+                for p in written:
+                    if certification.needs_certification(p, ctx.registry):
+                        certification.request(p, ctx.registry, ctx.messenger, ctx.store,
+                                              channel_id=ctx.break_room_channel_id, now=now)
+            ctx.state.mark_run("scribe", now)
+            ctx.state.save()
+        except Exception:  # noqa: BLE001
+            log.exception("scribe pass failed")
+
+    if not ctx.limits.frozen():
+        try:
+            triage_pending(ctx.store, ctx.ledger, ctx.registry, ctx.state, messenger=ctx.messenger,
+                           channel_id=ctx.claudia_channel_id, config_dir=ctx.config_dir, now=now)
+        except Exception:  # noqa: BLE001
+            log.exception("triage failed")
+        try:
+            for p in promote_graduated(ctx.store, ctx.state, now):
+                ctx.say(f"{p.id} approved automatically (graduated Tier 1, no cross in 24 h).")
+        except Exception:  # noqa: BLE001
+            log.exception("graduation promotion failed")
+
+    if ctx.state.due("reminder", now, 24):
+        try:
+            text = reminder_text(ctx.store)
+            if text:
+                ctx.say(text, key=f"reminder-{now:%Y-%m-%d}")
+            ctx.state.mark_run("reminder", now)
+            ctx.state.save()
+        except Exception:  # noqa: BLE001
+            log.exception("reminder failed")
+
+    for p in ctx.store.by_status("shipped"):
+        when = _shipped_at(p)
+        if when and now - when >= MEASURE_AFTER and not getattr(p, "measurement", None):
+            try:
+                measure(p, ctx, now)
+            except Exception:  # noqa: BLE001
+                log.exception("measurement of %s failed", p.id)
+
+    if ctx.limits.frozen() or ctx.limits.in_flight() or ctx.limits.deploys_in_progress():
+        return
+    for p in ctx.store.by_status("approved"):
+        if ctx.state.is_blocked(p.target_agent):
+            continue
+        # The build (10-40 min) and the deploy's heartbeat wait (up to 15 min) run in their own thread, so
+        # certification expiry, Scribe, triage, reminders and measurement keep their 60 s rhythm meanwhile.
+        # The in_flight gate above keeps it to one job at a time.
+        ctx.spawn(lambda p=p: _run_evolve(p, ctx), f"evolve-{p.id}")
+        break
+
+
+def _run_evolve(p: Any, ctx: Context) -> None:
+    from .evolve import evolve_job
+
+    try:
+        evolve_job(p, ctx)
+    except Exception as exc:  # noqa: BLE001
+        # Mark it so the scheduler does not retry the same failure every minute; the owner can !approve again.
+        log.warning("evolve of %s not started: %s", p.id, exc)
+        try:
+            fresh = ctx.store.load(p.id)
+            if fresh.status in ("approved", "building"):
+                fresh.set_status("escalated", f"could not run: {exc}")
+                ctx.store.save(fresh)
+        except Exception:  # noqa: BLE001
+            log.exception("could not mark %s", p.id)
+        ctx.say(f"Could not run {p.id}: {exc}. Fix the cause, then !approve {p.id} to try again.",
+                key=f"evolve-refused-{p.id}")
+
+
+def run_bot(ctx: Context) -> None:
+    import discord
+
+    from .discord_io import CardIndex, DiscordMessenger
+
+    token = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
+    if not token:
+        raise SystemExit("DISCORD_BOT_TOKEN is missing in .env; run 'python -m claudia doctor'.")
+
+    intents = discord.Intents.default()
+    intents.message_content = True
+    intents.members = True
+    intents.reactions = True
+    client = discord.Client(intents=intents)
+    cards = CardIndex(Path(ctx.settings.base_dir) / "state_cards.json", guard=ctx.guard)
+    messenger = DiscordMessenger(client, ctx.claudia_channel_id, cards=cards,
+                                 view_factory=_make_view_factory(discord))
+    # 3.1.0: everything said in #claudia is also kept in logs/said.jsonl, so the Claudia app can show it.
+    from . import inbox as _inbox
+    home_dir = Path(ctx.settings.base_dir)
+    ctx.messenger = _inbox.Tee(messenger, home_dir, ctx.claudia_channel_id)
+    messenger = ctx.messenger
+    work_lock = asyncio.Lock()
+    allowed = {ctx.claudia_channel_id, ctx.break_room_channel_id}
+
+    async def run_blocking(fn, *args):
+        async with work_lock:
+            return await asyncio.to_thread(fn, *args)
+
+    async def fetch_break_room(hours: float = 24) -> list[dict] | None:
+        channel = client.get_channel(ctx.break_room_channel_id) if ctx.break_room_channel_id else None
+        if channel is None:
+            return None
+        after = datetime.now(timezone.utc) - timedelta(hours=hours)
+        out: list[dict] = []
+        try:
+            async for m in channel.history(limit=500, after=after, oldest_first=True):
+                out.append({"id": str(m.id), "author": m.author.display_name, "author_id": str(m.author.id),
+                            "text": m.content, "content": m.content, "ts": m.created_at.isoformat(),
+                            "created_at": m.created_at.isoformat()})
+        except Exception as exc:  # noqa: BLE001
+            log.warning("could not read #break-room: %s", exc)
+            return None
+        return out
+
+    async def scheduler() -> None:
+        await client.wait_until_ready()
+        while not client.is_closed():
+            try:
+                now = ctx.now()
+                msgs = await fetch_break_room() if ctx.state.due("scribe", now, 24) else []
+                await run_blocking(scheduler_tick, ctx, msgs, now)
+            except Exception:  # noqa: BLE001
+                log.exception("scheduler tick failed")
+            await asyncio.sleep(TICK_SECONDS)
+
+    ignored_channels: set[int] = set()
+    started = {"done": False}        # on_ready fires again after every reconnect; schedulers start once
+
+    # A job or deploy that was running when Claudia last stopped cannot be finished by this process.
+    stale = ctx.state.reset_transient()
+    if stale:
+        log.warning("Cleared stale state from the previous run: %s", stale)
+
+    # Claudia's own heartbeat (the Deployer watches it when she is the one being deployed).
+    try:
+        from . import heartbeat as _heartbeat
+        from . import __version__ as _claudia_version
+        _heartbeat.start(Path(ctx.settings.base_dir), str(_claudia_version))
+    except Exception:  # noqa: BLE001
+        log.exception("Claudia's own heartbeat did not start")
+
+    # 3.1.0: the app inbox. Its own thread, so the app's buttons work even while Discord is unreachable.
+    try:
+        _inbox.start(ctx, home_dir)
+    except Exception:  # noqa: BLE001
+        log.exception("the app inbox did not start")
+
+    # 3.2.0: Claudia's seat in the agents' meeting room (claudia/meeting.py + the shared claudia/partners.py).
+    seat: dict[str, Any] = {"partner": None}
+    no_pings = discord.AllowedMentions.none()
+
+    async def _post_room(text: str) -> bool:
+        """Post one line of the room's talk in #meeting_room; False when the channel is missing or refuses."""
+        from . import meeting as _meeting
+        partner = seat["partner"]
+        channel = _meeting.find_room_channel(client.guilds,
+                                             getattr(partner, "folder", None), client.get_channel)
+        if channel is None:
+            return False
+        try:
+            await channel.send(text[:1900], allowed_mentions=no_pings)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            log.warning("could not post in #meeting_room (%s)", type(exc).__name__)
+            return False
+
+    def _start_meeting_room() -> None:
+        from . import meeting as _meeting
+        try:
+            partner = _meeting.build(ctx, asyncio.get_running_loop(), _post_room)
+        except Exception:  # noqa: BLE001
+            log.exception("the meeting room seat did not start")
+            return
+        if partner is None:
+            log.info("Meeting room: Claudia stays out (CLAUDIA_MEETING_ROOM=0, or a dry run).")
+            return
+        seat["partner"] = partner
+        asyncio.create_task(_meeting.run_forever(partner, client.is_closed))
+        log.info("Meeting room: Claudia has her seat (%s).", partner.folder)
+
+    @client.event
+    async def on_ready() -> None:
+        log.info("Claudia connected as %s", client.user)
+        if started["done"]:
+            log.info("Reconnected to Discord; schedulers already running.")
+            return
+        started["done"] = True
+        try:
+            from . import __version__ as _v
+            messenger.send(ctx.claudia_channel_id, f"Claudia v{_v} up")
+            if stale:
+                messenger.send(ctx.claudia_channel_id,
+                               "Note: " + stale + " It was interrupted when I last stopped; check the run folder "
+                               "or proposal before starting it again.")
+        except Exception:  # noqa: BLE001
+            log.exception("could not post the startup line")
+        names = ", ".join(g.name for g in client.guilds) or "none"
+        log.info("Servers: %s | listening in #claudia=%s and #break_room=%s",
+                 names, ctx.claudia_channel_id, ctx.break_room_channel_id)
+        if not client.guilds:
+            log.warning("Claudia is not in any Discord server yet: invite her bot to your Discord server.")
+        asyncio.create_task(messenger.run_pump())
+        asyncio.create_task(scheduler())
+        _start_meeting_room()
+
+    @client.event
+    async def on_message(message: Any) -> None:
+        if message.author == client.user:
+            return
+        if message.channel.id not in allowed:
+            if message.channel.id not in ignored_channels:  # once per channel, so a wrong id is easy to spot
+                ignored_channels.add(message.channel.id)
+                log.info("Ignoring channel %s (#%s): not #claudia or #break_room",
+                         message.channel.id, getattr(message.channel, "name", "?"))
+            return
+        try:
+            if message.channel.id == ctx.claudia_channel_id:
+                text = message.content.strip()
+                if text.startswith("!") or str(message.author.id) == str(os.environ.get("OWNER_DISCORD_ID", "")):
+                    _inbox.record(home_dir, "owner" if str(message.author.id) == str(os.environ.get("OWNER_DISCORD_ID", ""))
+                                  else str(getattr(message.author, "display_name", "someone")), text, via="discord")
+                if text.startswith("!"):
+                    reply = await asyncio.to_thread(handle_command, text, message.author.id, ctx)
+                elif text and str(message.author.id) == str(os.environ.get("OWNER_DISCORD_ID", "")):
+                    reply = await asyncio.to_thread(answer, text, ctx)
+                else:
+                    return
+                messenger.send(ctx.claudia_channel_id, reply)
+            elif message.channel.id == ctx.break_room_channel_id:
+                # Data only: certification answers from registered agent bots. Never commands.
+                await asyncio.to_thread(certification.handle_message, message.content,
+                                        message.author.id, ctx.registry, ctx.store)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("message handler failed")
+            messenger.send(ctx.claudia_channel_id, f"Something went wrong ({type(exc).__name__}); see logs.")
+
+    @client.event
+    async def on_interaction(interaction: Any) -> None:
+        data = getattr(interaction, "data", None) or {}
+        match = CUSTOM_ID_RE.match(str(data.get("custom_id", "")))
+        if not match:
+            return
+        approve = match.group(1) == "approve"
+        reply = await asyncio.to_thread(handle_button, match.group(2), approve, interaction.user.id, ctx)
+        try:
+            await interaction.response.send_message(reply, ephemeral=True)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("interaction reply failed: %s", exc)
+
+    @client.event
+    async def on_raw_reaction_add(payload: Any) -> None:
+        if payload.channel_id != ctx.claudia_channel_id or (client.user and payload.user_id == client.user.id):
+            return
+        emoji = str(payload.emoji)
+        if emoji not in APPROVE_EMOJI and emoji not in DENY_EMOJI:
+            return
+        pid = await asyncio.to_thread(_card_owner, ctx, cards, payload.message_id)
+        if not pid:
+            return
+        reply = await asyncio.to_thread(handle_button, pid, emoji in APPROVE_EMOJI, payload.user_id, ctx)
+        messenger.send(ctx.claudia_channel_id, reply)
+
+    client.run(token, log_handler=None)

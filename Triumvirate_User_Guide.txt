@@ -1,0 +1,935 @@
+==============================================================================
+                         TRIUMVIRATE - USER GUIDE
+                     Version 1.2.0 (the builder is now 1.3.0)
+          Builds tested AI agents with Claude, Gemini and ChatGPT
+          Revised October 31, 2026: web interface, stronger council,
+                        leaner tokens, caps unchanged
+==============================================================================
+
+NOTE FOR THIS PUBLIC COPY
+Triumvirate now lives inside Claudia (the triumvirate\ folder next to
+claudia\). Setup is in README.md. Where this guide says
+C:\AI Agent\Triumvirate, read "Claudia's folder"; the API keys go in
+Claudia's .env; setup_triumvirate.bat is now setup_and_test.bat. The
+advisory council's records mentioned below are not part of this copy.
+
+CONTENTS
+  1. What Triumvirate does
+  2. Where everything is
+  3. Services you need (and what they cost)
+  4. First-time setup, step by step
+  5. Before your first paid build (read this once)
+  6. Building a new agent
+  6a. The web interface (new in 1.2)
+  7. Attaching files (existing agents, documents, data)
+  8. Costs: the estimate before, the total after, weekly limits
+  9. What you get when an agent is finished
+ 10. When Triumvirate stops and asks you (escalations)
+ 11. Improving an agent later, and backtesting
+ 12. How Triumvirate improves itself
+ 13. Changing settings (models, budgets, limits)
+ 14. Safety and privacy: what is protected and what is not
+ 15. Troubleshooting
+ 16. Honest limitations
+ 17. What changed in version 1.1
+ 18. What changed in version 1.2
+
+==============================================================================
+1. WHAT TRIUMVIRATE DOES
+==============================================================================
+
+You describe the AI agent you want in an ordinary conversation. Behind a
+reply that brings something new, three AI models (Claude, Gemini and
+ChatGPT) give their advice and Triumvirate merges it into one answer; when
+you are only answering a question or confirming, Triumvirate answers
+directly (section 6). When the idea is clear, Triumvirate
+shows you a detailed description of the proposed agent - its functions,
+capabilities, specifications and conditions of use - together with a cost
+estimate, and asks: "Begin building this agent? [y/n]".
+
+If you say yes, Triumvirate runs a seven-stage production line based on an
+AI agent production workflow:
+
+  Stage 0  ChatGPT writes the tests first, from the agreed description,
+           including a hidden set the code-writer never sees. Gemini checks
+           that every requirement is tested. The tests are then locked.
+  Stage 1  Claude writes the code and fixes its own failing tests.
+  Stage 2  Gemini reviews the code independently (it only reports problems).
+  Stage 3  Claude fixes the problems; Gemini checks every fix.
+  Stage 4  ChatGPT runs every test twice (to catch unreliable behaviour),
+           runs the backtest if the agent has one, and debugs failures.
+  Stage 5  Gemini reviews every change ChatGPT made.
+  Stage 6  Triumvirate packages the agent, writes its user guide, and tells
+           you where it is, how to start it, which keys it needs, and what
+           the build cost against the estimate.
+
+No AI ever approves its own work, and you stay in charge: if something cannot
+be fixed within the set number of attempts, Triumvirate stops and asks you.
+"Passed" means every locked test was actually collected, ran and passed; a
+skipped or missing test blocks the release.
+
+==============================================================================
+2. WHERE EVERYTHING IS
+==============================================================================
+
+  Claudia's folder                   the program (the builder is its
+                                     triumvirate\ folder)
+  Claudia's folder\.env              your API keys (copy .env.example)
+  Claudia's folder\config\triumvirate.toml
+                                     settings: models, prices, budgets, limits
+  ..\Triumvirate_runs\               one folder per session (work in progress,
+                                     logs, saved specifications), next to
+                                     Claudia's folder. Kept OUTSIDE it on
+                                     purpose: see 14.
+  Claudia's folder\memory\          spending history, lessons learned, cost
+                                     calibration
+  ..\<AgentName>\                    each finished agent, next to Claudia's
+                                     folder
+  ..\Guides\                         user guides (one per agent)
+
+Double-click files in Claudia's folder:
+  setup_and_test.bat       one-time setup (safe to run again); says plainly
+                           whether the tests passed on your PC
+  check_setup.bat          checks your keys and pings all eight AI models
+                           once (a few cents)
+  demo_offline.bat         free practice run with simulated AI (no keys). It
+                           always builds the same small WordCount demo agent,
+                           whatever you type: it rehearses the screens, not
+                           the real models.
+  run_pilot.bat            the recommended FIRST PAID BUILD: a tiny rehearsal
+                           agent, capped at $4 for that build only (section 5)
+  start_triumvirate.bat    start a conversation and build an agent (text)
+  start_triumvirate_ui.bat the same, in your web browser (section 6a)
+  upgrade_agent.bat        drag an agent folder onto it to improve that agent
+  resume_run.bat           continue a build that stopped and asked you
+  show_weekly_usage.bat    this week's spending per AI model
+
+Typing commands yourself: open a command window in the Triumvirate folder
+(in File Explorer, click the address bar, type cmd, press Enter), then type
+.venv\Scripts\activate.bat and press Enter. Every command in this guide is
+written as "python -m triumvirate ..." and works in that window. (Use the
+.bat file: PowerShell blocks the other activate script on a standard
+Windows setup.)
+
+==============================================================================
+3. SERVICES YOU NEED (AND WHAT THEY COST)
+==============================================================================
+
+IMPORTANT: a ChatGPT Plus, Claude Pro or Gemini subscription does NOT include
+API access. The API is a separate, pay-as-you-go account with each company.
+You add a payment method and are charged per use (prices per 1 million
+"tokens"; 1 million tokens is roughly 750,000 words).
+
+REQUIRED
+--------
+1) Python 3.11 or newer                                         Free
+   https://www.python.org/downloads/
+   On the installer's first screen tick "Add python.exe to PATH".
+
+2) Anthropic API account (Claude)                       Pay as you go
+   https://console.anthropic.com  ->  Settings -> API Keys -> Create Key
+   Add credits/payment under Billing, and SET A MONTHLY SPEND LIMIT there
+   (step 2 of setup): it is your second safety net behind Triumvirate's own.
+   Used for: planning and writing the code, the council seat, the reply you
+   read each turn and the specification (Claude Opus 5.5), fixing review
+   findings (Claude Sonnet 5.5), and the small jobs - triage, JSON repair
+   and lessons learned (Claude Haiku 5.5).
+   Prices per 1M tokens (input / output):
+     Claude Opus 5.5     $4.00 / $20.00   (cached input $0.20)
+     Claude Sonnet 5.5   $2.00 / $10.00   (cached input $0.10)
+     Claude Haiku 5.5    $0.10 /  $0.50
+   Claude 5.5 models "think" before answering; the thinking is billed as
+   output tokens. Triumvirate sets how much they think per job (the effort
+   setting) and includes it in the estimate.
+
+3) OpenAI API account (ChatGPT models)                  Pay as you go
+   https://platform.openai.com/api-keys  ->  Create new secret key
+   Add a payment method under Settings -> Billing; set a monthly budget
+   under Settings -> Limits.
+   Used for: writing the tests (GPT-5.6 Terra), debugging (Terra, and
+   GPT-5.6 Sol for hard cases), the council seat (GPT-5.6 Sol) and the
+   feasibility check of the specification (GPT-5.6 Luna).
+   Prices per 1M tokens (input / output), from OpenAI's own model pages on
+   October 25, 2026:
+     GPT-5.6 Terra       $2.00 / $12.00   (cached input $0.20)
+     GPT-5.6 Luna        $0.20 /  $1.20   (cached input $0.02)
+     GPT-5.6 Sol         $4.00 / $20.00   (cached input $0.40) promotional
+                         price "at least through November 21, 2026"; after
+                         that date Triumvirate assumes the earlier list price
+                         ($5.00 / $30.00) until you update the settings.
+   Note: OpenAI's catalogue now lists the GPT-6 family as its main models.
+   The three GPT-5.6 models still have their own pages, but check_setup.bat
+   is how you find out whether your account can use them (if not, see 15).
+
+4) Google Gemini API key                                Pay as you go
+   https://aistudio.google.com/apikey  ->  Create API key
+   Turn on billing for the key's project in Google AI Studio to get the paid
+   tier. (The free tier has low rate limits, and Google may use free-tier
+   data to improve its products.)
+   Used for: independent code review and the council seat (Gemini 4 Argon),
+   checking test coverage, checking the specification and reading your
+   attached files once (Gemini 3.8 Flash).
+   Prices per 1M tokens (input / output):
+     Gemini 4 Argon      $2.00 / $10.00 until Nov 30, 2026,
+                         then $4.00 / $20.00
+     Gemini 3.8 Flash    $0.75 /  $3.75 until Dec 31, 2026,
+                         then $1.50 /  $7.50
+   (Triumvirate switches to the later prices automatically on those dates.)
+
+OPTIONAL
+--------
+- Any keys, webhooks or connectors the agents YOU build need (for example a
+  Discord bot token or a broker account). Each finished agent's guide lists
+  exactly which ones and where to get them.
+
+ESTIMATED COST OF USING TRIUMVIRATE
+-----------------------------------
+These figures come from Triumvirate's own cost model. UNTIL YOU HAVE DONE A
+REAL BUILD, THE MODEL IS UNCALIBRATED: nobody has yet compared it with a
+real bill. After each real build Triumvirate records estimate-versus-actual
+and shows you, on every later estimate screen, how far off it has been. The
+only enforced number is the run budget cap ($20 per build by default).
+
+  Planning conversation        about $0.03-0.06 per message
+                               typical whole conversation: $0.25-0.60
+  Reading attached files       up to about $0.10 per set of attachments
+  Building a small agent       expected ~$1.10   (model range $0.70-2.10)
+    (a few functions, ~8 files)
+  Building a medium agent      expected ~$1.35   (model range $0.95-2.45)
+    (with a backtest, ~10 files)
+  Building a large agent       expected ~$2.50   (model range $1.80-4.50)
+    (spends money / trades, ~23 files, backtest)
+  Re-checking an agent         $0.00 (backtest runs on your PC, no AI)
+  check_setup.bat (ping)       about $0.02-0.10 (eight tiny calls)
+  Self-improvement benchmark   capped at $20 per session by default
+    (improve auto)             (builds 2 test agents with 4 setups) - rare
+
+  Typical total per new agent, conversation included: about $1.25-3.50.
+  Hard ceiling per build: $20 (the run budget; you can change it).
+
+WEEKLY SPENDING BY MODEL (Triumvirate's own limits, enforced)
+-------------------------------------------------------------
+Expected spend for one medium agent (conversation + build) and the default
+weekly limit for each model:
+
+  Model              Job                          Per agent   Weekly limit
+  -----------------  ---------------------------  ---------   ------------
+  claude-opus-5-5    plans and writes the code        $0.84         $25.00
+  claude-sonnet-5-5  conversation, spec, fixes        $0.35         $10.00
+  gpt-5.6-terra      writes tests, debugs             $0.24         $10.00
+  gemini-4-argon     reviews code                     $0.17         $10.00
+  gemini-3.8-flash   advice, coverage, file reading   $0.05          $3.00
+  gpt-5.6-luna       advice, feasibility check        $0.02          $3.00
+  gpt-5.6-sol        hard debugging (only if needed)  $0.00         $15.00
+  claude-haiku-5-5   lessons learned                 <$0.01          $1.00
+
+With these limits you could build roughly 25-30 medium agents a week before
+a limit stops you (Opus runs out first). If every limit were used up, the
+most Triumvirate could spend in one week is $77. Every model named in the
+settings must have a weekly limit; Triumvirate refuses to start otherwise.
+
+==============================================================================
+4. FIRST-TIME SETUP, STEP BY STEP
+==============================================================================
+
+1. Install Python 3.11+ (see section 3). Tick "Add python.exe to PATH".
+2. Create the three API keys (section 3) and add billing to each account.
+   Set a monthly spend limit in each company's console: it is a real second
+   safety net, because Triumvirate's own caps can only count what it knows
+   it spent.
+3. Open Claudia's folder and double-click setup_and_test.bat.
+   It creates a private Python environment, installs everything, runs
+   Triumvirate's own tests (offline, free, one to three minutes), and creates
+   a file named .env. At the end it says in words whether the tests passed.
+   If it says they FAILED, do not start a paid build; show the window to your
+   assistant.
+4. Right-click .env -> Open with -> Notepad. Paste each key after its = sign:
+       ANTHROPIC_API_KEY=sk-ant-...
+       OPENAI_API_KEY=sk-...
+       GEMINI_API_KEY=AIza...
+   Save and close. Never share this file.
+5. Double-click demo_offline.bat to see a whole build with simulated AI, for
+   free. It proves the Windows side works (folders, paths, the test runner).
+6. Double-click check_setup.bat. It checks the keys and sends one tiny
+   request to each of the eight configured models with that model's real
+   settings, and prints one line per model: ok, or FAILED with the vendor's
+   message sorted into "key rejected", "request rejected" or "busy". It costs
+   a few cents. "Everything looks ready." means you are set.
+
+==============================================================================
+5. BEFORE YOUR FIRST PAID BUILD (READ THIS ONCE)
+==============================================================================
+
+Triumvirate's own tests use simulated models only. The advisory council
+that reviewed it (seven seats, two rounds; its record is not part of this
+public copy) voted 6 to 1 for this order:
+
+GATE 1 - before the first paid build
+1. demo_offline.bat (free) and check_setup.bat (cents) - sections 4.5, 4.6.
+   check_setup.bat pings all eight models with each job's own settings; a
+   FAILED line is fixed in the settings file before anything is paid for.
+2. run_pilot.bat: a first real build of something small that is NOT one of
+   your real agents. It builds benchmarks\pilot_tier1.json, a tiny tier-1
+   "task notifier" with two third-party packages (requests, python-dotenv),
+   one setting in its own .env file, a mocked webhook and a small offline
+   backtest, so it rehearses exactly the paths your real agents will use.
+   The run cap is $4 for that build only (the council's rule: $3, or $4 when
+   the high estimate is above $3; it is $3.07). Expected cost about $1.70.
+   Your normal cap is not changed.
+3. The first paid build shows a one-time notice (five plain-language points;
+   the same ones listed below) and asks you to type yes. It is shown once;
+   your yes is recorded in memory\acknowledgement.json with the date.
+4. Read the release screen: CHECKS (every locked test ran), NETWORK GUARD
+   (how many times the agent's tests tried to reach the internet or an
+   outside .env - expected: none), and the cost: estimated versus actual.
+   If the build stops at the $4 cap near the end, that is a data point, not
+   a failure: resume_run.bat, or
+     python -m triumvirate resume <run id> --cap 6
+5. Then build your real agents, simplest first (an agent that only reads and
+   reports before one that spends money; a trading agent last, and always in
+   dry-run first).
+
+GATE 2 - before your first real agent is released or an existing agent is
+attached, and all of it before the trading agent: these are already in
+version 1.1 (section 17): backtests run in a copy without your .env; a
+released agent's setup_and_test.bat runs in dry-run with secrets blanked;
+timeouts kill the whole process tree; you confirm the safety level of every
+agent; keep any trading agent's credentials outside your agents' folders.
+What the council left for after the first three builds: switching the
+network guard from "record" to "refuse" for everyday agents (section 13).
+
+Things you are accepting when you type yes on the first paid build - the
+same five points the screen shows, in plain words:
+1. COST. The estimate has been checked against 0 real builds. It is probably
+   low for the Claude parts. The numbers that actually stop a build are the
+   run cap ($20 unless you change it; $4 for the pilot) and the weekly caps
+   ($77 in total). You see "estimated vs actual" when the build finishes.
+2. YOUR KEYS AND YOUR PC. Code written by the AI runs on this PC as you while
+   it is being tested. Your API keys are removed from its environment, but
+   it can read files outside Triumvirate's run folder and use your internet
+   connection. Triumvirate blocks the common accidents (section 14) and
+   three companies' models check each other; nothing stops code that is
+   written to misbehave. Keep any trading agent's passwords outside the
+   folder tree your agents live in. A second Windows user account for Triumvirate is
+   the only real wall Windows offers; it is optional.
+3. PACKAGES. The AI chooses Python packages and installs them from the
+   public internet into a folder for each agent.
+4. WHEN A BUILD STOPS FOR QUALITY REASONS (findings remain, tests still
+   fail), the screen gives you evidence you cannot judge alone: paste
+   ESCALATION.md to your AI assistant. Money, key and limit stops you can
+   fix yourself; the screen names the file and line.
+5. WINDOWS. Triumvirate has never run on a Windows PC before yours. Run
+   demo_offline.bat first (free). Progress is saved after every stage, so
+   closing the window is safe.
+
+==============================================================================
+6. BUILDING A NEW AGENT
+==============================================================================
+
+1. Double-click start_triumvirate.bat (or start_triumvirate_ui.bat for the
+   web interface, section 6a; the steps are the same).
+2. Describe what you want in plain words, for example:
+     "An agent that checks three websites I name every Sunday and
+      sends me a Discord summary of what changed."
+3. Answer the follow-up questions; at most three come at a time. Your first
+   message, and every message that brings something new (a goal, a feature,
+   a rule, a service, a question about risks or options), goes to all three
+   advisors - Claude Opus 5.5, Gemini 4 Argon and GPT-5.6 Sol, each company's
+   most capable model - and Triumvirate (Claude Opus 5.5) merges their notes
+   into one reply. A message that only answers a question, confirms, picks
+   an option or gives a value is answered by Triumvirate directly, which
+   costs about a quarter as much. A tiny model (Claude Haiku, a tenth of a
+   cent) makes that call; "yes", "no", "2" and "skip" never even reach it.
+   The status line says which happened ("Claude, Gemini and ChatGPT are
+   considering your message" or "answering directly"), /cost shows the
+   count, and you can overrule it: type /council before a message to convene
+   all three anyway, or /quick to skip them once. Section 13 shows how to
+   make every turn convene the council, as version 1.1 did.
+4. When Triumvirate says it has enough, type /done. Claude Opus 5.5 then
+   writes the full specification from everything you said.
+5. Two AIs check the specification for gaps. If they find any, you are asked
+   a few plain-language questions (you can type 'skip' to let Triumvirate
+   choose sensible defaults).
+6. You are asked one safety question: will this agent spend money, place
+   orders or trades, or send messages for you? Your answer can raise the
+   agent's safety level (which adds dry-run, limits, approvals and a kill
+   switch to its contract); it is never lowered automatically.
+7. Read the description: functions, capabilities, specifications,
+   requirements, conditions of use, permissions, keys needed. Then read the
+   cost estimate and the weekly-limit check below it.
+8. If a model you need is already over its weekly limit, or the run cap is
+   below the expected cost, Triumvirate refuses to start and says why. Fix
+   the setting and try again. Otherwise type y to build, or n. If you say n,
+   the specification is saved and you can build it later with the command
+   Triumvirate prints.
+9. A real build usually takes 10-40 minutes. You can leave it running.
+
+Commands you can type during the conversation:
+  /attach <path>   attach a file or folder (see section 7)
+  /files           list attachments         /detach <n>  remove one
+  /base <n|none>   choose which attached agent to improve
+  /spec            show the current draft   /cost        spending so far
+  /council         convene all three advisors on your next message
+  /quick           skip the advisors on your next message
+  /done            finish and write the full specification
+  /quit            leave without building
+  """              start or end a multi-line message (for pasting text)
+
+The conversation is saved after every reply (Triumvirate_runs\<run>\
+conversation.json), so a crash or a closed window does not lose your
+answers.
+
+==============================================================================
+6a. THE WEB INTERFACE (NEW IN 1.2)
+==============================================================================
+
+Double-click start_triumvirate_ui.bat. A black window prints an address
+such as http://127.0.0.1:8765/?token=... and your browser opens it. Keep
+that window open while you use the interface; close it (or press Ctrl+C in
+it) to stop. A build that is running when you close it keeps its saved
+progress and can be resumed, like a closed command window.
+
+What the pages show:
+  Overview   this week's spending per company (three pillars: Claude,
+             Gemini, ChatGPT, each divided by model, against the weekly
+             caps), whether your keys are present, how many lessons and real
+             builds exist, the recent builds, and buttons to start.
+  Plan       the conversation. The right-hand column shows the draft
+             specification updating as you talk (changed fields light up)
+             and the cost so far; the strip at the top shows who is "in the
+             room" for each reply - the three advisors lit up, or Triumvirate
+             alone - and why. The questions Triumvirate asks (the safety
+             question, the contract questions, the one-time notice, "Begin
+             building?") appear as cards with buttons, worded exactly as on
+             the command line. Attach files with the "Attach a file or
+             folder" button (it opens a folder picker) or by typing /attach.
+             Below the form you can build any saved specification, see its
+             estimate first, and run the pilot.
+  Build      appears when a build starts: the seven stages as a track with
+             the active one glowing, the live log, the cost so far against
+             the run cap as a ring, and the estimate. If the build stops to
+             ask you, a red card shows the reason, the evidence and the
+             recommended next step, with a box for your guidance and a
+             "Resume this run" button. When the agent is ready, a green card
+             shows where it is, its guide, the checks and the cost against
+             the estimate.
+  Builds     every run folder: status, stage, cost; open one to read its
+             contract, review, verification, cost report and manifest, or
+             to resume it.
+  Spending   this week per model against the caps, all time by model and by
+             session, what prompt caching saved, and what the version 1.2
+             economy measures did (advisor turns answered directly, cheap
+             repairs, trimmed fix prompts).
+  Lessons    the lessons learned, routing statistics, adopted variants (with
+             an undo button) and the estimate's track record.
+  Settings   everything in triumvirate.toml, read-only, with a button that
+             opens the file in Notepad (asked for by name, since Windows has
+             no default program for .toml files). Edits take effect at the
+             next conversation or build; the window need not be restarted.
+
+Safety of the interface: it listens only on your own PC (127.0.0.1), never
+on the network; every request must carry the key printed in the window, so
+a web page you happen to have open cannot drive Triumvirate; it needs no new
+packages. The simulation switch on the Plan page runs everything with
+simulated models for free, exactly like demo_offline.bat.
+
+If the browser shows "Open the interface from the Triumvirate window", use
+the address printed in that window (it contains the key). If the page says
+"Not reachable", the window was closed: start it again.
+
+==============================================================================
+7. ATTACHING FILES (EXISTING AGENTS, DOCUMENTS, DATA)
+==============================================================================
+
+Attach at the start:
+    start_triumvirate.bat chat --attach "C:\AI Agent\MyAgent" --attach "C:\AI Agent\notes.pdf"
+or during the conversation:
+    /attach C:\AI Agent\MyAgent
+
+What happens to each kind of file:
+- An existing agent (a folder with Python code, or a single .py script):
+  Triumvirate builds a NEW, IMPROVED VERSION of it. Its code is the starting
+  point, its previous specification (if Triumvirate built it) is loaded, its
+  old hidden tests are kept so nothing that worked can break, and the old
+  version's results are measured first and must not get worse. The new
+  version is saved in a separate folder such as C:\AI Agent\MyAgent_v1.1.0 -
+  your original folder is never changed.
+- Documents (.txt .md .pdf .docx .html): used as reference material, for
+  example an API's documentation or rules the agent must follow.
+- Data (.csv .json .jsonl .xlsx): copied into the new agent's data folder -
+  useful as sample data for backtests.
+
+Shortcut for improving an agent: drag its folder onto upgrade_agent.bat.
+
+Privacy: files named .env, private keys, certificates, session and cookie
+files, pickles and auth files are never read or copied. Anything that looks
+like an API key or webhook address is replaced with [REDACTED] before text
+is sent, and Triumvirate also checks every message it sends to a vendor for
+the literal text of your own keys. Other contents of attached files ARE sent
+to Anthropic, Google and OpenAI, so do not attach anything you would not
+want them to process. A low-cost Gemini model reads the attachments once and
+briefs the others, so the files are not re-sent with every message.
+
+Measuring the old version: when you attach an existing agent, its own tests
+and backtest are run on your PC first (the "champion" baseline) - in a copy
+without its secret files, with keys removed, in dry-run mode, with network
+access refused.
+
+==============================================================================
+8. COSTS: THE ESTIMATE BEFORE, THE TOTAL AFTER, WEEKLY LIMITS
+==============================================================================
+
+BEFORE each build you see:
+- the estimated cost of every stage and which model it uses,
+- the expected total and a model range (low = everything works first time;
+  high = every retry used), including each model's reasoning tokens,
+- one line saying how good the estimate has been so far ("not yet
+  calibrated" until your first real build; afterwards "actual cost was 0.9x
+  to 1.6x the expected figure over the last N builds"),
+- the hard ceiling (the run budget cap),
+- the conversation cost so far,
+- for each model: spent this week + this build = how much of its weekly
+  limit would be used.
+If the estimate is above $5 (changeable), you are asked to confirm twice.
+If a model is already over its weekly limit or the cap is below the
+expected cost, the build does not start.
+
+AFTER each build you see (and it is saved in the agent's docs\COST_REPORT.txt):
+- the total cost of producing the agent, conversation included,
+- the estimate that was shown before, and the actual as a multiple of it,
+- the cost of each stage,
+- each model's calls, tokens, cached tokens, cost, and whether any answer
+  was cut off at its output limit,
+- how much prompt caching saved, and what the version 1.2 economy measures
+  did (how many conversation turns were answered directly, how many
+  malformed answers were repaired cheaply instead of re-run, how many fix
+  prompts were trimmed),
+- weekly usage per model against its limit.
+
+ANY TIME:
+- show_weekly_usage.bat (or: python -m triumvirate usage)
+- python -m triumvirate status          lists every run and its cost
+- python -m triumvirate status <run>    full cost breakdown of one run
+- python -m triumvirate estimate --spec <file>   estimate without building
+
+The weekly limits are Triumvirate's own caps. They reset every Monday at
+midnight (changeable) and are checked before every AI call, counting calls
+that are still in flight. If a call would exceed a limit, the build pauses
+safely and tells you; raise the limit or wait for the reset, then resume.
+Triumvirate's figures are computed from the price table in the settings;
+the vendors' own dashboards show your real bills, and it is worth comparing
+them once a week:
+  https://console.anthropic.com (Usage and Cost)
+  https://platform.openai.com/usage
+  https://aistudio.google.com (Usage and Billing)
+
+==============================================================================
+9. WHAT YOU GET WHEN AN AGENT IS FINISHED
+==============================================================================
+
+Triumvirate prints, and saves:
+- LOCATION: the agent's folder, e.g. C:\AI Agent\SiteWatcher
+- USER GUIDE: C:\AI Agent\Guides\<Name>_v<version>_User_Guide.txt
+  (also copied into the agent folder as USER_GUIDE.txt)
+- CHECKS: what actually ran, e.g. "9 of 9 tests passed (3 acceptance +
+  3 hidden + 3 unit); 0 skipped"
+- FIRST-TIME STARTUP: numbered steps (install, setup_and_test.bat, keys,
+  dry run, real run)
+- KEYS, WEBHOOKS AND CONNECTORS NEEDED: each one, what it is for and where
+  to get it (taken from the specification AND by scanning the finished code)
+- TOTAL COST versus the estimate, and weekly usage
+
+Inside the agent folder:
+  <package>\             the code
+  tests\                 automated checks
+  evals\heldout\         the hidden checks used during the build
+  data\                  sample data (if any)
+  docs\                  contract, design, review, verification, run ledger,
+                         release manifest (with file fingerprints and the
+                         exact test counts), costs, backtest baseline
+  .env.example           template for the agent's keys
+  setup_and_test.bat     one-click setup for that agent; its tests run in
+                         dry-run mode with your keys hidden from them
+  USER_GUIDE.txt         its user guide
+
+==============================================================================
+10. WHEN TRIUMVIRATE STOPS AND ASKS YOU (ESCALATIONS)
+==============================================================================
+
+Triumvirate stops and hands the decision to you when:
+- problems remain after 2 rounds of fixes, or tests still fail after 3
+  debugging attempts (and, if a locked test itself was wrong, after its
+  author has had one chance to correct it),
+- the run budget or a weekly model limit would be exceeded,
+- an AI vendor rejected your key, rejected the request (a model name or
+  setting it does not accept), or was busy or unreachable after retries -
+  the screen tells you which of the three it was and what to do,
+- a model's answer was cut off at its output limit twice (the screen names
+  the role and the setting to raise).
+It prints the reason, the evidence, what it tried, and a recommendation, and
+saves them in Triumvirate_runs\<run>\docs\ESCALATION.md. Nothing is lost.
+To continue, double-click resume_run.bat (it lists your runs and asks for
+the run id and an optional note), or type:
+
+    python -m triumvirate resume <run> --note "your guidance"
+
+Your note is added to every AI instruction from then on, for example:
+    --note "If the website is down, skip that store and continue."
+To accept a review finding as it is (after reading it with your assistant):
+    --note "accept F3: the limit is fine for my use"
+Resuming never pays twice for work already done; the answer that caused the
+stop is asked for again rather than replayed. A simulated (demo) run stays
+simulated: resuming it without --mock is refused, so a practice run can
+never quietly start spending money.
+
+==============================================================================
+11. IMPROVING AN AGENT LATER, AND BACKTESTING
+==============================================================================
+
+Improve: drag the agent's folder onto upgrade_agent.bat, or run
+    python -m triumvirate upgrade "C:\AI Agent\<Name>"
+and describe what should change. The new version must pass all the old
+checks and must not do worse on its backtest.
+
+Backtest (re-check) a finished agent, free of AI costs:
+    python -m triumvirate backtest "C:\AI Agent\<Name>"
+It copies the agent to a work folder WITHOUT its .env and other secret
+files, reruns all tests there (including the hidden ones) with keys removed,
+in dry-run mode and with network access refused, runs the agent's backtest
+if it has one, compares the results with the numbers recorded at release,
+and appends the result to docs\BACKTEST_HISTORY.jsonl. Agents that make
+decisions which can be replayed on past data (trading, forecasting, sorting,
+recommendations) get a backtest automatically.
+
+==============================================================================
+12. HOW TRIUMVIRATE IMPROVES ITSELF
+==============================================================================
+
+- Lessons: after each real build, a low-cost model turns the review findings
+  and debugging causes into short lessons (for example "add timeouts to
+  every web request"). Future builds receive the most relevant lessons, so
+  the same mistakes become rarer. See them: python -m triumvirate improve
+  lessons. Practice (mock) runs keep their lessons in a separate file.
+- Cost calibration: every real build records estimate versus actual; the
+  estimate screen reports the result.
+- Statistics: every build records which model did which job and how it
+  went. See suggestions: python -m triumvirate improve report
+- Measured changes: python -m triumvirate improve auto builds two benchmark
+  agents with the current setup and with each alternative listed in the
+  settings, and switches to an alternative only if it scores clearly
+  better. The whole session is capped ($20 by default) and the confirmation
+  shows the ceiling. Undo the last switch: python -m triumvirate improve
+  rollback
+- Every change it adopts is recorded with its evidence in
+  memory\overrides.json.
+- The token-saving measures of version 1.2 are not learned, they are built
+  in; section 18 lists them and the cost report shows what each did.
+
+==============================================================================
+13. CHANGING SETTINGS (MODELS, BUDGETS, LIMITS)
+==============================================================================
+
+Open config\triumvirate.toml in Claudia's folder with Notepad.
+- [budget]: max_usd_per_run, max_usd_per_conversation,
+  confirm_if_estimate_over, max_usd_per_improve (your current values are
+  shown on the Settings page of the web interface; version 1.2 changed none
+  of them).
+- [conversation] (new in 1.2): advisors = "auto" (the triage decides, see
+  section 6; the first turn always convenes them), "always" (every turn
+  convenes all three advisors, as in 1.1; about twice the cost per turn) or
+  "never" (never, from the first turn on; only /council convenes them);
+  recent_statements (how many of your latest messages the advisors see
+  verbatim, default 12) and last_reply_chars.
+- [weekly_limits_usd]: one line per model, e.g.  "claude-opus-5-5" = 25.00
+  Every model named under [roles] needs a line here.
+- [weekly]: reset_day, and enforce = true/false.
+- [roles.<job>]: which model does each job, how much it may write
+  (max_output_tokens, which includes the model's reasoning) and how hard it
+  thinks (effort = low, medium or high). Triumvirate refuses settings where
+  a model family would review its own work. Since 1.2 the three council
+  seats and the synthesizer use Claude Opus 5.5, Gemini 4 Argon and GPT-5.6
+  Sol, and the specification writer Claude Opus 5.5 at high effort. The file
+  shows, commented out, how to move the specification writer to Claude
+  Fable 5.1 (Anthropic's most capable model, $10 in / $50 out per million
+  tokens; it needs its own weekly cap line, which only you add).
+- [build] fix_context_chars (new in 1.2): how much code a fix prompt may
+  carry in full (default 60000 characters); files beyond it are sent as
+  signature summaries, never dropped.
+- [pricing."<model>"]: update when a company changes its prices.
+- [loops]: how many fix/debug attempts before asking you.
+- [sandbox] network: "audit" (default, the council's choice for the first
+  builds) lets tests and backtests reach the internet but records every
+  attempt and shows the count on the release screen and in
+  docs\SANDBOX_AUDIT.jsonl; "block" refuses them; "allow" turns the guard
+  off. Agents that spend money or act irreversibly (tier 2) always get
+  "block", whatever this says. The council asked to switch everyone to
+  "block" once three builds have shown zero attempts.
+Save the file; the next start uses the new settings.
+
+==============================================================================
+14. SAFETY AND PRIVACY: WHAT IS PROTECTED AND WHAT IS NOT
+==============================================================================
+
+What Triumvirate protects:
+- Your API keys live only in .env on your PC. They are removed from the
+  environment of every test and backtest, and Triumvirate checks every
+  message it sends to a vendor for the literal text of your keys.
+- Generated code cannot find Triumvirate's .env by searching upwards from
+  its work folder: run folders live outside the Triumvirate folder, and an
+  empty placeholder .env sits in every work folder so ".env loaders" stop
+  there. Reading a .env outside the work folder is recorded during tests
+  (and refused for agents that spend money or act irreversibly).
+- Tests and backtests run under a network guard: for everyday agents every
+  attempt to reach the internet or read an outside .env is recorded and
+  counted on the release screen (expected: none); for agents that spend
+  money or act irreversibly the attempt is refused and the test fails
+  loudly instead of acting. Loopback (local test servers) always works.
+  The guard fails open: a fault inside it never fails a test run.
+- Each agent's tests run in a clean Python environment of their own, in
+  dry-run mode, with a timeout that also stops anything the test started.
+- Agents that act in the world get extra safeguards written into their
+  contract automatically: a --dry-run mode and action limits (anything that
+  posts, messages or edits), and spending limits, human approval above a
+  threshold, a STOP-file kill switch and duplicate-action protection
+  (anything that spends money or cannot be undone). You confirm the safety
+  level yourself before the contract is written.
+- A finished agent's setup_and_test.bat runs its tests in dry-run mode with
+  your keys hidden; "python -m triumvirate backtest" runs them in a copy
+  without your .env.
+
+What Triumvirate does NOT protect against - please read this twice:
+- Keys are removed from the environment of every test; generated code still
+  runs as you, on your PC, and can read your files and use your network.
+  Triumvirate blocks the common accidents (a settings loader reaching for
+  the wrong .env, an un-mocked real call in a test); it cannot stop code
+  that is written to misbehave. The measures above are not an
+  operating-system security boundary.
+- Packages the code asks for are installed from the public internet (PyPI)
+  as you.
+- A document or web page you attach could contain hidden instructions that
+  steer the models; the reviewer model is the only check for that.
+- If you want a real wall between Triumvirate and your trading agent's
+  credentials, run Triumvirate from a second Windows user account, and keep
+  credential files out of every folder you attach.
+
+Start every new agent in dry-run mode and with small limits. You are
+responsible for following the terms of service of the services your agents
+use, and for any money they spend.
+
+==============================================================================
+15. TROUBLESHOOTING
+==============================================================================
+
+- "Python was not found": reinstall Python and tick "Add python.exe to PATH",
+  then open a new window.
+- setup_and_test.bat says the tests FAILED: do not build yet; show the
+  window to your assistant (it is usually a Windows path or package issue).
+- "Missing API key": open .env and check the names and keys (no spaces,
+  no quotes needed). Then run check_setup.bat.
+- check_setup.bat says FAILED ... [key]: the key is wrong, revoked, or the
+  account has no credit.
+- check_setup.bat says FAILED ... [request]: the vendor does not accept a
+  model name or setting (for example your account cannot use GPT-5.6, or a
+  model was retired). Give the message to your assistant; the fix is one
+  line in [roles] plus a [pricing] and a [weekly_limits_usd] line.
+- FAILED ... [busy]: the service is busy, rate-limited or unreachable; wait
+  and try again.
+- "weekly limit would be exceeded": raise that model's line in
+  [weekly_limits_usd] or wait until Monday, then resume.
+- "answer was cut off at its output limit": raise that role's
+  max_output_tokens in [roles.<job>] (or lower its effort), then resume.
+- "network disabled during Triumvirate tests" in a test failure: the
+  generated test tried to reach the internet; the models are told to fix it
+  by mocking the service. If it keeps failing, resume with a note.
+- "already being worked on by another Triumvirate window": a second window
+  is running the same build; close it or wait.
+- Anything else: python -m triumvirate status <run> shows where a run is;
+  Triumvirate_runs\<run>\events.jsonl has a detailed log, and
+  docs\last_unreadable_response.json holds a model answer that could not be
+  read.
+
+==============================================================================
+16. HONEST LIMITATIONS
+==============================================================================
+
+- Cost estimates are calculated, not guaranteed. They include the models'
+  reasoning tokens at the configured effort, but until your first real build
+  nothing has calibrated them against a real bill; the real cost is reported
+  after every build, compared with the estimate, and capped by your run
+  budget.
+- Passing every test is strong evidence, not proof. "Passed" now means every
+  locked test was collected and ran, but the tests themselves are written by
+  a model from your description; read each agent's contract and review
+  record, and watch its first real runs in dry-run mode.
+- The safety measures in section 14 stop accidents, not deliberate misuse.
+- Agents that depend on websites without an official API (for example
+  ordering through a shopping app) can break when the website changes.
+- AI companies rename and retire models; keep the model names and prices in
+  the settings file up to date, and run check_setup.bat after any change.
+- Triumvirate has been exercised against simulated models and on Linux;
+  your setup run, demo run, check_setup.bat and the pilot build (section 5)
+  are what prove it on your PC and your accounts.
+- The advisory council's dissenting seat (the maintainer) warned that every
+  change in version 1.1 was tested only against the same simulator that
+  passed while version 1.0's defects were present, and that the pilot
+  therefore measures the revised system, not the original design. That is
+  true. Each change has an automated test (council\RECONCILIATION.md maps
+  every council item to its test), and the pilot's ledger, not the
+  simulator, decides what changes next.
+
+==============================================================================
+17. WHAT CHANGED IN VERSION 1.1
+==============================================================================
+
+Version 1.1 is the result of a seven-seat advisory council review of
+version 1.0 (its record is not part of this public copy). The
+council confirmed the design and found a list of defects that the first
+paid build would not have revealed cheaply. All of them are fixed, each with
+an automated test:
+
+- Honest "passed": a skipped, uncollected or hidden-away locked test now
+  blocks the release; test files with the wrong name are renamed so pytest
+  finds them; a contract needs at least one hidden test; a cut-off test
+  answer is asked for again instead of being dropped.
+- Keys: run folders moved outside the Triumvirate folder; a placeholder .env
+  in every work folder; .env reads outside the work folder and network use
+  recorded during tests and backtests (refused for agents that spend money
+  or act irreversibly); your own key text redacted from every
+  vendor message; backtests and the released setup script no longer run
+  beside a live .env. The old guide sentence "every test and backtest runs
+  with keys removed" was true of the environment only; section 14 now says
+  exactly what is and is not protected.
+- Sandbox: each agent's tests run in a clean environment with pytest
+  installed (version 1.0 could run them in an environment without pytest
+  when started from the .bat files); a timeout now stops the whole process
+  tree.
+- Cut-off answers: detected, retried once with a larger limit, and reported
+  by name instead of "could not be understood"; a failed answer is asked for
+  again on resume instead of being replayed from the cache.
+- Costs: OpenAI prices corrected from the vendor's own pages (the 1.0 table
+  came from a third-party article); Claude's always-on thinking is now
+  controlled per job and counted in the estimate; output limits leave room
+  for reasoning; the estimate is labelled uncalibrated until real builds
+  exist and then reports its track record; estimate versus actual is shown
+  at release; every model must have a weekly limit; parallel calls can no
+  longer slip under a cap together; improve auto has one session ceiling.
+- Screens: a simulated run can never be resumed into paid models; the
+  pre-build screen refuses when a model is over its limit or the cap is too
+  low; check_setup.bat pings all eight models; vendor errors are sorted into
+  key / request / busy with matching advice; every printed command works as
+  printed; resume_run.bat; the setup script says whether its tests passed.
+
+Added after the council's second round (its vote and dissent are in
+council\RECOMMENDATION.md):
+- The network guard defaults to "record and report" (audit) instead of
+  "refuse" for everyday agents, as all seven seats asked, and always refuses
+  for agents that spend money or act irreversibly; the release screen and
+  docs\SANDBOX_AUDIT.jsonl show what it saw; the guard fails open.
+- A one-time notice before the first paid build (five plain-language points,
+  typed yes, recorded with the date), and a one-line reminder the first time
+  a money-handling agent is built.
+- run_pilot.bat and a --cap option: the pilot runs with a $4 cap for that
+  build only; "resume <run id> --cap 6" raises a cap without editing
+  settings. The pilot spec now uses python-dotenv as well as requests, reads
+  its setting from its own .env, and has a small offline backtest.
+- The two Sonnet jobs (writing the specification, fixing review findings)
+  think at Sonnet's own default level (high), as the council asked; the
+  Opus jobs were already at Opus's default (medium); the small jobs stay
+  low.
+- A regression test that a builder-written pytest.ini or pyproject.toml
+  cannot hide a locked test (found by the council's architect seat in
+  Round 2); a run-lock test that was flaky on Linux fixed, and the Windows
+  liveness check hardened so a finished process is never mistaken for a
+  live lock holder.
+
+After an outside read-only audit of the installed copy (its findings and
+what was done about each are in council\EXTERNAL_REVIEW_FIXES.md):
+- Locked tests written as methods of a test class are now recognised by
+  the "every locked test ran" gate (before, they always counted as not
+  run); a skipped case of a parametrised locked test counts as not run; a
+  unit test with the same file name can no longer stand in for a hidden
+  test.
+- The test author can only rewrite a locked test it has itself judged
+  wrong, and only with a file that parses and still contains tests.
+- A final-review answer that says "approved" but lists a serious finding
+  is treated as not approved; you can accept a final-review finding by id
+  in a resume note, as in stage 3.
+- A new minor finding raised during remediation gets a remediation round
+  before it can be deferred.
+- The self-improvement statistics charge each job only its own spend.
+- A bad self-improvement override can no longer stop Triumvirate from
+  starting; it is ignored with a warning and "improve rollback" clears it.
+- When an existing agent is attached, its baseline tests now run under the
+  same protections as the new build (network guard, placeholder .env,
+  hidden checks copied into the run folder).
+- A released agent's setup_and_test.bat parks the agent's .env while its
+  tests run and puts it back afterwards.
+- Every message sent to a vendor is scrubbed with the full secret-pattern
+  set (vendor keys, Slack and GitHub tokens, Discord and Slack webhooks,
+  password=... lines), not only the vendor-key shapes.
+- A multi-part code edit where one part fails no longer leaves a
+  half-edited file; memory files are written atomically; the run lock is
+  a real operating-system lock that Windows releases the moment a window
+  closes, so a crashed build can be resumed at once.
+This was version 1.1.1.
+- Robustness: a locked test that is itself wrong can be corrected once by
+  its author; you can accept a review finding by note; the reviewer's answer
+  must be a list of findings or it is asked again; fixes are judged against
+  the real diff after a resume; a run cannot be worked on by two windows at
+  once; the planning conversation is saved after every reply; a crash while
+  writing the ledger no longer stops resume; you confirm the agent's safety
+  level yourself.
+
+==============================================================================
+
+==============================================================================
+18. WHAT CHANGED IN VERSION 1.2
+==============================================================================
+
+Version 1.2 aims to use fewer tokens, put the most precise models where
+you read the result, and add a web interface. Every cap and limit in your
+settings file is exactly as you left it (a test enforces this).
+
+Stronger models where it matters:
+- The three advisors are now Claude Opus 5.5, Gemini 4 Argon and GPT-5.6
+  Sol (were Sonnet, Flash and Luna); the reply you read each turn and the
+  specification are written by Claude Opus 5.5 (was Sonnet). The
+  specification writer thinks at high effort.
+- Two tiny new jobs on Claude Haiku 5.5: the triage that decides whether a
+  message needs the council, and the repairer that fixes a malformed answer
+  for a fraction of a cent instead of letting an expensive call be repeated.
+
+Fewer tokens, same caps:
+- Advisor gating (section 6): a conversation of 15 turns typically convenes
+  the council on 6-8 of them instead of all 15. With the stronger models it
+  costs about $2.50-3.00, within your $5 conversation cap; with every turn
+  convened it would be about twice that.
+- The synthesizer sends only the fields of the draft that changed, not the
+  whole draft, every turn.
+- The advisors see your last 12 messages verbatim; the draft carries the
+  earlier ones. The specification writer still sees every message.
+- Fix prompts (self-fix, remediation, debugging) send the files named in
+  the failure and their direct imports in full and the rest as signature
+  summaries once the budget is reached ([build] fix_context_chars); a small
+  agent still goes whole. A file shown only as a summary cannot be rewritten
+  or edited in that round; it is sent in full in the next one.
+- Repair before re-run: an answer that is not valid JSON, or not the shape
+  the stage needs, is re-emitted by Claude Haiku before the expensive call
+  is repeated (review, final review, coverage, verification, conversation).
+  If the repairer is busy or over its cap, the expensive call is simply
+  asked again, as in 1.1; a repaired answer is remembered, so resuming a
+  build never pays for the same repair twice.
+- The cost report says what each measure did.
+
+The web interface (section 6a): start_triumvirate_ui.bat; everything the
+command line does, in your browser, on your PC only.
+
+Also: a Cancel from the interface is treated like Ctrl+C (progress saved,
+resumable); two tests that depended on the old cap values or on one-off
+resume scripts were made robust; 214 offline tests. An independent review
+of the candidate found one blocker and two majors in the new repair and
+fix-prompt code; all were fixed and re-verified before installation
+(those review records are not part of this public copy).
+
+Rolling back: unzip backups\Triumvirate_v1.1.1_<date>.zip over the
+Triumvirate folder (your .env, .venv and memory are untouched either way).

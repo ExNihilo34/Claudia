@@ -1,0 +1,97 @@
+CLAUDIA 3.2.0 - USER GUIDE (plain language)
+===========================================
+
+NOTE FOR THIS PUBLIC COPY
+  Setup steps are in README.md. The Claudia desktop app (the control panel described under THE APP) is a
+  separate program and is not included here; everything it does is also available in Discord (#claudia).
+  The agents named below (Zapp, Meowth, Morpheus, NineS, Key) are the original owner's fleet.
+
+WHAT CHANGED FROM CLAUDIA 2
+  Claudia 2 lived only in Discord and only knew about changes she made herself. Triumvirate, the program
+  that builds agents with three AI models, was a separate program she called.
+  Claudia 3 is one program with three jobs:
+    1. Control panel: the Claudia app on this PC shows every agent live.
+    2. Supervisor: she notices when an agent goes quiet and when anything about an agent changes, no matter
+       who or what changed it.
+    3. Builder: Triumvirate is now inside her.
+  You still decide, case by case, what you run through Claudia. Nothing forces a change to go through her.
+
+THE APP (separate desktop program, not included in this repository)
+  Fleet     The home page. One card per agent, refreshed every 5 seconds.
+            Zapp: live or not, strategy, today's result, whether buying is blocked and why, money in
+            positions, cash, each open position, last closed trade, your limits.
+            Meowth: account value, holdings, buying power, open orders, orders waiting for your approval,
+            next trading window, next rebalance.
+            NineS: replies in the last day and week, typical reply time, last error.
+            Key: last activity, last error.
+            Claudia: frozen or ready, build in progress, builds this week, proposals waiting.
+            A green dot means running, yellow means something needs a look, red means stopped or not answering.
+  Changes   Every change to every agent, newest first, with where it was made.
+            "running now" marks the version that is live. "built, not switched on" marks a version that
+            exists on disk but is not the one running.
+  Builder   This week's spend per model against your caps, recent builds, and buttons to open the builder.
+  Pipeline, Deploys, Proposals, Settings, Tasks, Log: as in the earlier Claudia app.
+
+EMERGENCY STOP
+  Red buttons on the Fleet page: one on Zapp's card, one on Meowth's card, one for both.
+  You get one question ("Stop now?") and then it is done.
+  It uses each agent's own off switch. Nothing is sold. Orders already at the broker stay as they are.
+  Claudia cannot undo it. To switch back on:
+    Zapp:   open the Zapp app, press Start LIVE, type LIVE.
+    Meowth: press "Lift the halt" in the Meowth window, or type !unhalt in #meowth.
+  In Discord: !estop zapp   !estop meowth   !estop all   (only you; works even when Claudia is frozen).
+  If Claudia cannot set a stop she says so in capital letters and tells you to use the agent's own app.
+
+DISCORD (#claudia)
+  !fleet            the whole fleet in one message
+  !fleet zapp       one agent in full detail
+  !changes          recent changes, and where each was made
+  !changes meowth   changes to one agent
+  !builds           the builder: spend this week and recent builds
+  !meeting          the agents' meeting room: who is there and today's talk (also: !meeting plans,
+                    !meeting memory). Read-only.
+  !estop ...        see above
+  !help             everything else (queue, approve, evolve, deploy, rollback, freeze ...)
+  Claudia also posts by herself when: an agent stops answering or comes back; a stop or halt is set or
+  lifted; an agent starts running a different version; a change made outside her is noticed.
+
+BUILDING OR IMPROVING AN AGENT
+  Builder page, "Open the builder": a planning window opens in your browser. You describe what you want,
+  Claude, Gemini and ChatGPT advise, you see a cost estimate, and only then does a build start.
+  The result is always a NEW versioned folder (for example NineS_v1.5.0). Nothing running is changed until
+  you switch it on.
+  Or, Builder page, "Request a change": pick the agent, describe the change in plain words, press Send.
+  Claudia files it, builds it with a hard cost cap, and reports on the Ask Claudia page. (Same as typing
+  !evolve <agent>: <what to change> in Discord.)
+
+WORKING WITHOUT DISCORD (new in 3.1.0)
+  Everything you could type in #claudia now has a button in the Claudia app, and the Ask Claudia page shows
+  the conversation and lets you type a question. Claudia must be running for the buttons to work; a click
+  made while she is off is never run late. Discord still works exactly as before.
+
+THE MEETING ROOM (new in 3.2.0)
+  #meeting_room is where your agents talk things over: Zapp, Meowth, Morpheus, NineS, Key and now Claudia.
+  Claudia brings the fleet's health (who is running, which version) and a release manager's caution.
+  She can talk, give advice, make plans with the others and write ideas up for you (they land in
+  C:\AI Agent\fleet\partners\proposals, and she tells you in #claudia). She has no settings the room can
+  change, and nothing said in the room can approve, build, deploy, restart, roll back or stop anything.
+  She says nothing while she is frozen or has a STOP file. Her talk counts against her monthly model cap and
+  the agents' shared daily chat budget, so it can never run up a bill.
+  For it to show in Discord, Claudia's bot must be allowed to see and post in #meeting_room (otherwise her
+  lines appear in #claudia). To keep her out: add CLAUDIA_MEETING_ROOM=0 to her .env file and
+  restart her. The room's own off switch (Zapp's window, or !partner off in #zapp) stops every agent.
+
+WHERE THINGS ARE
+  Settings and keys:  config\  and  .env  in Claudia's folder
+  Your agents:        config\agents.toml  (start from config\agents.example.toml)
+  Builder settings:   config\triumvirate.toml  (models, weekly caps)
+  Logs and state:     logs\, state.json, memory\, proposals\  (created while she runs)
+  Backups:            a "backups" folder next to Claudia's folder, unless config\claudia.toml says otherwise
+
+GOING BACK
+  A deploy Claudia made to one of your agents: !rollback <agent> in #claudia (she also rolls back by
+  herself when the new version sends no heartbeat). Every deploy keeps a zipped backup first.
+
+WHAT CLAUDIA CANNOT DO (on purpose)
+  Trade, approve an order, start or restart Zapp's or Meowth's trading, lift a halt, change a risk limit,
+  or change her own code or the builder's code through an automated job.

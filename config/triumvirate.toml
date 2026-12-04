@@ -1,0 +1,338 @@
+# Triumvirate configuration (v1.2).
+# Edit values here; Triumvirate reads this file at every start.
+# Paths are relative to the Triumvirate folder unless absolute.
+
+[paths]
+output_root = ".."                 # where finished agents go       -> C:\AI Agent\<AgentName>
+guides_dir = "../Guides"           # where user guides go           -> C:\AI Agent\Guides
+runs_dir = "../Triumvirate_runs"   # build workspaces, logs, checkpoints -> C:\AI Agent\Triumvirate_runs
+                                   # (kept OUTSIDE the Triumvirate folder so generated code being tested
+                                   # cannot find Triumvirate's .env by walking up the folder tree)
+memory_dir = "memory"              # lessons, usage history, routing stats, cost calibration
+
+[budget]
+max_usd_per_run = 20.00            # hard stop for one build (conversation + pipeline)
+max_usd_per_conversation = 5.00     # hard stop for the planning conversation
+confirm_if_estimate_over = 5.00     # ask twice before building if the estimate is above this
+max_usd_per_improve = 20.00         # one shared ceiling for a whole `improve auto` session (all its builds)
+
+[limits]
+max_output_tokens_ceiling = 64000   # when an answer is cut off, the retry may raise the cap up to this
+
+[conversation]
+# How the three advisors (the "council") are used during the planning conversation.
+#   "auto"   = a near-free triage model decides each turn: a new goal, feature, constraint or question
+#              convenes all three advisors; an answer to a question Triumvirate asked, a confirmation or a
+#              small adjustment gets a direct reply from the synthesizer alone. Turn 1 always convenes.
+#              Type /council before a message to convene them anyway, /quick to skip them once.
+#   "always" = every turn convenes all three advisors (version 1.1 behaviour; about 2x the cost per turn).
+#   "never"  = the synthesizer answers alone, from the first turn on; the advisors only speak when you type /council.
+advisors = "auto"
+recent_statements = 12       # how many of your latest messages are repeated verbatim to the advisors and the
+                             # synthesizer each turn (the draft spec carries the earlier ones; the spec writer
+                             # still receives every message)
+last_reply_chars = 900       # how much of Triumvirate's previous reply the advisors see each turn
+
+[claude_code]
+# Run the Anthropic roles (planner, builder, spec writer, remediator, council seat...) through the Claude Code
+# program signed in with your Claude plan instead of the Anthropic API key. Those calls cost $0 here and use
+# your plan's usage limits. Gemini and OpenAI roles still use their API keys. Test first: check_claude_code.bat
+enabled = false             # true = use the Claude plan; false = use ANTHROPIC_API_KEY
+executable = ""             # leave empty to find "claude" automatically, or give the full path to claude.exe
+timeout_seconds = 1800      # give up on one call after this long
+
+[weekly]
+# Triumvirate's own spending caps per model, in USD, reset every week.
+# These are separate from (and in addition to) any limits you set in each vendor's console.
+# Every model named in [roles] must have a line below; Triumvirate refuses to start otherwise.
+reset_day = "monday"        # week starts 00:00 local time on this day
+enforce = true              # true = refuse calls that would exceed a model's weekly cap
+
+[weekly_limits_usd]
+"claude-opus-5-5" = 25.00
+"claude-sonnet-5-5" = 10.00
+"claude-haiku-5-5" = 1.00
+"gemini-4-argon" = 10.00
+"gemini-3.8-flash" = 3.00
+"gpt-5.6-sol" = 15.00
+"gpt-5.6-terra" = 10.00
+"gpt-5.6-luna" = 3.00
+
+# ---------------------------------------------------------------------------
+# Who does what. Rule enforced in code: no model family reviews its own work.
+#   builder / remediator (anthropic) are reviewed by gemini;
+#   debugger (openai) is reviewed by gemini; acceptance tests come from openai.
+# escalation_model is used automatically after a failed attempt.
+# effort: "low" | "medium" | "high". It sets how much a model reasons before answering
+#   (OpenAI reasoning effort, Gemini thinking level, Claude 5.5 effort). Reasoning tokens are
+#   billed as output and count INSIDE max_output_tokens on all three vendors, so the caps below
+#   leave room for them. Claude 5.5 models always think; without an effort line they use the
+#   vendor default (medium on Opus/Haiku, high on Sonnet).
+# ---------------------------------------------------------------------------
+
+[roles.council_claude]
+# The three council seats and the synthesizer use each vendor's most capable model (v1.2): their notes and
+# the reply you read each turn are where precision matters most. The advisor-gating setting above keeps the
+# cost of a conversation near the v1.1 level even so.
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_output_tokens = 4000
+effort = "medium"
+
+[roles.council_gemini]
+provider = "gemini"
+model = "gemini-4-argon"
+max_output_tokens = 5000
+effort = "medium"
+
+[roles.council_openai]
+provider = "openai"
+model = "gpt-5.6-sol"
+max_output_tokens = 5000
+effort = "medium"
+
+[roles.attachment_analyst]
+# Reads attached files once (cheap, 1M-token context) and briefs the council.
+provider = "gemini"
+model = "gemini-3.8-flash"
+max_output_tokens = 6000
+effort = "low"
+
+[roles.synthesizer]
+# Writes the reply you read each turn and the changes to the draft spec (changed fields only, v1.2).
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_output_tokens = 6000
+effort = "medium"
+
+[roles.turn_triager]
+# Decides, for about a tenth of a cent, whether your message needs the whole council or a direct reply.
+provider = "anthropic"
+model = "claude-haiku-5-5"
+max_output_tokens = 300
+effort = "low"
+
+[roles.json_repairer]
+# When a model's answer is not valid JSON, this cheap model re-emits it as JSON before the expensive
+# call is repeated. Output cap is large because it must be able to re-emit a whole review.
+provider = "anthropic"
+model = "claude-haiku-5-5"
+max_output_tokens = 16000
+effort = "low"
+
+[roles.spec_writer]
+# The overall synthesis: everything you said becomes the binding contract the tests are written from.
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_output_tokens = 16000
+effort = "high"
+# PRECISION OPTION: Claude Fable 5.1 (Anthropic's most capable model; $10 in / $50 out per 1M tokens, about
+# 2.5x Opus 5.5). To use it for the specification only, replace the model line above with
+#   model = "claude-fable-5-1"
+# and add a weekly cap for it under [weekly_limits_usd], for example
+#   "claude-fable-5-1" = 5.00
+# Nothing else needs to change; the estimate screen and the weekly table pick it up automatically.
+
+[roles.spec_checker]
+provider = "gemini"
+model = "gemini-3.8-flash"
+max_output_tokens = 4000
+effort = "low"
+
+[roles.feasibility_checker]
+provider = "openai"
+model = "gpt-5.6-luna"
+max_output_tokens = 4000
+effort = "low"
+
+[roles.acceptance_author]
+provider = "openai"
+model = "gpt-5.6-terra"
+max_output_tokens = 32000
+effort = "medium"
+
+[roles.coverage_checker]
+provider = "gemini"
+model = "gemini-3.8-flash"
+max_output_tokens = 4000
+effort = "low"
+
+[roles.planner]
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_output_tokens = 8000
+effort = "medium"
+
+[roles.builder]
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_output_tokens = 32000
+effort = "medium"
+
+[roles.reviewer]
+provider = "gemini"
+model = "gemini-4-argon"
+max_output_tokens = 16000
+effort = "medium"
+
+[roles.remediator]
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+escalation_model = "claude-opus-5-5"
+max_output_tokens = 16000
+effort = "high"                # Sonnet 5.5's own default (vendor defaults: Opus medium, Sonnet high, Haiku medium)
+
+[roles.resolution_verifier]
+provider = "gemini"
+model = "gemini-4-argon"
+max_output_tokens = 8000
+effort = "low"
+
+[roles.debugger]
+provider = "openai"
+model = "gpt-5.6-terra"
+escalation_model = "gpt-5.6-sol"
+max_output_tokens = 32000
+effort = "medium"
+
+[roles.final_reviewer]
+provider = "gemini"
+model = "gemini-4-argon"
+max_output_tokens = 8000
+effort = "medium"
+
+[roles.lesson_distiller]
+provider = "anthropic"
+model = "claude-haiku-5-5"
+max_output_tokens = 1500
+effort = "low"
+
+# ---------------------------------------------------------------------------
+# Prices in USD per 1 million tokens, checked against each vendor's own price pages on
+# October 25, 2026 (Anthropic: platform.claude.com pricing; Google: ai.google.dev pricing;
+# OpenAI: developers.openai.com model pages).
+# cached_input = price for cache hits; cache_write = price to store a prompt prefix.
+# [[pricing."model".schedule]] entries apply until their date, then the base price applies.
+# ---------------------------------------------------------------------------
+
+[pricing."claude-opus-5-5"]
+input = 4.00
+output = 20.00
+cached_input = 0.20
+cache_write = 5.00
+
+[pricing."claude-fable-5-1"]
+# Verified October 31, 2026 (platform.claude.com pricing). Not used by any role unless you opt in (see spec_writer).
+input = 10.00
+output = 50.00
+cached_input = 0.25
+cache_write = 12.50
+
+[pricing."claude-sonnet-5-5"]
+input = 2.00
+output = 10.00
+cached_input = 0.10
+cache_write = 2.50
+
+[pricing."claude-haiku-5-5"]
+input = 0.10
+output = 0.50
+cached_input = 0.01
+cache_write = 0.125
+
+[pricing."gemini-4-argon"]
+input = 4.00
+output = 20.00
+cached_input = 0.20
+cache_write = 0.0
+
+[[pricing."gemini-4-argon".schedule]]
+until = "2026-11-30"
+input = 2.00
+output = 10.00
+cached_input = 0.10
+cache_write = 0.0
+
+[pricing."gemini-3.8-flash"]
+input = 1.50
+output = 7.50
+cached_input = 0.15
+cache_write = 0.0
+
+[[pricing."gemini-3.8-flash".schedule]]
+until = "2026-12-31"
+input = 0.75
+output = 3.75
+cached_input = 0.075
+cache_write = 0.0
+
+# gpt-5.6-sol: promotional price "at least through November 21, 2026" per OpenAI; the price after that
+# date was not published when this file was checked, so the earlier list price is assumed from then on.
+# Re-check developers.openai.com/api/docs/pricing after that date.
+[pricing."gpt-5.6-sol"]
+input = 5.00
+output = 30.00
+cached_input = 0.50
+cache_write = 6.25
+
+[[pricing."gpt-5.6-sol".schedule]]
+until = "2026-11-21"
+input = 4.00
+output = 20.00
+cached_input = 0.40
+cache_write = 5.00
+
+[pricing."gpt-5.6-terra"]
+input = 2.00
+output = 12.00
+cached_input = 0.20
+cache_write = 2.50
+
+[pricing."gpt-5.6-luna"]
+input = 0.20
+output = 1.20
+cached_input = 0.02
+cache_write = 0.25
+
+[loops]
+build_selffix = 2          # builder fixes its own failing tests at most this many times
+review_rounds = 2          # remediation + verification rounds before escalating to you
+debug_hypotheses = 3       # distinct debugging attempts before escalating
+final_review_rounds = 2    # final-review correction rounds
+test_trials = 2            # full test-suite repetitions to catch flaky behaviour
+oracle_fixes = 1           # times the acceptance author may re-author a locked test that is itself wrong
+
+[sandbox]
+test_timeout_seconds = 600
+pip_timeout_seconds = 900
+system_site_packages = false   # generated agents get a clean venv with pytest installed (like their own setup_and_test.bat)
+network = "audit"              # during tests and backtests: "audit" (council recommendation) allows non-local
+                               # network connections and outside-.env reads but records every attempt and
+                               # reports the count at release; "block" refuses them; "allow" turns the guard off.
+                               # Agents that spend money or act irreversibly (tier 2) are ALWAYS "block".
+                               # The council asked to decide "block" for everyone after three builds of audit data.
+
+[build]
+files_per_batch = 4            # files written per builder call (smaller = safer, more calls)
+max_context_chars = 160000     # cap on code sent to a reviewer in one call
+fix_context_chars = 60000      # cap on code sent to the self-fix / remediation / debugging calls (v1.2):
+                               # files named in the failure text (and their direct imports) are sent in
+                               # full, every other file as a signature summary
+max_lessons_in_prompt = 8
+
+[attachments]
+max_file_bytes = 1500000        # larger files are listed but not read
+max_files = 400                 # per attachment folder
+digest_chars = 6000             # attachment overview shown to the council every turn
+reference_chars = 40000         # document/reference text given to the planner and builder
+analysis_chars = 400000         # text the attachment analyst reads once (about 100k tokens)
+
+[self_improvement]
+enabled = true                 # distill lessons after each build (costs ~$0.001)
+adopt_margin = 5.0             # benchmark score gain needed before `improve --auto` adopts a variant
+# Variants `improve --auto` may test. Each is "role.field=value".
+candidates = [
+  "reviewer.model=gemini-3.8-flash",
+  "remediator.model=claude-opus-5-5",
+  "debugger.model=gpt-5.6-sol",
+]

@@ -1,0 +1,32 @@
+# Claudia's fleet registry: one [agents.<Name>] block per agent she looks after.
+# Copy this file to config/agents.toml and replace the example below with your own agents.
+# config/agents.toml is in .gitignore because it holds your own folders and Discord ids.
+#
+# Values in <angle brackets> count as "not filled in" and are ignored.
+# Paths may use \ or / on Windows (single quotes keep a backslash as it is). Every number must be a positive whole number.
+
+[agents.ExampleAgent]
+# The agent's own folder. Claudia reads its CURRENT, health.json and changelog from here.
+folder = '<C:\AI Agent\ExampleAgent>'
+# How Claudia starts it again after a deploy (a .bat, .cmd, .exe, .py or .ps1, or a list of words).
+start_command = ['<C:\AI Agent\ExampleAgent\start_example.bat>']
+# The agent's own Discord channel and its bot's user id (right-click > Copy ID with Developer Mode on).
+channel_id = 0
+bot_user_id = 0
+# Lowest risk tier any change to this agent can get (0 cosmetic, 1 behaviour, 2 money or orders, 3 refused).
+tier_floor = 1
+# What the agent can do in the world: 0 read-only, 1 reversible actions, 2 money or irreversible actions.
+side_effect_tier = 1
+version = "1.0.0"
+
+# Optional: a setting the owner may change from Discord with !set, with its allowed range.
+# [agents.ExampleAgent.editable.max_items]
+# file = "settings.json"
+# min = 1
+# max = 50
+# type = "int"
+
+# Optional: a number Claudia measures before and after each deploy.
+# [agents.ExampleAgent.metric_sources.replies_per_day]
+# path = "logs/metrics.jsonl"
+# direction = "higher"

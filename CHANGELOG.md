@@ -1,0 +1,88 @@
+# Claudia changelog (code folder)
+
+- v3.2.0-public.1 | 2026-12-03 | Public edition for GitHub, made from the private 3.2.0 code.
+  No behaviour was added; the changes only remove private details and make a fresh setup possible.
+  - Removed: the owner's name from prompts, messages and tests (now "the owner"); Discord ids and test logs
+    from the original PC; the broker's name from the meeting-room roles and the emergency-stop messages.
+  - Fields that carried the owner's name now say "owner": `owners_limits` and `waiting_for_owners_approval`
+    (read from the trading agents' desk files), `proposals_waiting_for_owner` (Claudia's meeting desk), and the
+    speaker `owner` in logs/said.jsonl.
+    (These no longer match the private fleet's files: this copy is not a drop-in update for that PC.)
+  - claudia/partners.py is therefore no longer byte-identical with the private fleet's copies; its pinned hash in
+    the tests was updated.
+  - Removed the PC-specific upgrade files (switch_to_v3, rollback_to_v2, look_before_switching, update_claudia,
+    undo_update, tools/install_v320.py and its test, the 3.2.0 install manifest and verification note).
+  - New: README.md for GitHub, LICENSE (MIT), .gitignore, start_claudia.bat, config/agents.example.toml, a
+    fresh .env.example (starts in DRY_RUN=1). claudia_doctor.bat now checks this folder.
+  - config/claudia.toml no longer names fixed backup and run folders (defaults: next to Claudia's folder).
+    config/triumvirate.toml starts with Claude Code switched off (the builder uses ANTHROPIC_API_KEY).
+  - Test fixtures use made-up amounts, coins and funds; changelog examples in the tests are neutral.
+  - claudia/fleet_budget.py: one comment reworded, so its pinned hash in the tests changed too.
+  - .gitattributes keeps Python files LF (the pinned hashes depend on it) and .bat files CRLF.
+  - start_claudia.bat has no final pause, so the hidden logon task can close and restart her.
+  - The builder guide (Triumvirate_User_Guide.txt) has a note on the new layout and generic examples.
+
+- v3.2.0 | 2026-11-26 | Claudia joins the agents' meeting room (with NineS and Key, after Zapp 6.0.0 opened
+  #meeting_room).
+  - New claudia/partners.py (the room's rules, REVISION 2, the same file as in Zapp 6.0.0, Meowth 1.9.3,
+    Morpheus 1.2.0, NineS 1.5.0 and Key 2.2.0) and claudia/fleet_budget.py (the fleet's one daily chat budget,
+    the same file as in the agents that chat). Tests pin both hashes.
+  - New claudia/meeting.py: Claudia's seat. Her desk shows her version, her own model spend, the pipeline
+    (frozen, stopped, proposals waiting) and the fleet's health (each agent's state and version), never keys,
+    settings files, proposals' contents or anything the owner told her. One model call a turn, through her usage
+    ledger (same usage.jsonl, same monthly cap) and the fleet budget as bot-to-bot talk. She has no knobs, the
+    room reaches none of her commands, and she says nothing while frozen or stopped. Ideas for code go to
+    the fleet folder's partners\proposals and a line in #claudia; nothing is changed.
+  - The bot starts the seat once Discord is connected; the room ticks once a minute in a worker thread.
+    Lines go to #meeting_room (her bot must be allowed to post there), else to #claudia. No pings.
+  - New read-only !meeting [plans|memory] (also from the app's Ask Claudia page); allowed while frozen.
+  - CLAUDIA_MEETING_ROOM=0 in .env keeps her out. Dry runs and tests never touch the real shared folders.
+  - claudia/install.py: the home CHANGELOG line written by an update now names what that version brought
+    (it always described 3.1.0).
+  - (The private PC also got an installer for this version; it is not part of the public copy.)
+
+- v3.1.0 | 2026-11-26 | The Claudia app can now do everything the #claudia channel does.
+  - New app inbox (claudia/inbox.py). The app drops a small request file into Claudia\inbox; the running
+    Claudia picks it up within about two seconds, runs it through the very same command handler as a message
+    in #claudia (same limits, tiers, freeze and budget checks), and writes the reply back for the app.
+    No new powers were added. It runs in its own thread, so it works even when Discord is unreachable.
+  - A request older than 10 minutes is refused, never run late.
+  - Restarting Zapp or Meowth, or changing their settings, is refused from the app: that stays in their own
+    apps. The emergency stops are unchanged.
+  - Everything said in #claudia (by you or by Claudia) and everything sent from the app is kept in
+    logs\said.jsonl, so the app can show the conversation. App requests are also echoed to #claudia.
+  - New update path between Claudia 3 versions (not part of the public copy).
+  - Goes with FleetApps 1.4.0.
+
+- v3.0.1 | 2026-11-26 | First run on Windows found one problem; fixed here.
+  - The builder's adapter tests imported the `httpx` package directly. Newer Anthropic SDKs are built on
+    `httpx2`, so on a fresh install `httpx` was missing and the builder's tests could not start. The tests now
+    use whichever of the two each SDK is built on. No program code changed; only tests/builder/test_real_adapters.py.
+  - Goes with FleetApps 1.3.1 (agent shell with six bays, plus a Windows path-guard fix).
+
+- v3.0.0 | 2026-11-26 | Claudia 3.0.0: control panel, fleet supervisor and agent builder in one program
+  Starting point: Claudia 2.0.0 with all its
+  hotfixes + Triumvirate 1.2.3.
+  - The builder is inside Claudia. The `triumvirate` package (now 1.3.0) sits beside `claudia` in this folder
+    and reads its settings, keys, lessons and weekly spend ledger from Claudia's home folder. One .env, one
+    set of caps. The old TRIUMVIRATE_DIR setting is ignored.
+  - Live fleet view. Versions and status are read from each agent's own CURRENT and health.json files in
+    every folder layout the fleet uses; the version numbers typed into config\agents.toml are no longer used.
+    Agents nobody registered are found too.
+  - Status cards tailored per agent: money, positions, limits and blocks for Zapp and Meowth; reply counts and
+    speed for NineS; activity and errors for Key; pipeline state for Claudia.
+  - Change tracking from every source: changelogs, version folders, CURRENT, Claudia's own deploys, the trading
+    agents' own setting changes, settings backups made by the apps. Each change says where it was made.
+    Nothing has to go through Claudia for her to know about it.
+  - Emergency stop for Zapp and Meowth (and only those two), from Discord (!estop) and from the app. It sets
+    each agent's own off switch, sells nothing, works while Claudia is frozen, and cannot be undone by Claudia.
+  - Discord: !fleet, !changes, !builds, !estop. #claudia also gets a message when an agent goes quiet or comes
+    back, when a stop or halt is set or cleared, and when a change made outside Claudia is noticed.
+  - Command line: python -m claudia fleet | changes | builds | estop | builder ...
+  - Claudia's own code, the builder and the builder's settings are locked in code: no Evolve job can change them.
+  - The builder scrubs every secret-looking setting (not only the three model keys) from anything it sends out.
+  - Install: setup_and_test.bat, then a switch-over from Claudia 2 (the switch-over files are not part of the
+    public copy).
+  - Tests: 149 for Claudia (120 from 2.0.0 + 29 new), 229 for the builder (1 skipped off Windows).
+  - Not in this version: the builder's planning chat still opens in its own browser window (button on the
+    Builder page); approve and start buttons for the agents stay in their own apps.

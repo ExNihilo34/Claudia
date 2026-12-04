@@ -1,0 +1,45 @@
+# --- Secrets: never commit these ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*auth*.json
+
+# --- Claudia's own state, logs and records (created while she runs) ---
+logs/
+state/
+memory/
+proposals/
+inbox/
+evolve/
+evals/
+health.json
+state.json
+CURRENT
+install_v*.json
+config/agents.toml
+*.jsonl
+*.lock
+
+# --- Python ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# --- Builder runs and backups (normally outside this folder) ---
+Triumvirate_runs/
+backups/
+*.zip
+
+# --- Editors and OS ---
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store

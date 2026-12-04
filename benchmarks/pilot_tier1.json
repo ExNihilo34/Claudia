@@ -1,0 +1,149 @@
+{
+ "name": "PilotNotifier",
+ "package": "pilot_notifier",
+ "version": "1.0.0",
+ "summary": "Reads a small CSV of tasks, picks the ones due today, and posts a one-line summary to a webhook (dry-run by default); settings come from the agent's own .env file.",
+ "purpose": "The recommended first paid build (advisory council, Round 2): a tiny tier-1 agent with two third-party packages (requests, python-dotenv), one setting in its own .env file, one external service (a webhook) behind a mocked adapter, and a small offline backtest, so the venv, pip, .env, dry-run, adapter and backtest paths are all rehearsed before any real agent is built.",
+ "users": "The owner, once, as a rehearsal.",
+ "functions": [
+  "Load tasks from a CSV file (title, due date)",
+  "Select the tasks due on a given date",
+  "Post a one-line summary of the due tasks to a webhook URL, or print it in dry-run mode"
+ ],
+ "capabilities": [
+  "Reads the webhook URL from the environment variable PILOT_WEBHOOK_URL, loaded with python-dotenv from a .env file in the agent's own folder only (never by searching parent folders)",
+  "Dry-run mode that never sends anything",
+  "Uses the requests package for the HTTP call, behind a small adapter class",
+  "An offline backtest that replays the bundled sample CSV and writes backtest_report.json"
+ ],
+ "interface": {
+  "public_api": [
+   {
+    "signature": "pilot_notifier.core.load_tasks(path: str) -> list[tuple[str, str]]",
+    "behavior": "Reads title,due rows (due as YYYY-MM-DD); skips the header; raises ValueError naming the line number for a malformed row."
+   },
+   {
+    "signature": "pilot_notifier.core.due_today(tasks: list[tuple[str, str]], today: str) -> list[str]",
+    "behavior": "Titles of tasks whose due date equals today, in file order; [] when none."
+   },
+   {
+    "signature": "pilot_notifier.core.summary_line(titles: list[str]) -> str",
+    "behavior": "'Due today: a, b' or 'Nothing due today.'"
+   },
+   {
+    "signature": "pilot_notifier.webhook.WebhookClient.post(url: str, text: str, *, dry_run: bool) -> bool",
+    "behavior": "Dry-run: prints '[dry-run] would post: ...' and returns True without any network call. Otherwise POSTs JSON {\"text\": text} with requests, 10-second timeout, and returns True on HTTP 2xx."
+   },
+   {
+    "signature": "pilot_notifier.settings.load_settings(folder: str | None = None) -> dict",
+    "behavior": "Loads .env from the agent's own folder (the package's parent directory, or `folder` when given) with python-dotenv, override=False, and returns {'webhook_url': str | None, 'dry_run': bool}. It never searches parent folders."
+   }
+  ],
+  "cli": [
+   {
+    "command": "python -m pilot_notifier tasks.csv --today 2026-10-26 --dry-run",
+    "behavior": "Prints the summary line and, in dry-run, the '[dry-run] would post' line; exit code 0."
+   },
+   {
+    "command": "python -m pilot_notifier.backtest",
+    "behavior": "Replays data/sample_tasks.csv for each date in data/backtest_dates.txt without any network call and writes backtest_report.json with numeric keys tasks_matched and parse_errors; exit code 0."
+   }
+  ]
+ },
+ "requirements": [
+  {
+   "id": "R1",
+   "text": "load_tasks returns (title, due) tuples in file order and skips the header.",
+   "verification": "test"
+  },
+  {
+   "id": "R2",
+   "text": "load_tasks raises ValueError naming the line number for a malformed row.",
+   "verification": "test"
+  },
+  {
+   "id": "R3",
+   "text": "due_today returns only the titles whose due date equals today, in file order.",
+   "verification": "test"
+  },
+  {
+   "id": "R4",
+   "text": "summary_line formats 'Due today: a, b' and 'Nothing due today.' exactly.",
+   "verification": "test"
+  },
+  {
+   "id": "R5",
+   "text": "WebhookClient.post in dry-run mode makes no network call and returns True.",
+   "verification": "test"
+  },
+  {
+   "id": "R6",
+   "text": "WebhookClient.post sends JSON {\"text\": ...} with a timeout and returns True only on a 2xx response (the HTTP call is mocked in tests).",
+   "verification": "test"
+  },
+  {
+   "id": "R7",
+   "text": "The CLI defaults to dry-run when DRY_RUN=1 or --dry-run is given, and refuses to post when PILOT_WEBHOOK_URL is unset.",
+   "verification": "test"
+  },
+  {
+   "id": "R8",
+   "text": "load_settings reads PILOT_WEBHOOK_URL and DRY_RUN from the .env file in the agent's own folder with python-dotenv and never from a parent folder's .env (test: a .env placed one directory up is ignored).",
+   "verification": "test"
+  },
+  {
+   "id": "R9",
+   "text": "The backtest replays the bundled sample CSV offline and writes backtest_report.json containing numeric tasks_matched and parse_errors; it makes no network call.",
+   "verification": "test"
+  }
+ ],
+ "targets": {
+  "latency": "under 1 second"
+ },
+ "side_effect_tier": 1,
+ "permissions": [
+  "Read the CSV given on the command line",
+  "POST to the configured webhook URL when not in dry-run"
+ ],
+ "prohibited_actions": [
+  "Any network call other than the configured webhook",
+  "Writing files"
+ ],
+ "approvals": [],
+ "credentials": [
+  {
+   "name": "PILOT_WEBHOOK_URL",
+   "kind": "webhook",
+   "purpose": "Where the summary is posted (any test webhook will do)",
+   "where_to_get": "Any test webhook will do; for the rehearsal, put a made-up https URL in the agent's .env and leave dry-run on. (A real one: Discord channel > Edit Channel > Integrations > Webhooks > New Webhook > Copy URL)",
+   "required": false
+  }
+ ],
+ "dependencies": [
+  "requests>=2.31",
+  "python-dotenv>=1.0"
+ ],
+ "data_handling": [
+  "Task titles are sent to the webhook only when not in dry-run",
+  "The .env file is read only from the agent's own folder"
+ ],
+ "failure_handling": [
+  "Missing file or malformed rows produce a clear error and exit code 1",
+  "A failed POST is reported, not retried blindly"
+ ],
+ "backtest": {
+  "enabled": true,
+  "command": "python -m pilot_notifier.backtest",
+  "metrics": {
+   "tasks_matched": ">= 1",
+   "parse_errors": "== 0"
+  },
+  "data": "data/sample_tasks.csv (8 rows, two dates) and data/backtest_dates.txt (the two dates), bundled with the agent"
+ },
+ "conditions_of_use": [
+  "Rehearsal agent; nothing happens unless you set a webhook URL and turn dry-run off."
+ ],
+ "exclusions": [
+  "No scheduling; run it by hand"
+ ]
+}

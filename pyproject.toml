@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claudia"
+version = "3.2.0"
+description = "Claudia: fleet control panel and supervisor, with the three-model agent builder (formerly Triumvirate) built in."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "discord.py>=2.3",
+    "anthropic>=0.70",
+    "openai>=2.0",
+    "google-genai>=1.50",
+    "pytest>=8.0",
+]
+
+[project.scripts]
+triumvirate = "triumvirate.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["triumvirate*", "claudia*"]
+
+[tool.setuptools.package-data]
+triumvirate = ["prompts/*.md", "sandbox_guard/*.py", "webui/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

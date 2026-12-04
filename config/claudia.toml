@@ -1,0 +1,57 @@
+# Claudia's own settings. Edit on disk; none of these can be changed from Discord.
+# All money values are US dollars. Every number must be a finite positive value.
+
+[limits]
+# Maximum spend for one Triumvirate build (passed as --cap).
+job_cap_usd = 8.0
+# Total Triumvirate spend allowed across all Evolve jobs in one week.
+weekly_evolve_budget_usd = 15.0
+# Claudia's own Anthropic spend (chat, Scribe, Triage) per calendar month.
+monthly_model_cap_usd = 10.0
+# Evolve jobs allowed per agent per week (the code allows at most 2).
+evolves_per_agent_per_week = 2
+# Evolve jobs allowed to run at the same time (the code allows at most 1).
+max_jobs_in_flight = 1
+
+[model]
+# Claude model for every Claudia model call: conversation in #claudia, Scribe and Triage.
+# CLAUDIA_MODEL in .env overrides this line.
+name = "claude-sonnet-5-5"
+# Prices per million tokens, used by Claudia's usage ledger against monthly_model_cap_usd
+# (Sonnet 5.5 list prices as recorded in Triumvirate's config on 2026-10-25).
+input_usd_per_mtok = 2.0
+output_usd_per_mtok = 10.0
+# Longest answer Claudia may generate, in tokens.
+max_tokens = 1024
+
+[paths]
+# Where deploy backups go (one subfolder per agent, newest zips kept per backups_keep).
+# Default when left out: a "backups" folder next to Claudia's folder. Example:
+# backups_dir = 'C:\AI Agent\backups'
+# The builder's run folders. Default when left out: a "Triumvirate_runs" folder next to Claudia's folder.
+# triumvirate_runs_dir = 'C:\AI Agent\Triumvirate_runs'
+
+[schedule]
+# Hour of the day (0-23, PC local time) when Scribe reads #break_room.
+scribe_hour = 6
+# How far back each Scribe pass reads, in hours.
+scribe_window_hours = 24
+# Hours between reminders listing proposals still waiting for the owner.
+reminder_hours = 24
+# Hours a cross-agent proposal may wait for certification before it expires.
+certification_hours = 48
+# Clean Tier 1 deploys an agent needs before its Tier 1 switches to auto-unless-vetoed.
+graduation_threshold = 10
+# Hours the owner has to veto a graduated Tier 1 proposal before it goes ahead.
+graduation_veto_hours = 24
+# Days after a deploy before the before/after measurement runs.
+measure_days = 7
+# Days within which a repeated proposal (same target and change) counts as a duplicate.
+dedup_days = 30
+
+[deploy]
+# How long to wait for a fresh heartbeat after a restart (seconds; 900 = 15 minutes), and how often to look.
+heartbeat_timeout_s = 900
+heartbeat_poll_s = 10
+# Backup zips kept per agent (oldest deleted on the next deploy).
+backups_keep = 10

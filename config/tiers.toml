@@ -1,0 +1,74 @@
+# Evolve risk tiers, decided from the paths a change would touch.
+#
+# Paths are matched relative to the target agent's folder, case-insensitively,
+# with forward or back slashes. "**" matches any number of folders.
+# When a change touches several paths, the HIGHEST matching tier wins.
+# Paths that match nothing fall back to the model's suggestion, never below the
+# agent's tier_floor in config/agents.toml.
+#
+# Anything matching config/locked.toml is Tier 3 (refused) no matter what is here.
+#
+# You may edit this file on disk. It cannot be changed from Discord.
+#
+# Tier 0 - Cosmetic: message wording, log format, prompt phrasing, report layout.
+# Tier 1 - Behaviour: logic that changes what an agent does, but not money or orders.
+# Tier 2 - Money or orders: anything in the path to a trade, a purchase or a checkout link.
+
+[tiers]
+tier0 = [
+  "prompts/**",
+  "**/prompts/**",
+  "templates/**",
+  "**/templates/**",
+  "messages/**",
+  "**/messages/**",
+  "reports/**",
+  "**/reports/**",
+  "**/*_messages.py",
+  "**/*_templates.py",
+  "**/wording*",
+  "**/report_format*",
+  "**/log_format*",
+  "docs/**",
+  "**/*.md",
+  "**/*.txt",
+]
+
+tier1 = [
+  "logic/**",
+  "**/logic/**",
+  "handlers/**",
+  "**/handlers/**",
+  "planner/**",
+  "**/planner/**",
+  "itinerary/**",
+  "**/itinerary/**",
+  "scheduler/**",
+  "**/scheduler/**",
+  "**/*.py",
+  "**/*.toml",
+  "**/*.json",
+  "**/*.bat",
+]
+
+tier2 = [
+  "orders/**",
+  "**/orders/**",
+  "**/*order*",
+  "checkout/**",
+  "**/checkout/**",
+  "**/*checkout*",
+  "cart/**",
+  "**/cart/**",
+  "**/*cart*",
+  "**/*trade*",
+  "**/*trading*",
+  "**/*broker*",
+  "**/*robinhood*",
+  "**/*purchase*",
+  "**/*payment*",
+  "**/*wallet*",
+  "**/*position*",
+  "strategy/**",
+  "**/strategy/**",
+]

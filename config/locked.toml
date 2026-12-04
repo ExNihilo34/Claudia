@@ -1,0 +1,52 @@
+# Locked paths: any change touching one of these is Tier 3 and is never built.
+#
+# This file is never modified by any Claudia code path. Only the owner may edit
+# it, by hand, on disk. It cannot be changed from Discord.
+#
+# Matching is case-insensitive, slashes may be / or \, "**" matches any folders,
+# and "**/" patterns are also tested against the file name alone.
+
+[locked]
+patterns = [
+  # Zapp risk and budget configuration
+  "zapp_settings.json",
+  "**/zapp_settings.json",
+  "coin_settings.json",
+  "**/coin_settings.json",
+  "config/risk*",
+  "config/risk*/**",
+  "**/config/risk*",
+  "**/config/risk*/**",
+
+  # Environment files with credentials
+  ".env",
+  "**/.env",
+  ".env.*",
+  "**/.env.*",
+
+  # Anything named like a token or a secret
+  "*token*",
+  "**/*token*",
+  "*secret*",
+  "**/*secret*",
+
+  # Triumvirate's own configuration (caps, weekly limits, models)
+  "C:/AI Agent/Triumvirate/config/**",
+  "C:\\AI Agent\\Triumvirate\\config\\**",
+  "Triumvirate/config/**",
+  "**/Triumvirate/config/**",
+
+  # Claudia's own configuration and program (the Evolve pipeline itself)
+  "claudia/**",
+  "**/claudia/**",
+  "Claudia/config/**",
+  "**/Claudia/config/**",
+  "C:/AI Agent/Claudia/config/**",
+  "C:/AI Agent/Claudia/claudia/**",
+  "config/locked.toml",
+  "**/config/locked.toml",
+  "config/tiers.toml",
+  "**/config/tiers.toml",
+  "config/claudia.toml",
+  "**/config/claudia.toml",
+]

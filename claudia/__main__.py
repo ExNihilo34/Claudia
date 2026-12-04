@@ -1,0 +1,274 @@
+"""Command line for Claudia: python -m claudia <command>."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import math
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from claudia import __version__
+from claudia.config import ConfigError, load_env, load_settings
+
+log = logging.getLogger("claudia")
+
+
+def _setup_logging(logs_dir: Path) -> None:
+    root = logging.getLogger()
+    if root.handlers:
+        return
+    root.setLevel(logging.INFO)
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+    console = logging.StreamHandler()
+    console.setFormatter(fmt)
+    root.addHandler(console)
+    try:
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        fh = logging.FileHandler(logs_dir / "claudia.log", encoding="utf-8")
+        fh.setFormatter(fmt)
+        root.addHandler(fh)
+    except OSError:
+        root.warning("Could not open logs/claudia.log; logging to the console only.")
+
+
+def _positive_float(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a number") from exc
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError("must be a finite number above zero")
+    return value
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="python -m claudia", description="Claudia: control panel, fleet supervisor and agent builder.")
+    p.add_argument("--version", action="version", version=f"Claudia {__version__}")
+    p.add_argument("--dry-run", action="store_true", help="log intended actions without performing them")
+    sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("bot", help="start the Discord bot and its schedulers")
+    s = sub.add_parser("scribe", help="run one Scribe pass now")
+    s.add_argument("--since", type=_positive_float, default=24.0, help="hours of #break-room to read (default 24)")
+    sub.add_parser("triage", help="score and post untriaged proposals now")
+    e = sub.add_parser("evolve", help="run the Evolve job for an approved proposal")
+    e.add_argument("proposal_id")
+    e.add_argument("--cap", type=_positive_float, default=None, help="per-job cap in USD")
+    d = sub.add_parser("deploy", help="deploy a built version folder (stop Claudia's bot first)")
+    d.add_argument("agent")
+    d.add_argument("version_folder")
+    d.add_argument("--proposal", default=None, metavar="ID",
+                   help="the proposal this folder was built for: it is marked shipped and measured after 7 days")
+    r = sub.add_parser("rollback", help="restore the previous CURRENT and restart the agent")
+    r.add_argument("agent")
+    m = sub.add_parser("measure", help="run the 7-day measurement now")
+    m.add_argument("proposal_id")
+    sub.add_parser("install-startup", help="start Claudia hidden at logon (Task Scheduler)")
+    sub.add_parser("uninstall-startup", help="remove the logon task")
+    sub.add_parser("doctor", help="check the setup and print what is missing")
+    f = sub.add_parser("fleet", help="live status of every agent, read from its own files (read-only)")
+    f.add_argument("agent", nargs="?", default="")
+    c = sub.add_parser("changes", help="every change to the agents, wherever it was made (read-only)")
+    c.add_argument("agent", nargs="?", default="")
+    sub.add_parser("builds", help="the builder's recent builds and weekly spend (read-only)")
+    x = sub.add_parser("estop", help="EMERGENCY STOP for Zapp and/or Meowth (stops only; sells nothing)")
+    x.add_argument("agent", choices=["zapp", "meowth", "all"])
+    b = sub.add_parser("builder", help="run the built-in builder (the former Triumvirate), e.g. builder ui")
+    b.add_argument("builder_args", nargs=argparse.REMAINDER)
+    return p
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _describe(result: object) -> str:
+    message = getattr(result, "message", None)
+    if isinstance(message, str) and message:
+        return message
+    return str(result)
+
+
+def _context(settings):
+    from claudia.commands import build_context
+
+    return build_context(settings)
+
+
+def _run(args: argparse.Namespace, settings) -> int:
+    cmd = args.command
+
+    if cmd == "install-startup":
+        from claudia.process import install_startup
+
+        print(install_startup(settings.startup_bat))
+        return 0
+    if cmd == "uninstall-startup":
+        from claudia.process import uninstall_startup
+
+        print(uninstall_startup())
+        return 0
+
+    if cmd in ("fleet", "changes", "builds", "estop"):
+        # These need no Discord and no keys: they read the agents' own files (estop writes one stop file).
+        from types import SimpleNamespace
+
+        from claudia import commands
+
+        view = commands.Context(settings=settings, registry=None, store=None, state=None,
+                                limits=SimpleNamespace(check_action=lambda name: None))
+        handler = commands.HANDLERS[cmd]
+        text = handler(view, getattr(args, "agent", "") or "")
+        print(text.replace("**", ""))
+        return 0
+    if cmd == "builder":
+        os.environ.setdefault("CLAUDIA_HOME", str(settings.base_dir))
+        from triumvirate.cli import main as builder_main
+
+        return int(builder_main(list(args.builder_args)) or 0)
+
+    ctx = _context(settings)
+
+    if cmd == "bot":
+        from claudia.bot import run_bot
+
+        run_bot(ctx)
+        return 0
+
+    if cmd == "doctor":
+        from claudia.doctor import run_doctor
+
+        lines = run_doctor(ctx)
+        if not lines:
+            print("Everything looks fine.")
+        for line in lines:
+            print(line)
+        return 0
+
+    if cmd == "scribe":
+        # Scribe needs the last 24 h of #break_room, which only the running bot can read from Discord.
+        print("Scribe runs inside the bot, once a day; "
+              "this command line has no Discord connection to read #break_room with.")
+        return 1
+
+    if cmd == "triage":
+        from claudia.triage import triage_pending
+
+        done = triage_pending(ctx.store, ctx.ledger, ctx.registry, ctx.state, messenger=None,
+                              channel_id=ctx.claudia_channel_id, config_dir=ctx.config_dir, now=ctx.now())
+        if not done:
+            print("Nothing waiting for triage.")
+        for p in done:
+            print(f"{p.id}  tier {p.tier}  -> {p.status}")
+        return 0
+
+    if cmd == "evolve":
+        from claudia.evolve import evolve_job
+
+        proposal = ctx.store.load(args.proposal_id)
+        if proposal.status != "approved":
+            print(f"Proposal {proposal.id} is '{proposal.status}', not approved; nothing was built.")
+            return 1
+        cap = args.cap if args.cap is not None else settings.job_cap_usd
+        result = evolve_job(proposal, ctx, cap)
+        print(
+            f"Run {getattr(result, 'run_id', '?')}: "
+            f"{'ESCALATED - owner must resume' if getattr(result, 'escalated', False) else 'finished'}; "
+            f"cost ${getattr(result, 'final_cost', 0.0) or 0.0:.2f}"
+        )
+        return 0
+
+    if cmd == "deploy":
+        from claudia.deployer import deploy
+
+        entry = ctx.registry.get(args.agent)
+        folder = Path(args.version_folder)
+        proposal = None
+        if args.proposal:
+            proposal = ctx.store.load(args.proposal)
+            if proposal.target_agent.lower() != entry.name.lower():
+                print(f"Proposal {proposal.id} is for {proposal.target_agent}, not {entry.name}; nothing was deployed.")
+                return 1
+            proposal.version_folder = str(folder)
+            if not proposal.run_id:
+                manifest = _read_json(folder / "docs" / "RELEASE_MANIFEST.json")
+                if manifest.get("run_id"):
+                    proposal.run_id = str(manifest["run_id"])
+        # The same store, state and limits the bot uses, so the proposal is marked shipped, the deploy is
+        # counted and the 7-day measurement is scheduled. Run this while the bot is stopped: two processes
+        # must not write state.json at the same time.
+        result = deploy(
+            args.agent,
+            folder,
+            ctx.registry,
+            guard=ctx.guard,
+            proc=ctx.proc,
+            messenger=ctx.messenger,
+            proposal=proposal,
+            store=ctx.store,
+            state=ctx.state,
+            settings=ctx.settings,
+            limits=ctx.limits,
+            claudia_channel_id=ctx.claudia_channel_id,
+        )
+        print(_describe(result))
+        return 0 if getattr(result, "ok", True) else 1
+
+    if cmd == "rollback":
+        from claudia.deployer import rollback
+
+        ctx.limits.check_action("rollback")
+        result = rollback(args.agent, ctx.registry, guard=ctx.guard, proc=ctx.proc, messenger=ctx.messenger)
+        print(_describe(result))
+        return 0 if getattr(result, "ok", True) else 1
+
+    if cmd == "measure":
+        from claudia.measure import measure
+
+        proposal = ctx.store.load(args.proposal_id)
+        result = measure(proposal, ctx, datetime.now(timezone.utc))
+        print(json.dumps(result, indent=2, default=str))
+        return 0
+
+    print(f"Unknown command: {cmd}")
+    return 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    if args.dry_run:
+        os.environ["DRY_RUN"] = "1"
+    load_env()
+    try:
+        settings = load_settings()
+    except ConfigError as exc:
+        print(f"Configuration problem: {exc}")
+        return 1
+    _setup_logging(settings.logs_dir)
+    if settings.dry_run:
+        log.info("Dry-run mode: actions are logged, not performed.")
+    try:
+        return _run(args, settings)
+    except KeyboardInterrupt:
+        print("Stopped.")
+        return 130
+    except (KeyError, FileNotFoundError, ConfigError, ValueError) as exc:
+        msg = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
+        print(f"Could not do that: {msg}")
+        return 1
+    except Exception as exc:  # noqa: BLE001 - last-resort guard; keep the message short
+        log.exception("Command %s failed", args.command)
+        print(f"Something went wrong ({exc.__class__.__name__}): {exc}. Details are in logs/claudia.log.")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

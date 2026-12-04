@@ -1,0 +1,13 @@
+# Keep line endings stable on every machine. The tests pin the SHA-256 of some files,
+# so Python files must stay LF; Windows batch files need CRLF.
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.txt text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.ico binary
+*.zip binary

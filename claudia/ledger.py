@@ -1,0 +1,157 @@
+"""Usage ledger: the only path from Claudia's code to a model.
+
+Every call is checked against the monthly cap before it is made (worst-case cost estimate) and
+recorded afterwards in logs/usage.jsonl.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from claudia.config import DEFAULT_MODEL
+
+log = logging.getLogger(__name__)
+
+DEFAULT_MONTHLY_CAP = 10.0
+# Claude Haiku list prices in USD per million tokens (input, output); overridable from config.
+DEFAULT_INPUT_PRICE = 1.0
+DEFAULT_OUTPUT_PRICE = 5.0
+MAX_TOKENS_LIMIT = 4000
+
+
+class CapReached(Exception):
+    """The monthly model cap is reached (or this call would cross it)."""
+
+
+def _finite_nonneg(name: str, value: Any) -> float:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a number")
+    number = float(value)
+    if not math.isfinite(number) or number < 0:
+        raise ValueError(f"{name} must be a finite number >= 0, got {value!r}")
+    return number
+
+
+class UsageLedger:
+    def __init__(
+        self,
+        path: Path,
+        adapter: Any,
+        *,
+        monthly_cap: float = DEFAULT_MONTHLY_CAP,
+        model: str = DEFAULT_MODEL,
+        input_price_per_mtok: float = DEFAULT_INPUT_PRICE,
+        output_price_per_mtok: float = DEFAULT_OUTPUT_PRICE,
+        guard: Any = None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self.path = Path(path)
+        self.adapter = adapter
+        cap = _finite_nonneg("monthly model cap", monthly_cap)
+        if cap <= 0:
+            raise ValueError("monthly model cap must be above zero")
+        self.monthly_cap = cap
+        self.model = model
+        self.input_price = _finite_nonneg("input price", input_price_per_mtok)
+        self.output_price = _finite_nonneg("output price", output_price_per_mtok)
+        self.guard = guard
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._lock = threading.Lock()
+
+    # ------------------------------------------------------------------ reading
+    def _now(self) -> datetime:
+        now = self._clock()
+        return now if now.tzinfo else now.replace(tzinfo=timezone.utc)
+
+    def entries(self) -> list[dict]:
+        if not self.path.exists():
+            return []
+        out: list[dict] = []
+        try:
+            with self.path.open("r", encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        item = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(item, dict):
+                        out.append(item)
+        except OSError as exc:
+            log.error("Could not read usage ledger %s: %s", self.path, exc)
+        return out
+
+    def spent_this_month(self) -> float:
+        now = self._now()
+        month = f"{now.year:04d}-{now.month:02d}"
+        total = 0.0
+        for item in self.entries():
+            ts = str(item.get("ts", ""))
+            if not ts.startswith(month):
+                continue
+            try:
+                cost = float(item.get("cost", 0.0))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(cost) and cost > 0:
+                total += cost
+        return total
+
+    def remaining(self) -> float:
+        return max(0.0, self.monthly_cap - self.spent_this_month())
+
+    def cap_reached(self) -> bool:
+        return self.spent_this_month() >= self.monthly_cap - 1e-9
+
+    def cost(self, input_tokens: int, output_tokens: int) -> float:
+        return (max(0, input_tokens) * self.input_price + max(0, output_tokens) * self.output_price) / 1_000_000
+
+    # ------------------------------------------------------------------ calling
+    def call(self, prompt: str, system: str, max_tokens: int) -> str:
+        """Make one model call within the monthly cap and record it. Raises CapReached."""
+        if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 1 <= max_tokens <= MAX_TOKENS_LIMIT:
+            raise ValueError(f"max_tokens must be a whole number between 1 and {MAX_TOKENS_LIMIT}")
+        with self._lock:
+            spent = self.spent_this_month()
+            # Worst case: ~3 characters per token for input, the full max_tokens for output.
+            estimate = self.cost((len(system) + len(prompt)) // 3 + 1, max_tokens)
+            if spent >= self.monthly_cap - 1e-9 or spent + estimate > self.monthly_cap:
+                log.warning("Model cap reached: spent $%.4f of $%.2f", spent, self.monthly_cap)
+                raise CapReached(
+                    f"cap reached: my model budget for this month is used up (${spent:.2f} of "
+                    f"${self.monthly_cap:.2f})."
+                )
+            text, in_tokens, out_tokens = self.adapter.complete(system, prompt, max_tokens)
+            in_tokens = int(in_tokens or 0)
+            out_tokens = int(out_tokens or 0)
+            cost = self.cost(in_tokens, out_tokens)
+            self._record(
+                {
+                    "ts": self._now().isoformat(),
+                    "model": self.model,
+                    "input_tokens": in_tokens,
+                    "output_tokens": out_tokens,
+                    "cost": round(cost, 6),
+                }
+            )
+            return text
+
+    def _record(self, entry: dict) -> None:
+        line = json.dumps(entry, ensure_ascii=False) + "\n"
+        try:
+            if self.guard is not None:
+                self.guard.append(self.path, line)
+            else:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                with self.path.open("a", encoding="utf-8") as fh:
+                    fh.write(line)
+        except Exception as exc:  # recording must never lose the answer, but must be visible
+            log.error("Could not record model usage in %s: %s", self.path, exc)
