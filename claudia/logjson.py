@@ -22,6 +22,16 @@ _LOCK = threading.Lock()
 _OVERRIDE_PATH: Path | None = None
 
 _SECRET_FIELD_HINTS = ("token", "secret", "api_key", "apikey", "password")
+# Counters that merely contain a hint word (token counts are not secrets).
+_COUNT_FIELD_SUFFIXES = ("_tokens",)
+_COUNT_FIELD_NAMES = frozenset({"tokens", "max_tokens", "input_tokens", "output_tokens", "cached_input_tokens"})
+
+
+def _is_secret_field(key: str) -> bool:
+    lowered = key.lower()
+    if lowered in _COUNT_FIELD_NAMES or lowered.endswith(_COUNT_FIELD_SUFFIXES):
+        return False
+    return any(h in lowered for h in _SECRET_FIELD_HINTS)
 
 
 def set_log_path(path: Path | None) -> None:
@@ -46,7 +56,7 @@ def _clean(value: Any) -> Any:
         out: dict[str, Any] = {}
         for k, v in value.items():
             key = str(k)
-            if any(h in key.lower() for h in _SECRET_FIELD_HINTS):
+            if _is_secret_field(key):
                 out[key] = "[REDACTED]"
             else:
                 out[key] = _clean(v)
@@ -93,6 +103,53 @@ def log_event(kind: str, **fields: Any) -> None:
                 fh.write(line + "\n")
     except OSError as exc:
         log.error("Could not write to %s: %s", path, exc)
+
+
+def _count(value: Any) -> int:
+    if isinstance(value, bool):
+        return int(value)
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, number)
+
+
+def _money(value: Any) -> float:
+    if isinstance(value, bool):
+        return 0.0
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if number != number or number in (float("inf"), float("-inf")) or number < 0:
+        return 0.0
+    return round(number, 6)
+
+
+def log_model_call(
+    *,
+    build_id: str,
+    stage: str,
+    provider: str,
+    model: str,
+    input_tokens: int = 0,
+    output_tokens: int = 0,
+    cost_usd: float = 0.0,
+    provider_mode: str = "",
+) -> None:
+    """Attribute one model call to its build, stage, provider and model (R18). Never raises."""
+    log_event(
+        "model_call",
+        build_id=str(build_id or ""),
+        stage=str(stage or ""),
+        provider=str(provider or ""),
+        model=str(model or ""),
+        input_tokens=_count(input_tokens),
+        output_tokens=_count(output_tokens),
+        cost_usd=_money(cost_usd),
+        provider_mode=str(provider_mode or ""),
+    )
 
 
 def read_events(limit: int | None = None) -> list[dict]:

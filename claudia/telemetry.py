@@ -5,8 +5,11 @@ for it: money and positions for Zapp and Meowth, reply speed for NineS, error lo
 for Claudia herself. Everything is read-only; nothing here can change an agent.
 
 A card is a plain dict so both the desktop app and Discord can show it:
-    {name, version, state, tone, headline, rows: [(label, value)], alerts: [text], heartbeat, flags}
-tone is "good", "warn" or "bad" and only drives the colour of the status light.
+    {name, version, state, tone, headline, rows: [(label, value)], alerts: [text], heartbeat, flags, schedule}
+tone is "good", "warn", "bad" or (3.3.1) "muted" and only drives the colour of the status light. "muted" is
+grey: the agent is off by its schedule or just starting its window, so nothing is wrong (the app shows any
+tone it does not know as grey). "schedule" is the agent's schedule in words, or "" for an agent that runs all
+the time.
 """
 
 from __future__ import annotations
@@ -19,6 +22,17 @@ from pathlib import Path
 from claudia.fleet import AgentLive, age_text, parse_ts, read_json, utcnow
 
 DESK_STALE_S = 600.0
+MUTED = "muted"
+
+
+def desk_limit(agent: AgentLive, limit_s: float) -> float | None:
+    """3.3.1: how old an agent's desk file may get before its card says so. None = no desk alert at all, because
+    the agent is off by its schedule (or just starting). An every-N-minutes plan allows its own heartbeat limit."""
+    if agent.calm:
+        return None
+    if agent.plan is not None and agent.plan.kind == "every":
+        return max(limit_s, agent.limit_s)
+    return limit_s
 
 
 def money(value, signed: bool = False) -> str:
@@ -83,12 +97,12 @@ def _chat_spend(fleet_root: Path, name: str) -> str:
 
 
 def _base(agent: AgentLive) -> dict:
-    tone = "good" if agent.running else "bad"
+    tone = "good" if agent.running else MUTED if agent.calm else "bad"
     return {
         "name": agent.name, "version": agent.version or agent.current_version or "?", "state": agent.state,
         "tone": tone, "headline": "", "rows": [], "alerts": [], "flags": list(agent.flags),
         "heartbeat": age_text(agent.heartbeat_age_s), "pid": agent.pid, "home": str(agent.home),
-        "code": str(agent.code), "can_estop": agent.is_trader,
+        "code": str(agent.code), "can_estop": agent.is_trader, "schedule": agent.schedule_words,
     }
 
 
@@ -98,7 +112,8 @@ def _zapp(card: dict, agent: AgentLive, fleet_root: Path, now: datetime) -> None
     if not desk:
         card["alerts"].append("Zapp's desk file is missing: no trading figures to show.")
         return
-    if age is not None and age > DESK_STALE_S:
+    limit = desk_limit(agent, DESK_STALE_S)
+    if age is not None and limit is not None and age > limit:
         card["alerts"].append(f"Trading figures were last updated {age_text(age)} (Zapp normally refreshes them every cycle).")
     today = desk.get("today") or {}
     card["headline"] = (f"{str(desk.get('mode', '?')).upper()} | {desk.get('strategy', '?')} | "
@@ -135,7 +150,8 @@ def _meowth(card: dict, agent: AgentLive, fleet_root: Path, now: datetime) -> No
     if not desk:
         card["alerts"].append("Meowth's desk file is missing: no trading figures to show.")
         return
-    if age is not None and age > 2 * 3600:
+    limit = desk_limit(agent, 2 * 3600.0)
+    if age is not None and limit is not None and age > limit:
         card["alerts"].append(f"Trading figures were last updated {age_text(age)}.")
     card["headline"] = (f"{str(desk.get('mode', '?')).upper()} | account {money(desk.get('equity_usd'))} | "
                         f"{len(desk.get('positions') or [])} holdings")
@@ -253,11 +269,17 @@ def card(agent: AgentLive, fleet_root: Path, *, now: datetime | None = None) -> 
     chat = _chat_spend(Path(fleet_root), agent.name)
     if chat:
         c["rows"].append(("Chat spend", chat))
-    if agent.state == "not responding":
+    if agent.state == "not responding" and agent.heartbeat_age_s is not None:
         c["alerts"].insert(0, f"No heartbeat for {age_text(agent.heartbeat_age_s).replace(' ago', '')}: "
                               f"{agent.name} looks stopped or stuck.")
-    elif agent.state == "no heartbeat":
+    elif agent.state in ("no heartbeat", "not responding"):
         c["alerts"].insert(0, f"{agent.name} has never written a heartbeat file that I can find.")
+    elif agent.state == "missed":
+        c["alerts"].insert(0, agent.schedule_words)
+    if agent.planned and agent.schedule_words:
+        c["rows"].insert(0, ("Schedule", agent.schedule_words))
+        if agent.calm:                      # "Off by schedule until 9:00 PM (runs ...)" / "Starting (window ...)"
+            c["headline"] = agent.schedule_words + (f" | {c['headline']}" if c["headline"] else "")
     for flag in agent.flags:
         if flag.startswith(("HALTED", "STOP requested")):
             c["tone"] = "bad"
@@ -267,7 +289,7 @@ def card(agent: AgentLive, fleet_root: Path, *, now: datetime | None = None) -> 
                          for label, value in c["rows"]]
     if not c["headline"]:
         c["headline"] = agent.state
-    if c["alerts"] and c["tone"] == "good":
+    if c["alerts"] and c["tone"] in ("good", MUTED):
         c["tone"] = "warn"
     return c
 
@@ -279,7 +301,7 @@ def cards(agents: list[AgentLive], fleet_root: Path, *, now: datetime | None = N
 
 def discord_summary(all_cards: list[dict]) -> str:
     """One compact message for !fleet."""
-    light = {"good": "🟢", "warn": "🟡", "bad": "🔴"}
+    light = {"good": "🟢", "warn": "🟡", "bad": "🔴", MUTED: "⚪"}
     lines = ["**Fleet right now**"]
     for c in all_cards:
         lines.append(f"{light.get(c['tone'], '⚪')} **{c['name']} {c['version']}** - {c['state']} "

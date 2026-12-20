@@ -6,15 +6,15 @@ with numbers, keep every existing test passing, and add tests for what it change
 
 ## Version numbers
 
-The owner's private fleet runs its own, newer line of Claudia (3.3.x, with features this public copy does not
-have yet). To keep the two from being confused, public iterations are numbered after the private version they
-are based on: `3.2.0-public.2` is the second public edition based on 3.2.0.
+Each iteration is built first on the owner's private fleet version (for example 3.4.0), then published here
+with private details removed. A public edition is named after the private version it is made from:
+`3.4.0-public.1` is the first public edition of 3.4.0. (`3.2.0-public.1` and `.2` were made from 3.2.0.)
 
 ## The yardsticks
 
 | What | How it is measured |
 | --- | --- |
-| Tests | `python -m pytest tests/unit tests/acceptance` and `tests/builder` |
+| Tests | `python -m pytest tests/unit tests/acceptance evals/heldout --import-mode=importlib` and `tests/builder` |
 | Speed of the every-minute pass | `python tools/speed_check.py` (200 proposals, 5,000 usage lines) |
 | Model spend per job | prompt size and calls per Scribe / Triage / answer / meeting turn (to be added to the speed check) |
 
@@ -23,6 +23,7 @@ are based on: `3.2.0-public.2` is the second public edition based on 3.2.0.
 | Version | Date | What changed | Proof |
 | --- | --- | --- | --- |
 | 3.2.0-public.2 | 2026-12-20 | The 7-day measurement only gives a verdict it can stand behind (right metric, enough readings, more than chance, not one freak day). Approval cards warn when a result cannot be measured. Unchanged files are no longer re-read every minute. | 12 new tests, 207 + 233 pass. Queue reads 26.8 -> 1.9 ms a minute; spend check 6.3 -> 0.9 ms. The real false alarm that prompted this (one holiday of slow outside servers) now reads "no clear change". |
+| 3.4.0-public.1 | 2026-12-20 | The public copy caught up with the private line: provider modes for builds, kept-and-resumable failed builds, agents on a schedule, three reliability fixes, with the measurement rebuild on top. | 453 passed + 1 skipped, builder 255 + 1 skipped. Queue reads 1.8 ms a minute, spend check 0.8 ms. |
 
 ## Next candidates (best first; re-ranked every week)
 

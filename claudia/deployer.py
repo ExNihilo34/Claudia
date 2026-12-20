@@ -5,6 +5,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import shlex
+import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -13,12 +17,17 @@ from typing import Any, Callable
 
 from claudia import config
 from claudia.proposals import parse_ts
+from claudia.safety import redact
 
 log = logging.getLogger(__name__)
 
 HEARTBEAT_WINDOW = timedelta(minutes=15)
 POLL_SECONDS = 10.0
 KEEP_BACKUPS = 10
+BACKTEST_TIMEOUT = 1800.0
+ALWAYS_GATED = frozenset({"zapp"})     # cannot be lowered from Discord or config
+_SEMVER_RE = re.compile(r"(\d+\.\d+\.\d+)")
+_ZIP_VERSION_RE = re.compile(r"_v(\d+\.\d+\.\d+)_", re.IGNORECASE)
 
 
 class DeployError(Exception):
@@ -43,6 +52,8 @@ class DeployResult:
     finished_at: datetime | None = None
     message: str = ""
     events: list[str] = field(default_factory=list)
+    provider_mode: str | None = None
+    backtest: str | None = None
 
 
 def _utc(dt: datetime) -> datetime:
@@ -154,6 +165,139 @@ def _break_room_id(settings: Any) -> int | None:
         return int(value) if value else None
     except (TypeError, ValueError):
         return None
+
+
+def _agent_config(entry: Any, settings: Any) -> dict:
+    """The agent's own table from agents.toml (case-insensitive), plus gate attributes on the entry."""
+    path = getattr(settings, "agents_toml", None) if settings is not None else None
+    if path is None:
+        path = config.base_dir() / "config" / "agents.toml"
+    try:
+        data = config.load_toml(Path(path))
+    except Exception as exc:  # noqa: BLE001 - fail closed: an unreadable gate is never skipped
+        raise DeployError(f"config/agents.toml cannot be read ({exc}); the backtest gate cannot be checked.") from exc
+    info: dict = {}
+    agents = data.get("agents") if isinstance(data, dict) else None
+    if isinstance(agents, dict):
+        for name, value in agents.items():
+            if str(name).lower() == str(entry.name).lower() and isinstance(value, dict):
+                info.update(value)
+    for attr in ("backtest", "backtest_gate", "backtest_command"):
+        value = getattr(entry, attr, None)
+        if value is not None and not callable(value) and attr not in info:
+            info[attr] = value
+    return info
+
+
+def backtest_gate(entry: Any, settings: Any = None) -> tuple[bool, str | None]:
+    """(gate required, command) for an agent. Zapp's gate is always on; config can only switch gates on."""
+    info = _agent_config(entry, settings)
+    required = str(entry.name).lower() in ALWAYS_GATED
+    command: str | None = None
+    for key in ("backtest_gate", "backtest", "backtest_required"):
+        value = info.get(key)
+        if isinstance(value, bool):
+            required = required or value
+        elif isinstance(value, str) and value.strip():
+            required = True
+            command = command or value.strip()
+        elif isinstance(value, dict):
+            if value.get("enabled", value.get("required", True)) is not False:
+                required = True
+            cmd = value.get("command")
+            if isinstance(cmd, str) and cmd.strip():
+                command = command or cmd.strip()
+    cmd = info.get("backtest_command")
+    if isinstance(cmd, str) and cmd.strip():
+        command = cmd.strip()
+        required = True
+    return required, command
+
+
+def run_backtest(entry: Any, version_folder: Path, command: str, *, timeout: float = BACKTEST_TIMEOUT,
+                 run: Callable[..., Any] | None = None) -> tuple[bool, str]:
+    """Run an agent's backtest in the new version folder. (passed, short detail). Never raises."""
+    version_folder = Path(version_folder)
+    args = [a.strip('"') for a in shlex.split(command, posix=False)]
+    if not args:
+        return False, "empty backtest command"
+    if args[0].lower() in ("python", "python.exe", "python3"):
+        venv = version_folder / ".venv" / "Scripts" / "python.exe"
+        args[0] = str(venv) if venv.is_file() else sys.executable
+    runner = run or subprocess.run
+    try:
+        proc = runner(args, cwd=str(version_folder), capture_output=True, text=True, encoding="utf-8",
+                      errors="replace", timeout=timeout, env=config.agent_env())
+    except subprocess.TimeoutExpired:
+        return False, f"timed out after {timeout:.0f} s"
+    except OSError as exc:
+        return False, f"could not start ({exc})"
+    if proc.returncode == 0:
+        return True, "passed"
+    tail = " ".join(redact(((proc.stdout or "") + (proc.stderr or ""))[-400:]).split())
+    return False, f"exit code {proc.returncode}: {tail}"
+
+
+def _check_backtest(entry: Any, version_folder: Path, settings: Any, dry_run: bool,
+                    backtest: Callable[[Any, Path], tuple[bool, str]] | None) -> str | None:
+    """Apply the backtest gate. Returns a detail line when gated, None when no gate; raises DeployError."""
+    required, command = backtest_gate(entry, settings)
+    if not required:
+        return None
+    if backtest is not None:
+        ok, detail = backtest(entry, version_folder)
+    elif command is None:
+        raise DeployError(f"{entry.name} has a backtest gate but no backtest command is registered in "
+                          "config/agents.toml; deploy refused.")
+    elif dry_run:
+        log.info("DRY-RUN intended backtest for %s in %s: %s", entry.name, version_folder, command)
+        return "dry run: backtest not run"
+    else:
+        ok, detail = run_backtest(entry, version_folder, command)
+    if not ok:
+        raise DeployError(f"{entry.name} failed its backtest gate ({detail}); deploy refused.")
+    log.info("Backtest gate for %s: %s", entry.name, detail)
+    return detail
+
+
+def retained_backups(agent: str, *, settings: Any = None, guard: Any = None) -> list[Path]:
+    """An agent's backup zips, newest first."""
+    bdir = _backups_dir(guard, settings) / agent
+    if not bdir.is_dir():
+        return []
+    return sorted(bdir.glob("*.zip"), key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
+
+
+def backup_version(path: Path) -> str | None:
+    m = _ZIP_VERSION_RE.search(Path(path).name)
+    return m.group(1) if m else None
+
+
+def backup_target(entry: Any, version: str, *, settings: Any = None, guard: Any = None) -> str:
+    """The CURRENT value for rolling back to a retained backup's version. Raises DeployError."""
+    m = _SEMVER_RE.search(str(version or ""))
+    if not m:
+        raise DeployError(f"'{version}' is not a version like 1.2.0; use !rollback {entry.name} list.")
+    want = m.group(1)
+    zips = retained_backups(entry.name, settings=settings, guard=guard)
+    matching = [z for z in zips if backup_version(z) == want]
+    if not matching:
+        have = sorted({v for v in (backup_version(z) for z in zips) if v})
+        raise DeployError(f"No retained backup of {entry.name} v{want}. Retained versions: "
+                          f"{', '.join(have) or 'none'}.")
+    home = Path(entry.folder)
+    try:
+        folders = sorted(home.parent.iterdir())
+    except OSError as exc:
+        raise DeployError(f"Cannot list {home.parent} ({exc}).") from exc
+    for folder in folders:
+        if folder == home or not folder.is_dir() or not folder.name.lower().startswith(str(entry.name).lower()):
+            continue
+        fm = _SEMVER_RE.search(folder.name)
+        if fm and fm.group(1) == want:
+            return folder.name
+    raise DeployError(f"The v{want} folder of {entry.name} is no longer on disk; restore it from "
+                      f"{matching[0].name} by hand first.")
 
 
 class _Ops:
@@ -273,8 +417,10 @@ class _Ops:
 def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None, proc: Any = None,
            messenger: Any = None, proposal: Any = None, clock: Callable[[], datetime] | None = None,
            sleep: Callable[[float], None] | None = None, store: Any = None, state: Any = None,
-           settings: Any = None, limits: Any = None, claudia_channel_id: int | None = None) -> DeployResult:
-    """Deploy a built version folder: backup, repoint CURRENT, restart, heartbeat watch, rollback on miss."""
+           settings: Any = None, limits: Any = None, claudia_channel_id: int | None = None,
+           backtest: Callable[[Any, Path], tuple[bool, str]] | None = None) -> DeployResult:
+    """Deploy a built version folder: backtest gate, backup, repoint CURRENT, restart, heartbeat watch,
+    rollback on miss. The gate runs here so no caller can bypass it."""
     ops = _Ops(agent, registry, dict(guard=guard, proc=proc, messenger=messenger, clock=clock, sleep=sleep,
                                      store=store, state=state, settings=settings, limits=limits,
                                      claudia_channel_id=claudia_channel_id))
@@ -283,10 +429,21 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
     version_folder = Path(version_folder)
     if not version_folder.is_dir():
         raise DeployError(f"Version folder not found: {version_folder}")
+    gate_detail = _check_backtest(entry, version_folder, ops.settings, ops.dry_run, backtest)
 
     from claudia.evolve import _VERSION_RE  # local import to avoid a cycle
     m = _VERSION_RE.search(version_folder.name)
     result = DeployResult(agent=entry.name, started_at=ops.clock(), dry_run=ops.dry_run)
+    result.backtest = gate_detail
+    mode = getattr(proposal, "provider_mode", None) if proposal is not None else None
+    result.provider_mode = mode
+    mode_note = ""
+    if mode:
+        try:
+            from claudia.evolve import mode_label
+            mode_note = f" [built in {mode_label(mode)} mode]"
+        except Exception:  # noqa: BLE001
+            mode_note = f" [built in {mode} mode]"
     result.old_version = entry.current_version() or "0.0.0"
     result.new_version = m.group(0) if m else version_folder.name
     previous = _read_current(entry)
@@ -319,6 +476,7 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
                   "new_version": result.new_version, "backup": result.backup,
                   "proposal_id": getattr(proposal, "id", None),
                   "tier": getattr(proposal, "tier", None), "ts": _utc(result.started_at).isoformat(),
+                  "provider_mode": mode, "backtest": gate_detail,
                   "ok": False}
         hist.setdefault(entry.name, []).append(record)
         ops.save_history(hist_path, hist)
@@ -344,7 +502,7 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
             ops.restore(result, previous, why, proposal)
             record["rolled_back"] = True
             ops.save_history(hist_path, hist)
-            result.message = f"{entry.name} v{result.new_version} rolled back: {why}."
+            result.message = f"{entry.name} v{result.new_version} rolled back: {why}.{mode_note}"
             result.finished_at = ops.clock()
             return result
 
@@ -363,7 +521,7 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
             proposal.previous_folder = previous
             proposal.version_folder = str(version_folder)
         ops.mark_proposal(proposal, "shipped", f"v{result.new_version} deployed")
-        text = f"Shipped {entry.name} v{result.new_version} ({pid}): {summary}"
+        text = f"Shipped {entry.name} v{result.new_version} ({pid}): {summary}{mode_note}"
         ops.say(_break_room_id(ops.settings), text, key=f"ship:br:{entry.name}:{result.new_version}")
         ops.say(int(entry.channel_id) if entry.channel_id else None, text,
                 key=f"ship:ch:{entry.name}:{result.new_version}")
@@ -376,14 +534,47 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
             ops.save_state()
 
 
+def _rollback_to(ops: _Ops, version: str, reason: str | None) -> DeployResult:
+    """Point CURRENT at a retained backup's version folder and restart (heartbeat-checked)."""
+    entry = ops.entry
+    value = backup_target(entry, version, settings=ops.settings, guard=ops.guard)
+    previous = _read_current(entry)
+    result = DeployResult(agent=entry.name, started_at=ops.clock(), dry_run=ops.dry_run,
+                          old_current=previous, new_current=value)
+    if ops.state is not None:
+        ops.state.start_deploy(entry.name)
+    try:
+        ops.restore(result, value, reason or f"rollback to {value} requested", None)
+        if not ops.dry_run:
+            hist_path, hist = ops.history()
+            hist.setdefault(entry.name, []).append({
+                "from": previous, "to": value, "manual_rollback": True, "ok": False,
+                "ts": _utc(result.started_at).isoformat(),
+            })
+            ops.save_history(hist_path, hist)
+        result.ok = not result.urgent
+        result.message = f"{entry.name} rolled back to {value}."
+        result.finished_at = ops.clock()
+        return result
+    finally:
+        if ops.state is not None:
+            ops.state.finish_deploy(entry.name)
+            ops.save_state()
+
+
 def rollback(agent: str, registry: Any, **kw: Any) -> DeployResult:
-    """Restore the CURRENT value from before the last deploy and restart the agent."""
+    """Restore the CURRENT value from before the last deploy and restart the agent.
+
+    With target=<version>, roll back to any retained backup's version instead.
+    """
     ops = _Ops(agent, registry, kw)
     missing = ops.entry.missing_fields()
     if missing:
         raise DeployError(f"{ops.entry.name}'s registry entry is missing: {', '.join(missing)}.")
     if ops.limits is not None:
         ops.limits.check_deploy(ops.entry.name)
+    if kw.get("target"):
+        return _rollback_to(ops, str(kw["target"]), kw.get("reason"))
     hist_path, hist = ops.history()
     items = hist.get(ops.entry.name) or []
     # only deploys that actually went live can be undone; failed or already-restored ones are skipped

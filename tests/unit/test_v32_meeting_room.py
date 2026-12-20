@@ -24,7 +24,7 @@ from claudia.ledger import UsageLedger
 from claudia.llm import DRY_RUN_REPLY, LLMError
 
 REPO = Path(__file__).resolve().parents[2]
-PARTNERS_SHA256 = "514e63a4bd26fbb82e3c0d4f182d9b8b015f54a238b2bafa14da619cf5189f61"      # REVISION 2, public edition (owner name removed)
+PARTNERS_SHA256 = "041be166c13bfd11b63dd8d432d9cf09ec5de5afe1677632a2f474e077549c16"      # REVISION 3 (Smith), public edition (owner name removed)
 FLEET_BUDGET_SHA256 = "69f157ccfe1efd0003856a49631c107f743adc41a4e00da172596ccf06550dc3"  # public edition (one pronoun changed)
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=timezone.utc)
 ANSWER = '{"say": "Hello Zapp, Claudia here. Everyone reports in."}'
@@ -109,7 +109,8 @@ def _seat(loop, room, adapter=None, post=None):
 # ---------------------------------------------------------------- the shared files and their protection
 def test_the_rooms_file_is_the_one_the_other_agents_have():
     assert hashlib.sha256((REPO / "claudia" / "partners.py").read_bytes()).hexdigest() == PARTNERS_SHA256
-    assert partners.REVISION == 2 and "Claudia" in partners.AGENTS
+    assert partners.REVISION == 3 and "Claudia" in partners.AGENTS
+    assert partners.AGENTS[-1] == "Smith" and "does not trade" in partners.ROLES["Smith"]   # 3.2.1
 
 
 def test_the_fleet_budget_file_is_the_one_the_other_agents_have():

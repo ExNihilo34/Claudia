@@ -14,11 +14,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .config import is_dry_run
+from .config import base_dir, is_dry_run
 from .ledger import CapReached
 from .proposals import Proposal, parse_ts, utcnow
 from .safety import redact
-from .tiers import assign_tier
+from .tiers import assign_tier, is_locked
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +110,63 @@ def _one_line(text: Any, limit: int) -> str:
     return line if len(line) <= limit else line[: limit - 3] + "..."
 
 
+def _default_mode() -> str | None:
+    """The configured default provider mode, or None when it cannot be read (resolved again at build time)."""
+    try:
+        from .evolve import default_provider_mode
+        return default_provider_mode()
+    except Exception as exc:  # noqa: BLE001 - an invalid setting is refused later, at build time
+        log.warning("Could not read the default provider mode (%s); it will be resolved at build time.", exc)
+        return None
+
+
+def _mode_label(mode: str | None) -> str:
+    try:
+        from .evolve import mode_label
+        return mode_label(mode)
+    except Exception:  # noqa: BLE001
+        return str(mode)
+
+
+def card_mode(p: Proposal) -> str:
+    """The provider mode shown on a card: the chosen one, else the current default marked as such."""
+    mode = getattr(p, "provider_mode", None)
+    if mode:
+        return _mode_label(mode)
+    default = _default_mode()
+    return f"{_mode_label(default)} (default)" if default else "default"
+
+
+def _claudia_toml(config_dir: Path | None) -> Path:
+    if config_dir is not None:
+        return Path(config_dir) / "claudia.toml"
+    return base_dir() / "config" / "claudia.toml"
+
+
+def _tier0_auto_approved(p: Proposal, config_dir: Path | None) -> bool:
+    """Tier 0 auto-approval goes only through evolve.authorize_build (owner setting, default off)."""
+    from .evolve import authorize_build
+    try:
+        return authorize_build(proposal_id=p.id, tier=0, approval=None,
+                               config_path=_claudia_toml(config_dir)) is True
+    except Exception as exc:  # noqa: BLE001 - any doubt means the owner decides
+        log.warning("Tier 0 auto-approve check failed for %s (%s); holding for the owner.", p.id, exc)
+        return False
+
+
+def _record_approval(p: Proposal, by: str, now: datetime) -> None:
+    """Record who approved, when and in which provider mode (the mode is fixed at approval)."""
+    if getattr(p, "provider_mode", None) is None:
+        _set_extra(p, "provider_mode", _default_mode())
+    _set_extra(p, "approval", {
+        "by": by,
+        "at": now.isoformat(),
+        "mode": getattr(p, "provider_mode", None),
+        "proposal_id": p.id,
+        "tier": p.tier,
+    })
+
+
 def render_card(p: Proposal) -> str:
     tier = "?" if p.tier is None else str(p.tier)
     reason = tier_reason(p)
@@ -118,12 +175,16 @@ def render_card(p: Proposal) -> str:
     effort = "?" if p.effort is None else p.effort
     text = (
         f"{p.id} | {p.target_agent} | {_one_line(p.change, 140)} | {tier_part} | "
-        f"impact {impact}/5, effort {effort}/5 | status: {p.status}"
+        f"impact {impact}/5, effort {effort}/5 | mode: {card_mode(p)} | status: {p.status}"
     )
     if getattr(p, "measure_note", ""):
         text += f" | \u26a0 {_one_line(p.measure_note, 160)}"
     if p.status == "awaiting_approval":
-        text += " | press Approve or Deny"
+        text += (" | press Approve or Deny (reject), Edit to rewrite it, and pick Anthropic-only or "
+                 f"Tri-provider in the selector (or !mode {p.id} anthropic_only|tri_provider)")
+    approval = getattr(p, "approval", None)
+    if p.status in ("approved", "building") and isinstance(approval, dict) and approval.get("by"):
+        text += f" | approved: {_one_line(approval['by'], 60)}"
     if is_dry_run():
         text = "[DRY RUN - nothing will really happen] " + text
     return text
@@ -199,17 +260,30 @@ def triage_proposal(
     p.measure_note = _measure_note(p, registry)
 
     if tier >= 3:
-        p.set_status("refused", f"Tier 3: {reason}", now=now)
+        locked_path = None
+        for path in scores["paths"]:
+            try:
+                if is_locked(path, config_dir):
+                    locked_path = path
+                    break
+            except Exception:  # noqa: BLE001
+                continue
+        where = f" (locked path {_one_line(locked_path, 120)})" if locked_path else ""
+        p.set_status("refused", f"Tier 3, locked{where}: {reason}", now=now)
         store.save(p)
         _post(p, messenger, channel_id)
         if messenger is not None:
             messenger.send(channel_id,
-                           f"Refused {p.id} ({p.target_agent}): Tier 3 - {_one_line(reason, 200)}. "
+                           f"Refused {p.id} ({p.target_agent}): Tier 3 - locked{where}: {_one_line(reason, 200)}. "
                            "Locked changes are never built.",
                            key=f"refused-{p.id}")
         return p
     if tier == 0:
-        p.set_status("approved", f"Tier 0 auto-approved: {reason}", now=now)
+        if _tier0_auto_approved(p, config_dir):
+            _record_approval(p, "auto (owner setting)", now)
+            p.set_status("approved", f"Tier 0 auto-approved (owner setting): {reason}", now=now)
+        else:
+            p.set_status("awaiting_approval", f"Tier 0: {reason} (auto-approve is off)", now=now)
     elif tier == 1 and state is not None and state.graduated(p.target_agent):
         p.set_status("awaiting_approval",
                      f"Tier 1 graduated: auto-approves after 24 h unless the owner denies ({reason})", now=now)
@@ -263,8 +337,10 @@ def apply_decision(p: Proposal, approve: bool, store: Any, now: datetime | None 
         raise ValueError(f"{p.id} cannot be approved: Tier {p.tier} is never built.")
     now = now or utcnow()
     if approve:
+        _record_approval(p, note or "owner", now)
         p.set_status("approved", note or "approved by the owner", now=now)
     else:
+        _set_extra(p, "approval", None)
         p.set_status("rejected", note or "denied by the owner", now=now)
     store.save(p)
     return p

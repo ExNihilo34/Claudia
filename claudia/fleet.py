@@ -9,6 +9,14 @@ never trusts a typed number. For every agent it reads:
   fleet folder: the agents do not all use the same layout),
 * health.json -> the heartbeat each agent writes every few seconds (version, time, process id).
 
+3.3.1: some agents are MEANT to be off part of the day. C:\\AI Agent\\_schedules\\agent_schedule.toml says when
+(claudia/agent_schedule.py reads it; the same file, byte for byte, is in Smith). An agent listed there gets the
+states "off" (off by its schedule, nothing wrong), "starting" (its window has just begun) and "missed" (a window
+or run went wrong), and words that say so, so no reader needs any schedule logic. An agent that is not listed,
+or every agent when the file is missing or broken, gets the states and limits of 3.3.0, with one exception: an
+agent whose heartbeat is written once per run (only last_check, as Morpheus writes it every 10 minutes) counts as
+running for 30 minutes (PER_RUN_MAX_AGE_S), not 5, so it is not called down between its runs.
+
 Read-only and standard library only, so the desktop app can use it without Discord or any key.
 """
 
@@ -19,14 +27,23 @@ import os
 import re
 import tomllib
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path, PureWindowsPath
+from typing import Any
+
+from claudia import agent_schedule as S
 
 VERSION_RE = re.compile(r"_v(\d+\.\d+\.\d+)$", re.IGNORECASE)
 RUNNING_MAX_AGE_S = 300.0          # same 5 minutes Claudia 2's doctor used
+PER_RUN_MAX_AGE_S = 1800.0         # 3.3.1 fix round 1: a heartbeat written once per run (only last_check, as Morpheus
+                                   # writes) with no schedule plan: "running" means at most 30 minutes old
 SKIP_FOLDERS = {"apps", "backups", "fleet", "triumvirate", "triumvirate_runs", "guides", "tuning_lab",
                 "_to_delete", "anomalyflagger"}
 TRADERS = ("zapp", "meowth")       # real-money agents: the only ones with an emergency stop
+HEARTBEAT_KEYS = ("ts", "timestamp", "last_check")     # 3.3.1: Morpheus writes last_check
+GOOD_STATES = ("running", "off", "starting")           # 3.3.1: off/starting = calm, shown grey
+BAD_STATES = ("not responding", "no heartbeat", "missed")
+CALM_STATES = ("off", "starting")
 
 
 def utcnow() -> datetime:
@@ -67,6 +84,15 @@ def parse_ts(value) -> datetime | None:
         except (ValueError, OverflowError, OSError):
             return None
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def beat_time(data: dict) -> datetime | None:
+    """The heartbeat time in a health.json: `ts`, `timestamp` or `last_check`, the first one that is set."""
+    for key in HEARTBEAT_KEYS:
+        value = data.get(key)
+        if value not in (None, ""):
+            return parse_ts(value)
+    return None
 
 
 def agent_name(home: Path) -> str:
@@ -133,10 +159,20 @@ class AgentLive:
     heartbeat: datetime | None = None
     heartbeat_age_s: float | None = None
     pid: int | None = None
-    state: str = "unknown"            # running | not responding | no heartbeat
+    state: str = "unknown"            # running | not responding | no heartbeat; 3.3.1 also: off | starting | missed
     flags: list[str] = field(default_factory=list)   # plain-language notes, e.g. "HALTED"
     newest_on_disk: str = ""
     registered: bool = False
+    # 3.3.1, set only for an agent listed in the schedule file (plan is None = runs all the time, as before):
+    plan: Any = None                  # agent_schedule.Plan
+    plan_words: str = ""              # "runs 9:00 AM to 9:30 AM and 9:00 PM to 9:30 PM"
+    schedule_words: str = ""          # its state in words, e.g. "Off by schedule until 9:00 PM (runs ...)"
+    next_start: datetime | None = None            # PC-local time without zone, or None
+    window: tuple | None = None                   # (start, end) of the window it is in now, local
+    missed_window: tuple | None = None            # (start, end) of the window/run that went wrong, local
+    missed_window_start: datetime | None = None   # missed_window[0], or None
+    missed_reason: str = ""                       # "never_started" or "stopped_early"
+    limit_s: float = RUNNING_MAX_AGE_S            # heartbeat age limit used (every 10 min + 20 allowed -> 1800)
 
     @property
     def is_trader(self) -> bool:
@@ -146,6 +182,19 @@ class AgentLive:
     def running(self) -> bool:
         return self.state == "running"
 
+    @property
+    def planned(self) -> bool:
+        return self.plan is not None
+
+    @property
+    def calm(self) -> bool:
+        """Off or starting by its schedule: nothing is wrong, show it grey."""
+        return self.state in CALM_STATES
+
+    @property
+    def bad(self) -> bool:
+        return self.state in BAD_STATES
+
 
 def _freshest_health(paths: list[Path]) -> tuple[Path | None, dict]:
     best: tuple[datetime, Path, dict] | None = None
@@ -153,31 +202,162 @@ def _freshest_health(paths: list[Path]) -> tuple[Path | None, dict]:
         data = read_json(p)
         if not isinstance(data, dict):
             continue
-        ts = parse_ts(data.get("ts") or data.get("timestamp"))
+        ts = beat_time(data)
         if ts and (best is None or ts > best[0]):
             best = (ts, p, data)
     return (best[1], best[2]) if best else (None, {})
 
 
+def health_paths(home: Path, code: Path, heartbeat_path: Path | None = None) -> list[Path]:
+    """Where an agent's heartbeat may be (the freshest wins). 3.3.1: also <home>\\data\\health.json (Morpheus)."""
+    paths = [Path(code) / "health.json", Path(home) / "health.json", Path(home) / "data" / "health.json"]
+    if heartbeat_path:
+        paths.insert(0, Path(heartbeat_path))
+    return paths
+
+
+def load_schedule(fleet_root: Path) -> S.Schedule:
+    """The schedule file of this fleet (never raises; a missing file means every agent runs all the time)."""
+    return S.load(S.default_path(fleet_root))
+
+
+def schedule_problem_lines(schedule: S.Schedule | None) -> list[str]:
+    """Problems in the schedule file, each with the file's path (for doctor and the app)."""
+    if schedule is None:
+        return []
+    return [f"Schedule file {schedule.path}: {p}" for p in schedule.problems]
+
+
+last_schedule: S.Schedule | None = None     # the schedule read by the latest discover() (for the app)
+
+
+def _day_word(when: datetime, now: datetime) -> str:
+    if when.date() == now.date():
+        return ""
+    if when.date() == now.date() + timedelta(days=1):
+        return " tomorrow"
+    if when.date() == now.date() - timedelta(days=1):
+        return " yesterday"
+    return " on " + when.strftime("%A")
+
+
+def _at(when: datetime | None, now_local: datetime) -> str:
+    """'9:00 PM', '9:29 PM yesterday', '9:00 AM tomorrow' (both naive local)."""
+    return S.clock(when) + _day_word(when, now_local) if when is not None else "an unknown time"
+
+
+def _span(start: datetime, end: datetime) -> str:
+    """'9:00 to 9:30 AM', or '11:30 AM to 12:30 PM' across noon."""
+    a, b = S.clock(start), S.clock(end)
+    return f"{a[:-3]} to {b}" if a[-2:] == b[-2:] else f"{a} to {b}"
+
+
+def _start_times(plan) -> str:
+    """'9:00 AM and 9:00 PM': when Windows starts the agent (with its days, if the plan has any)."""
+    minutes = sorted([s for s, _ in plan.windows] + list(plan.runs_at))
+    text = " and ".join(S.clock(datetime(2000, 1, 1) + timedelta(minutes=m)) for m in minutes)
+    if plan.days is not None and len(plan.days) < 7:
+        text += " on " + ", ".join(S.DAY_NAMES[d].capitalize() for d in plan.days)
+    return text
+
+
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def missed_text(agent: AgentLive, now: datetime | None = None) -> str:
+    """For a "missed" agent: "missed its 9:00 AM to 9:30 AM window: no heartbeat since 9:29 PM yesterday. Windows
+    starts it at 9:00 AM and 9:00 PM (task 'Key'). If the PC was off then, nothing is wrong." """
+    plan = agent.plan
+    if plan is None or not agent.missed_window:
+        return "missed a scheduled run"
+    now_l = S.to_local_naive(now or utcnow())
+    start, end = agent.missed_window
+    day = _day_word(start, now_l)
+    if plan.kind == "runs_at":
+        what = f"missed its {S.clock(start)}{day} run"
+    elif agent.missed_reason == "stopped_early":
+        what = f"stopped early in its {S.clock(start)} to {S.clock(end)} window{day}"
+    else:
+        what = f"missed its {S.clock(start)} to {S.clock(end)} window{day}"
+    beat = S.to_local_naive(agent.heartbeat) if agent.heartbeat else None
+    since = f"no heartbeat since {_at(beat, now_l)}" if beat else "no heartbeat at all"
+    return (f"{what}: {since}. Windows starts it at {_start_times(plan)} (task '{agent.name}'). "
+            "If the PC was off then, nothing is wrong.")
+
+
+def _schedule_words(live: AgentLive, exp: S.Expect, now: datetime) -> str:
+    plan, now_l = live.plan, S.to_local_naive(now)
+    if plan.kind == "every":
+        limit = f"may be quiet for up to {int(live.limit_s // 60)} minutes"
+        return _cap(f"{live.plan_words} ({limit})")
+    if live.state == "running":
+        if exp.state in ("off", "missed"):
+            return f"Running outside its usual hours ({live.plan_words})"
+        return _cap(live.plan_words)
+    if live.state == "not responding":
+        end = exp.window[1] if exp.window else None
+        return f"Should be on until {_at(end, now_l)} ({live.plan_words})" if end else _cap(live.plan_words)
+    if live.state == "missed":
+        return _cap(missed_text(live, now))
+    if live.state == "starting":
+        if exp.window and plan.kind == "window":
+            return f"Starting (window {_span(*exp.window)})"
+        if exp.window:
+            return f"Starting (its {S.clock(exp.window[0])} run)"
+        return "Starting"
+    until = f" until {_at(exp.next_start, now_l)}" if exp.next_start else ""
+    return f"Off by schedule{until} ({live.plan_words})"
+
+
+def _planned_state(live: AgentLive, plan, now: datetime) -> S.Expect:
+    """States for an agent with a plan, in exactly this order: running, not responding, missed, starting, off."""
+    exp = S.expect(plan, now, live.heartbeat, watcher_limit_s=RUNNING_MAX_AGE_S)
+    live.plan = plan
+    live.plan_words = S.describe(plan)
+    live.limit_s = float(exp.limit_s) if exp.limit_s else RUNNING_MAX_AGE_S
+    live.next_start = exp.next_start
+    live.window = exp.window
+    live.missed_window = exp.missed
+    live.missed_window_start = exp.missed[0] if exp.missed else None
+    live.missed_reason = exp.missed_reason
+    if live.heartbeat_age_s is not None and live.heartbeat_age_s <= live.limit_s:
+        live.state = "running"                  # fresh, in its window or not
+    elif exp.expected_now:
+        live.state = "not responding"
+    elif exp.missed is not None:
+        live.state = "missed"                   # also while the next window is starting
+    elif exp.starting:
+        live.state = "starting"
+    else:
+        live.state = "off"
+    live.schedule_words = _schedule_words(live, exp, now)
+    return exp
+
+
 def inspect(home: Path, *, now: datetime | None = None, heartbeat_path: Path | None = None,
-            registered: bool = False, name: str | None = None) -> AgentLive:
+            registered: bool = False, name: str | None = None, schedule: S.Schedule | None = None) -> AgentLive:
     now = now or utcnow()
     home = Path(home)
     code = resolve_current(home)
     live = AgentLive(name=name or agent_name(home), home=home, code=code, registered=registered,
                      current_version=version_of(code))
-    paths = [code / "health.json", home / "health.json"]
-    if heartbeat_path:
-        paths.insert(0, Path(heartbeat_path))
-    live.health_path, data = _freshest_health(paths)
+    live.health_path, data = _freshest_health(health_paths(home, code, heartbeat_path))
+    per_run = False
     if data:
-        live.heartbeat = parse_ts(data.get("ts") or data.get("timestamp"))
+        per_run = not data.get("ts") and not data.get("timestamp") and bool(data.get("last_check"))
+        live.heartbeat = beat_time(data)
         live.version = str(data.get("version") or "")
         pid = data.get("pid")
         live.pid = pid if isinstance(pid, int) and not isinstance(pid, bool) else None
     if live.heartbeat:
         live.heartbeat_age_s = max(0.0, (now - live.heartbeat).total_seconds())
-        live.state = "running" if live.heartbeat_age_s <= RUNNING_MAX_AGE_S else "not responding"
+    plan = schedule.plan_for(live.name) if schedule is not None else None
+    if plan is not None:
+        _planned_state(live, plan, now)
+    elif live.heartbeat:
+        live.limit_s = PER_RUN_MAX_AGE_S if per_run else RUNNING_MAX_AGE_S
+        live.state = "running" if live.heartbeat_age_s <= live.limit_s else "not responding"
     else:
         live.state = "no heartbeat"
     if not live.version or live.state != "running":
@@ -216,17 +396,23 @@ def registered_homes(agents_toml: Path) -> dict[str, dict]:
     return out
 
 
-def discover(fleet_root: Path, agents_toml: Path | None = None, *, now: datetime | None = None) -> list[AgentLive]:
+def discover(fleet_root: Path, agents_toml: Path | None = None, *, now: datetime | None = None,
+             schedule: S.Schedule | None = None) -> list[AgentLive]:
     """Every agent: the registered ones, plus any folder in the fleet folder that has a CURRENT file
-    (so an agent built elsewhere shows up without anyone telling Claudia)."""
+    (so an agent built elsewhere shows up without anyone telling Claudia).
+    3.3.1: the schedule file is read once per call (<fleet root>\\_schedules\\agent_schedule.toml) unless given."""
+    global last_schedule
     now = now or utcnow()
     fleet_root = Path(fleet_root)
+    if schedule is None:
+        schedule = load_schedule(fleet_root)
+    last_schedule = schedule
     reg = registered_homes(agents_toml) if agents_toml else {}
     out: dict[str, AgentLive] = {}
     seen_homes: set[str] = set()
     for name, info in reg.items():
         out[name.lower()] = inspect(info["home"], now=now, heartbeat_path=info["heartbeat_path"],
-                                    registered=True, name=name)
+                                    registered=True, name=name, schedule=schedule)
         seen_homes.add(os.path.normcase(str(info["home"])))
     try:
         children = sorted(fleet_root.iterdir())
@@ -239,7 +425,7 @@ def discover(fleet_root: Path, agents_toml: Path | None = None, *, now: datetime
             continue
         name = agent_name(child)
         if name.lower() not in out:
-            out[name.lower()] = inspect(child, now=now)
+            out[name.lower()] = inspect(child, now=now, schedule=schedule)
     order = {"zapp": 0, "meowth": 1}
     return sorted(out.values(), key=lambda a: (order.get(a.name.lower(), 5), a.name.lower() == "claudia", a.name.lower()))
 

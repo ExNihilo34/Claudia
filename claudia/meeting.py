@@ -164,6 +164,9 @@ def desk(ctx: Any, budget: Any) -> dict:
                                 now=ctx.now())
         out["fleet_health"] = {a.name: {"state": a.state, "version": a.version or a.current_version or "?"}
                                for a in agents[:12]}
+        for a in agents[:12]:                   # 3.3.1: "off" by its schedule is normal; say so in words
+            if a.planned and a.schedule_words:
+                out["fleet_health"][a.name]["schedule"] = a.schedule_words
     except Exception:  # noqa: BLE001
         pass
     try:

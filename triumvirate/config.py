@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -69,6 +70,70 @@ class ConfigError(Exception):
     """Raised when the configuration is invalid."""
 
 
+# ---- provider modes (Claudia 3.3.0) -------------------------------------------------------------------
+PROVIDER_MODES: tuple[str, str] = ("anthropic_only", "tri_provider")
+ANTHROPIC_ONLY, TRI_PROVIDER = PROVIDER_MODES
+KNOWN_VENDORS = ("anthropic", "openai", "gemini")
+
+# A profile may route a whole pipeline stage at once; a role named explicitly in the profile wins.
+STAGE_ROLES: dict[str, tuple[str, ...]] = {
+    "council": ("council_claude", "council_gemini", "council_openai", "attachment_analyst"),
+    "contract": ("synthesizer", "spec_writer", "spec_checker", "feasibility_checker", "acceptance_author",
+                 "coverage_checker"),
+    "build": ("planner", "builder"),
+    "review": ("reviewer", "final_reviewer"),
+    "remediate": ("remediator", "debugger"),
+    "verify": ("resolution_verifier",),
+    "lessons": ("lesson_distiller",),
+    "utility": ("turn_triager", "json_repairer"),
+}
+_PROFILE_META_KEYS = {"description", "label", "notes", "summary", "title"}
+_PROFILE_ENTRY_KEYS = {"model", "provider", "escalation_model", "escalate_model", "max_output_tokens", "effort"}
+
+
+def normalise_provider_mode(value: Any) -> str:
+    """'anthropic_only', '--anthropic-only', 'Tri-Provider' ... -> the canonical name. Raises ConfigError."""
+    text = str(value if value is not None else "").strip().lower().lstrip("-")
+    text = re.sub(r"[\s\-]+", "_", text)
+    if text not in PROVIDER_MODES:
+        raise ConfigError(f"Unknown provider mode '{value}': expected one of {', '.join(PROVIDER_MODES)}.")
+    return text
+
+
+def configured_provider_mode(raw: dict) -> str | None:
+    """The mode named in a settings file ([provider].mode, [provider].provider_mode, [evolve].provider_mode or a
+    top-level provider_mode), normalised; None when none is set. An unknown value raises ConfigError."""
+    candidates: list[Any] = []
+    if isinstance(raw, dict):
+        prov = raw.get("provider")
+        if isinstance(prov, dict):
+            candidates += [prov.get("mode"), prov.get("provider_mode")]
+        evo = raw.get("evolve")
+        if isinstance(evo, dict):
+            candidates.append(evo.get("provider_mode"))
+        candidates.append(raw.get("provider_mode"))
+    for value in candidates:
+        if value is not None and str(value).strip():
+            return normalise_provider_mode(value)
+    return None
+
+
+def model_vendor(model: str | None) -> str:
+    """'anthropic', 'openai' or 'gemini' from a model name; '' when the name does not say."""
+    m = str(model or "").strip().lower()
+    if not m:
+        return ""
+    if "/" in m:
+        m = m.rsplit("/", 1)[-1]
+    if m.startswith(("claude", "anthropic")) or any(w in m for w in ("opus", "sonnet", "haiku")):
+        return "anthropic"
+    if m.startswith("gemini"):
+        return "gemini"
+    if m.startswith(("gpt", "chatgpt", "openai", "davinci")) or re.match(r"o\d", m):
+        return "openai"
+    return ""
+
+
 @dataclass
 class RoleConfig:
     name: str
@@ -85,6 +150,7 @@ class Config:
     app_root: Path
     roles: dict[str, RoleConfig] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)   # non-fatal problems to show once at start-up
+    provider_mode: str = ""   # "" = no mode applied (the [roles] table as written); else one of PROVIDER_MODES
 
     # ---- paths -------------------------------------------------------------
     def _path(self, key: str, default: str) -> Path:
@@ -225,8 +291,190 @@ def _finish(cfg: "Config", raw: dict) -> None:
     validate(cfg)
 
 
+def _bundled_raw() -> dict:
+    """The settings file shipped with the code (source of fallback profiles, prices and weekly caps)."""
+    try:
+        with DEFAULT_CONFIG.open("rb") as fh:
+            return tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+
+
+def _profile_entry(where: str, value: Any) -> dict[str, Any]:
+    """One routing line of a profile as {provider, model, escalation_model?, max_output_tokens?, effort?}."""
+    if isinstance(value, str):
+        value = {"model": value}
+    if not isinstance(value, dict):
+        raise ConfigError(f"[{where}] must be a model name or a table with a model")
+    model = str(value.get("model") or "").strip()
+    if not model:
+        raise ConfigError(f"[{where}] has no model")
+    provider = str(value.get("provider") or "").strip().lower() or model_vendor(model)
+    if provider not in KNOWN_VENDORS:
+        raise ConfigError(f"[{where}]: cannot tell the vendor of model '{model}'; add provider = \"...\"")
+    entry: dict[str, Any] = {"provider": provider, "model": model}
+    esc = value.get("escalation_model")
+    if esc is None:
+        esc = value.get("escalate_model")
+    if esc is not None and str(esc).strip():
+        entry["escalation_model"] = str(esc).strip()
+    if value.get("max_output_tokens") is not None:
+        try:
+            entry["max_output_tokens"] = int(value["max_output_tokens"])
+        except (TypeError, ValueError) as exc:
+            raise ConfigError(f"[{where}] max_output_tokens must be a whole number") from exc
+    if value.get("effort") is not None:
+        entry["effort"] = str(value["effort"])
+    return entry
+
+
+def _is_entry(value: Any) -> bool:
+    return isinstance(value, str) or (isinstance(value, dict) and "model" in value)
+
+
+def _expand_profile(mode: str, table: dict) -> dict[str, dict]:
+    known_roles = set(REQUIRED_ROLES) | set(OPTIONAL_ROLES)
+    entries: dict[str, Any] = {k: v for k, v in table.items() if k not in ("roles", "stages")}
+    stages = table.get("stages")
+    if isinstance(stages, dict):
+        for k, v in stages.items():
+            entries.setdefault(k, v)
+    roles_table = table.get("roles")
+    explicit: dict[str, Any] = {}
+    if isinstance(roles_table, dict):
+        explicit.update(roles_table)
+    out: dict[str, dict] = {}
+    # stage lines first; a stage given as a table of roles (no model) is a nested role map
+    for stage, members in STAGE_ROLES.items():
+        if stage not in entries:
+            continue
+        value = entries[stage]
+        if _is_entry(value):
+            entry = _profile_entry(f"profiles.{mode}.{stage}", value)
+            for role in members:
+                out[role] = dict(entry)
+        elif isinstance(value, dict):
+            for role, sub in value.items():
+                explicit.setdefault(role, sub)
+        else:
+            raise ConfigError(f"[profiles.{mode}.{stage}] must be a model name or a table")
+    for key, value in entries.items():
+        if key in STAGE_ROLES or key in _PROFILE_META_KEYS:
+            continue
+        if isinstance(value, dict) or key in known_roles:
+            explicit[key] = value
+    for role, value in explicit.items():
+        if role in _PROFILE_META_KEYS:
+            continue
+        out[role] = _profile_entry(f"profiles.{mode}.{role}", value)
+    return out
+
+
+def provider_profiles(raw: dict) -> dict[str, dict]:
+    """{mode: {role: routing}} from a settings file's [profiles.*] tables. Modes it lacks are absent.
+    Table names that are not provider modes are ignored; a malformed profile raises ConfigError."""
+    section = raw.get("profiles") if isinstance(raw, dict) else None
+    out: dict[str, dict] = {}
+    if not isinstance(section, dict):
+        return out
+    for name, table in section.items():
+        try:
+            mode = normalise_provider_mode(name)
+        except ConfigError:
+            continue
+        if not isinstance(table, dict):
+            raise ConfigError(f"[profiles.{name}] must be a table")
+        out[mode] = _expand_profile(mode, table)
+    return out
+
+
+def _fill_prices(raw: dict, models: list[str]) -> list[str]:
+    """Copy missing prices and weekly caps for a profile's models from the shipped settings (never override)."""
+    pricing = raw.get("pricing") if isinstance(raw.get("pricing"), dict) else {}
+    weekly = raw.get("weekly_limits_usd") if isinstance(raw.get("weekly_limits_usd"), dict) else {}
+    if all(m in pricing and m in weekly for m in models):
+        return []
+    bundled = _bundled_raw()
+    b_pricing = bundled.get("pricing", {}) if isinstance(bundled.get("pricing"), dict) else {}
+    b_weekly = (bundled.get("weekly_limits_usd", {})
+                if isinstance(bundled.get("weekly_limits_usd"), dict) else {})
+    added: list[str] = []
+    for m in models:
+        if m not in pricing and m in b_pricing:
+            pricing[m] = copy.deepcopy(b_pricing[m])
+            added.append(m)
+        if m not in weekly and m in b_weekly:
+            weekly[m] = copy.deepcopy(b_weekly[m])
+            added.append(m)
+    raw["pricing"] = pricing
+    raw["weekly_limits_usd"] = weekly
+    return sorted(set(added))
+
+
+def apply_provider_mode(cfg: Config, mode: str) -> Config:
+    """Route every role per [profiles.<mode>] and validate for that mode. Profiles come from the active settings
+    file, else from the shipped config/triumvirate.toml. tri_provider without any profile keeps [roles] as
+    written (the standard routing); anthropic_only without a profile is refused. On failure cfg is unchanged."""
+    mode = normalise_provider_mode(mode)
+    raw = copy.deepcopy(cfg.raw)
+    profiles = provider_profiles(raw)
+    profile = profiles.get(mode)
+    from_bundle = False
+    if profile is None:
+        bundled_profiles = provider_profiles(_bundled_raw())
+        profile = bundled_profiles.get(mode)
+        from_bundle = profile is not None
+    if profile is None:
+        if mode == TRI_PROVIDER:
+            profile = {}
+        else:
+            raise ConfigError("No [profiles.anthropic_only] routing table in the settings file or in the shipped "
+                              f"{DEFAULT_CONFIG}; add one before building in anthropic_only mode.")
+    roles = raw.setdefault("roles", {})
+    models: list[str] = []
+    for name, entry in profile.items():
+        current = dict(roles.get(name) or {})
+        current["provider"] = entry["provider"]
+        current["model"] = entry["model"]
+        if entry.get("escalation_model"):
+            current["escalation_model"] = entry["escalation_model"]
+        else:
+            current.pop("escalation_model", None)
+        for k in ("max_output_tokens", "effort"):
+            if k in entry:
+                current[k] = entry[k]
+        roles[name] = current
+        for m in (entry["model"], entry.get("escalation_model")):
+            if m and m not in models:
+                models.append(m)
+    added = _fill_prices(raw, models)
+    saved_raw, saved_roles, saved_mode = cfg.raw, dict(cfg.roles), cfg.provider_mode
+    saved_warnings = list(cfg.warnings)
+    cfg.provider_mode = mode
+    try:
+        _finish(cfg, raw)
+    except ConfigError:
+        cfg.raw, cfg.provider_mode = saved_raw, saved_mode
+        cfg.roles.clear()
+        cfg.roles.update(saved_roles)
+        cfg.warnings[:] = saved_warnings
+        raise
+    if from_bundle:
+        note = (f"Provider mode {mode}: the settings file has no [profiles.{mode}], so the routing shipped with "
+                f"the code ({DEFAULT_CONFIG}) is used.")
+        if note not in cfg.warnings:
+            cfg.warnings.append(note)
+    if added:
+        note = ("Prices and weekly caps for " + ", ".join(added) + " are missing from the settings file; the "
+                "shipped values are used. Add them to your triumvirate.toml to set your own.")
+        if note not in cfg.warnings:
+            cfg.warnings.append(note)
+    return cfg
+
+
 def validate(cfg: Config) -> None:
     problems: list[str] = []
+    mode = getattr(cfg, "provider_mode", "") or ""
     for r in REQUIRED_ROLES:
         if r not in cfg.roles:
             problems.append(f"missing role [roles.{r}]")
@@ -242,9 +490,26 @@ def validate(cfg: Config) -> None:
             if m and enforce_weekly and m not in cfg.weekly_limits:
                 problems.append(f"role {name}: model '{m}' has no line under [weekly_limits_usd]; add one "
                                 "(weekly caps are enforced, so every model needs a cap)")
+        if mode == ANTHROPIC_ONLY:
+            if role.provider != "anthropic":
+                problems.append(f"role {name}: provider mode anthropic_only routes every role to Anthropic Claude, "
+                                f"but this role uses '{role.provider}'")
+            for m in (role.model, role.escalation_model):
+                vendor = model_vendor(m) if m else ""
+                if vendor and vendor != "anthropic":
+                    problems.append(f"role {name}: model '{m}' is not a Claude model (provider mode anthropic_only)")
     for author, checker in INDEPENDENCE_RULES:
         a, c = cfg.roles.get(author), cfg.roles.get(checker)
-        if a and c and a.provider == c.provider:
+        if not a or not c:
+            continue
+        if mode == ANTHROPIC_ONLY:
+            # One vendor by design: independence comes from a distinct Claude model or a distinct prompt.
+            if a.model == c.model:
+                note = (f"anthropic_only: '{checker}' and '{author}' use the same model ({a.model}); they stay "
+                        "independent through their distinct prompts only.")
+                if note not in cfg.warnings:
+                    cfg.warnings.append(note)
+        elif a.provider == c.provider:
             problems.append(
                 f"independence rule broken: '{checker}' ({c.provider}) must not be the same "
                 f"vendor as '{author}' ({a.provider})"

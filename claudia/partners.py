@@ -1,7 +1,9 @@
-"""The meeting room: the owner's agents (Zapp, Meowth, Morpheus, NineS, Key, Claudia) work things out together.
+"""The meeting room: the owner's agents (Zapp, Meowth, Morpheus, NineS, Key, Claudia, Smith) work things out together.
+
+REVISION 3 (2026-11-28): Smith, the security agent, took a seat (AGENTS, ROLES). Nothing else changed.
 
 In the original private fleet this file is the same, byte for byte, in every agent of the room (Zapp/zapp/partners.py, Meowth/meowth/partners.py,
-Morpheus/morpheus/partners.py, ...), like roundtable.py and the fleet chat budget file. Standard library only. It
+Morpheus/morpheus/partners.py, ..., Smith/smith/shared/partners.py), like roundtable.py and the fleet chat budget file. Standard library only. It
 knows nothing about Discord, a broker or a chat model: each agent hands it a few things (a model call, its settings
 "knobs", a way to apply them, a way to post) and this module does the rest the same way for all of them. An agent
 that has not been given its seat yet is simply "not there": the others carry on without it.
@@ -46,8 +48,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-REVISION = 2
-AGENTS = ("Zapp", "Meowth", "Morpheus", "NineS", "Key", "Claudia")
+REVISION = 3
+AGENTS = ("Zapp", "Meowth", "Morpheus", "NineS", "Key", "Claudia", "Smith")
 ROLES = {
     "Zapp": "trades the owner's real money in crypto with a live broker, around the clock",
     "Meowth": "trades the owner's real money in US stock funds and stocks with a live broker, rebalanced once a month",
@@ -57,6 +59,8 @@ ROLES = {
     "Key": "the owner's home chef: recipes, meal plans and the kitchen; it does not trade",
     "Claudia": ("looks after the agents themselves: releases, health and the improvement pipeline; it does not "
                 "trade, and code only ever changes through the owner's release process"),
+    "Smith": ("guards the PC, the agents' keys and accounts: it watches for security risks and warns; it does not "
+              "trade, has no settings in this room, and never changes another agent"),
 }
 TRADERS = ("Zapp", "Meowth")            # the ones that trade real money
 ROOM_NAMES = ("meeting_room", "meeting-room", "meetingroom")   # the Discord channel the room's talk is posted in

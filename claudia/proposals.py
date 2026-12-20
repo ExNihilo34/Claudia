@@ -19,6 +19,18 @@ STATUSES: tuple[str, ...] = (
 
 DEDUP_DAYS = 30
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+# Kept in step with claudia.provider_mode.PROVIDER_MODES (literal here so this module stays import-light).
+_PROVIDER_MODES: tuple[str, ...] = ("anthropic_only", "tri_provider")
+
+
+def _opt_float(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number and number not in (float("inf"), float("-inf")) else None
 
 
 def utcnow() -> datetime:
@@ -75,6 +87,13 @@ class Proposal:
     previous_folder: str | None = None
     auto_approve_after: str | None = None
     history: list[dict] = field(default_factory=list)
+    # 3.3.0: provider mode (None = the configured default when approved) and escalation bookkeeping.
+    provider_mode: str | None = None
+    approval: dict | None = None
+    original_cap: float | None = None
+    topped_up: float = 0.0
+    escalation_thread: str | None = None
+    last_reminder: str | None = None
 
     def set_status(self, status: str, note: str = "", now: datetime | None = None) -> None:
         if status not in STATUSES:
@@ -100,6 +119,15 @@ class Proposal:
             p.status = "new"
         p.source_message_ids = [str(x) for x in (p.source_message_ids or [])]
         p.certifications = {str(k): bool(v) for k, v in (p.certifications or {}).items()}
+        if p.provider_mode is not None and str(p.provider_mode) not in _PROVIDER_MODES:
+            p.provider_mode = None
+        if p.approval is not None and not isinstance(p.approval, dict):
+            p.approval = None
+        p.original_cap = _opt_float(p.original_cap)
+        topped = _opt_float(p.topped_up)
+        p.topped_up = topped if topped is not None and topped >= 0 else 0.0
+        if p.escalation_thread is not None:
+            p.escalation_thread = str(p.escalation_thread)
         return p
 
     def to_markdown(self) -> str:
@@ -112,6 +140,7 @@ class Proposal:
             f"- Tier: {self.tier if self.tier is not None else 'unscored'}"
             + (f" ({self.tier_reason})" if self.tier_reason else ""),
             f"- Impact/effort: {self.impact}/{self.effort}",
+            f"- Provider mode: {self.provider_mode or 'default'}",
             "",
             "## Problem", "", self.problem or "(none)", "",
             "## Proposed change", "", self.change or "(none)", "",

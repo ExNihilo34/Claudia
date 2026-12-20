@@ -258,6 +258,15 @@ UPDATE_SUMMARIES = {
               "writes proposals for the owner there, with no settings to change and no commands reachable from the "
               "room; her talk counts against her monthly cap and the fleet's daily chat budget; !meeting shows the "
               "room (read-only); CLAUDIA_MEETING_ROOM=0 in .env keeps her out"),
+    "3.2.1": ("Smith, the fleet's security agent, takes a seat in the agents' meeting room and Claudia hears him "
+              "(shared room file REVISION 3); also everything 3.2.0 brought, if Claudia came from 3.1.0"),
+    "3.3.1": ("Claudia reads the agents' schedule (_schedules\\agent_schedule.toml in the fleet folder): an agent that is off "
+              "by its schedule is shown grey and calm, a missed window is one red alert, Morpheus may be quiet for "
+              "30 minutes; also Smith's seat in the meeting room (shared room file REVISION 3)"),
+    "3.3.2": ("the review pass of 2026-12-11: the buttons under a proposal card keep working after a restart (the "
+              "note of which message carries which proposal is saved now), a lost heartbeat write is tried again, "
+              "and a background job that stops says so in the log"),
+    "3.4.0": ("the 7-day measurement only gives a verdict when the evidence is solid (the change's own metric, at least 5 readings each side, a real difference that holds with any one day left out); approval cards warn when a change cannot be measured; the proposal queue and usage file are re-read only when they change"),
 }
 
 

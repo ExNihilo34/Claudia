@@ -84,8 +84,20 @@ def log_line(entry: Any) -> str:
             f"in last {LOG_SCAN_LINES} lines")
 
 
+def _schedules(ctx: Any) -> dict[str, str]:
+    """3.3.1: agent name (lower case) -> its state by the schedule file, for the agents listed there."""
+    try:
+        from . import fleet
+        agents = fleet.discover(Path(ctx.settings.base_dir).parent, getattr(ctx.settings, "agents_toml", None),
+                                now=ctx.now() if hasattr(ctx, "now") else None)
+        return {a.name.lower(): f"{a.state}: {a.schedule_words}" for a in agents if a.planned and a.schedule_words}
+    except Exception:  # noqa: BLE001 - an answer must not fail because the fleet cannot be read
+        return {}
+
+
 def _health(ctx: Any) -> tuple[str, list[str]]:
     rows, files = [], []
+    plans = _schedules(ctx)
     for name in ctx.registry.fleet():
         try:
             entry = ctx.registry.get(name)
@@ -93,6 +105,8 @@ def _health(ctx: Any) -> tuple[str, list[str]]:
             files.append(str(hf))
             body = hf.read_text(encoding="utf-8")[:300] if hf.exists() else "no health.json"
             rows.append(f"{name} v{entry.current_version()}: {body}")
+            if plans.get(name.lower()):
+                rows.append(f"  {name} by its schedule (off by schedule is normal): {plans[name.lower()]}")
             info = log_summary(entry)
             if info["available"]:
                 files.append(info["path"])

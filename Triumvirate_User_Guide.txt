@@ -100,7 +100,7 @@ Double-click files in Claudia's folder:
                            agent, capped at $4 for that build only (section 5)
   start_triumvirate.bat    start a conversation and build an agent (text)
   start_triumvirate_ui.bat the same, in your web browser (section 6a)
-  upgrade_agent.bat        drag an agent folder onto it to improve that agent
+  (improving an agent: see section 11; upgrade_agent.bat is kept in old_launchers)
   resume_run.bat           continue a build that stopped and asked you
   show_weekly_usage.bat    this week's spending per AI model
 
@@ -459,7 +459,7 @@ What happens to each kind of file:
 - Data (.csv .json .jsonl .xlsx): copied into the new agent's data folder -
   useful as sample data for backtests.
 
-Shortcut for improving an agent: drag its folder onto upgrade_agent.bat.
+To improve an agent later, see section 11.
 
 Privacy: files named .env, private keys, certificates, session and cookie
 files, pickles and auth files are never read or copied. Anything that looks
@@ -586,13 +586,13 @@ never quietly start spending money.
 11. IMPROVING AN AGENT LATER, AND BACKTESTING
 ==============================================================================
 
-Improve: drag the agent's folder onto upgrade_agent.bat, or run
-    python -m triumvirate upgrade "C:\AI Agent\<Name>"
-and describe what should change. The new version must pass all the old
-checks and must not do worse on its backtest.
+Improve: in a command window in the Claudia code folder, run
+    .venv\Scripts\python.exe -m triumvirate upgrade "C:\AI Agent\<Name>"
+and describe what should change, or ask Claude. The new version must pass
+all the old checks and must not do worse on its backtest.
 
-Backtest (re-check) a finished agent, free of AI costs:
-    python -m triumvirate backtest "C:\AI Agent\<Name>"
+Backtest (re-check) a finished agent, free of AI costs, in the same window:
+    .venv\Scripts\python.exe -m triumvirate backtest "C:\AI Agent\<Name>"
 It copies the agent to a work folder WITHOUT its .env and other secret
 files, reruns all tests there (including the hidden ones) with keys removed,
 in dry-run mode and with network access refused, runs the agent's backtest

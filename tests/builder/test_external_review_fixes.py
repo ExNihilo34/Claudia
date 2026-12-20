@@ -351,4 +351,7 @@ def test_corr1_launcher_and_pyproject_are_well_formed():
     assert bat.index("findstr /i \"KEY TOKEN SECRET") < bat.index("python -m pytest tests\\builder")
     env_file = ROOT / ".env"
     if env_file.exists() and not (ROOT / ".venv").exists():
-        assert env_file.read_bytes() == (ROOT / ".env.example").read_bytes()
+        # Either the example itself, or a comment-only sentinel (the sandbox places one): never real values.
+        if env_file.read_bytes() != (ROOT / ".env.example").read_bytes():
+            lines = env_file.read_text(encoding="utf-8", errors="replace").splitlines()
+            assert all(not l.strip() or l.lstrip().startswith("#") for l in lines)

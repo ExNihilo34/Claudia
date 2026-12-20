@@ -7,6 +7,36 @@ Posts to #claudia, once each:
   a setting the agent changed itself, a settings edit in an agent's app).
 
 Watching keeps going while Claudia is frozen or a STOP file exists: those only stop her from acting.
+
+3.3.1 (the agents' schedule, C:\\AI Agent\\_schedules\\agent_schedule.toml, read by claudia/fleet.py):
+* "off" and "starting" are good news like "running": Key's scheduled 9:00 start and 9:30 stop are silent.
+* A missed window is one red alert, and the green comes only when the agent really runs again.
+* For 6 minutes after she starts watching (or wakes up after the PC slept) she posts no red, so an agent that
+  is just starting too is not reported; one that stays down is reported once the 6 minutes are over.
+* A window missed before she was watching is not her news (the PC or Claudia was off then).
+
+Fix round 1:
+* The quiet time and the sleep test use real elapsed time (aware datetimes), so the night the clocks go back an
+  hour does not make her quiet for an hour (C2).
+* An agent with an every-N-minutes plan gets a longer quiet time, N minutes plus 2 (12 minutes for Morpheus), so
+  its first run after she starts or wakes is not reported as down (C3).
+* When her passes stopped for more than 5 minutes over the start of an agent's window (the PC slept, or her
+  loop was busy), the agent counts as starting for 10 minutes after the passes resume (C4).
+
+Fix round 2:
+* With no usable schedule file, an agent whose heartbeat is written once per run (Morpheus) gets the same 12-minute
+  quiet time as an every-10-minutes plan, so its first run after a long sleep is not a false red (CL-1). Agents
+  with a ts/timestamp heartbeat (Zapp, Meowth and the others) keep 6 minutes.
+
+Fix round 4:
+* An agent with an every-N-minutes plan also inside on-windows (Morpheus with MorpheusSchedule v1.1.0: every 10
+  minutes from 6:30 AM to 1:00 PM on weekdays) gets N + 2 minutes of quiet after she starts or the PC wakes too
+  (12 minutes for Morpheus; Key and Smith Rooms stay at 6), and when its window began while her passes had stopped
+  it counts as starting for those 12 minutes, not 10 (CL-3). Windows starts one missed run about 10 minutes after
+  the PC is back. Known cost: if Morpheus is dead and she starts or the PC wakes in the last ~12 minutes of its
+  window (12:48 to 1:00 PM), she reports it the next weekday at 6:35 AM.
+* The red for an every-N-minutes agent says how long it has not checked in and when Windows should start it,
+  instead of "open the Morpheus app (or its window)": there is none, and its runs are short (CL-4).
 """
 
 from __future__ import annotations
@@ -16,6 +46,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from claudia import agent_schedule as S
 from claudia import changes as changes_mod
 from claudia import fleet
 
@@ -23,6 +54,30 @@ log = logging.getLogger(__name__)
 
 CHANGES_EVERY = timedelta(minutes=10)
 MAX_LINES = 8
+QUIET_AFTER_START = timedelta(minutes=6)     # 3.3.1: no red in the first 6 minutes of watching
+ASLEEP_AFTER = timedelta(minutes=10)         # 3.3.1: a longer gap between passes = the PC slept; start over
+EVERY_EXTRA_QUIET = timedelta(minutes=2)     # fix round 1 (C3): every-N-minutes plans are quiet for N + 2 minutes
+PER_RUN_EVERY = timedelta(minutes=10)        # fix round 2 (CL-1): a per-run heartbeat with no plan (Morpheus with
+                                             # no usable schedule file) is quiet as if it ran every 10 minutes
+GAP_AFTER = timedelta(minutes=5)             # fix round 1 (C4): a longer gap between passes may hide a window start
+LATE_START = timedelta(minutes=10)           # fix round 1 (C4): ... so the agent may start up to 10 minutes late
+
+
+def _clock_minute(minute: int) -> str:
+    return S.clock(datetime(2000, 1, 1) + timedelta(minutes=minute % (24 * 60)))
+
+
+def span_words(plan) -> str:
+    """'from 6:30 AM to 1:00 PM on weekdays': a plan's on-windows and days in words (fix round 4, CL-4; the same
+    words as Smith's plans.span_words). Empty for a plan without on-windows."""
+    if plan is None or not getattr(plan, "windows", None):
+        return ""
+    parts = [f"from {_clock_minute(s)} to {_clock_minute(s + n)}" for s, n in sorted(plan.windows)]
+    days = ""
+    if plan.days is not None and len(plan.days) < 7:
+        days = (" on weekdays" if tuple(sorted(plan.days)) == (0, 1, 2, 3, 4)
+                else " on " + ", ".join(S.DAY_NAMES[d].capitalize() for d in sorted(plan.days)))
+    return " and ".join(parts) + days
 
 
 class FleetWatch:
@@ -31,32 +86,122 @@ class FleetWatch:
         self.flags: dict[str, tuple[str, ...]] = {}
         self.versions: dict[str, str] = {}
         self.last_changes: datetime | None = None
+        self.passes = 0
+        self.watching_since: datetime | None = None    # PC-local time without zone: only for missed windows
+        self.last_pass: datetime | None = None         # PC-local time without zone of the last pass
+        self.started_at: datetime | None = None        # fix round 1 (C2): the same two, as real (aware) times
+        self.last_pass_at: datetime | None = None
+        self.gap: tuple | None = None                  # fix round 1 (C4): (last pass before, first pass after) the
+        self.gap_end_at: datetime | None = None        # latest gap of more than 5 minutes, local; and its end, aware
+
+    def _clock(self, now: datetime) -> datetime:
+        """Start (or restart, after a sleep) the watch and return now as PC-local time without zone."""
+        local = S.to_local_naive(now) or now
+        if self.last_pass_at is not None and self.last_pass is not None and now - self.last_pass_at > GAP_AFTER:
+            self.gap = (self.last_pass, local)
+            self.gap_end_at = now
+        if self.started_at is None or self.last_pass_at is None or now - self.last_pass_at > ASLEEP_AFTER:
+            self.started_at = now
+            self.watching_since = local
+        self.last_pass_at = now
+        self.last_pass = local
+        return local
+
+    def _quiet_for(self, a: fleet.AgentLive) -> timedelta:
+        """How long after she starts watching a red for this agent waits (C3, CL-1, CL-3)."""
+        plan = a.plan
+        # Fix round 4 (CL-3a): every plan with every_minutes, also inside on-windows (Morpheus v1.1.0).
+        if plan is not None and getattr(plan, "every_s", 0):
+            return max(QUIET_AFTER_START, timedelta(seconds=float(plan.every_s)) + EVERY_EXTRA_QUIET)
+        if plan is None and (a.limit_s or 0) > fleet.RUNNING_MAX_AGE_S:
+            # Fix round 2 (CL-1): no plan, but fleet.py judged its heartbeat as written once per run (C1, the
+            # 30-minute rule for Morpheus's last_check): quiet as long as an every-10-minutes plan would be.
+            return max(QUIET_AFTER_START, PER_RUN_EVERY + EVERY_EXTRA_QUIET)
+        return QUIET_AFTER_START
+
+    def _late_start(self, a: fleet.AgentLive, now: datetime) -> bool:
+        """True when a planned window agent is "not responding" only because her passes stopped over its window
+        start: no heartbeat since the start, and less than 10 minutes since the passes resumed (C4); for an
+        every-N-minutes agent N + 2 minutes when that is longer (fix round 4, CL-3b: 12 for Morpheus)."""
+        if a.state != "not responding" or not a.planned or not a.window or self.gap is None:
+            return False
+        if self.gap_end_at is None or now - self.gap_end_at >= max(LATE_START, self._quiet_for(a)):
+            return False
+        start = a.window[0]
+        if not (self.gap[0] < start <= self.gap[1]):
+            return False
+        beat = S.to_local_naive(a.heartbeat) if a.heartbeat else None
+        return beat is None or beat < start
+
+    def _seen_state(self, a: fleet.AgentLive) -> str:
+        """The state as far as messages go: a window missed before she was watching is not her news."""
+        if (a.state == "missed" and a.missed_window_start is not None and self.watching_since is not None
+                and a.missed_window_start < self.watching_since):
+            return "off"
+        return a.state
+
+    def _red(self, a: fleet.AgentLive, now: datetime) -> str:
+        if a.state == "missed":
+            return f"🔴 {a.name} {fleet.missed_text(a, now)}"
+        every_s = getattr(a.plan, "every_s", 0) if a.planned else 0
+        if every_s:
+            # Fix round 4 (CL-4): a short run that Windows starts every N minutes (Morpheus): no app, never "on".
+            n = int(every_s // 60)
+            if a.heartbeat_age_s is None:
+                since = "has not checked in at all"
+            else:
+                since = f"has not checked in for {fleet.age_text(a.heartbeat_age_s).removesuffix(' ago')}"
+            windowed = a.plan.kind == "window"
+            text = (f"🔴 {a.name} {since}. Windows should start it every {n} minutes"
+                    f"{' ' + span_words(a.plan) if windowed else ''}. I only watch. If the PC was just asleep or "
+                    f"off, give it {n + 5} minutes. If it stays like this, tell Claude.")
+            if windowed and a.name.lower() == "morpheus":
+                text += " Do not run start_morpheus.bat: that puts it back to running all day."
+            return text
+        text = (f"🔴 {a.name} is not responding: last heartbeat {fleet.age_text(a.heartbeat_age_s)}. "
+                f"I only watch; open the {a.name} app (or its window) to check it.")
+        if a.planned and a.window and a.plan.kind == "window":
+            text += f" It should be on until {S.clock(a.window[1])}."
+        return text
 
     def tick(self, ctx: Any, now: datetime) -> list[str]:
         """One pass. Returns the messages it posted (also sent through ctx.say)."""
         said: list[str] = []
         home = Path(ctx.settings.base_dir)
         agents = fleet.discover(home.parent, getattr(ctx.settings, "agents_toml", None), now=now)
+        self._clock(now)
 
         def say(text: str, key: str) -> None:
             said.append(text)
             ctx.say(text, key=key)
 
-        first = not self.states
+        first = self.passes == 0
+        self.passes += 1
         for a in agents:
             if a.name.lower() == "claudia":
                 continue
             key = a.name.lower()
             before = self.states.get(key)
-            if a.state != before:
-                stamp = a.heartbeat.isoformat() if a.heartbeat else "none"
-                if a.state != "running" and (before == "running" or first):
-                    say(f"🔴 {a.name} is not responding: last heartbeat {fleet.age_text(a.heartbeat_age_s)}. "
-                        f"I only watch; open the {a.name} app (or its window) to check it.", f"hb-down-{key}-{stamp}")
-                elif a.state == "running" and before in ("not responding", "no heartbeat"):
+            state = self._seen_state(a)
+            if self._late_start(a, now):
+                state = "starting"              # C4: its window began while she was not looking; give it time
+            quiet = now - self.started_at < self._quiet_for(a)
+            stamp = a.heartbeat.isoformat() if a.heartbeat else "none"
+            if state in fleet.BAD_STATES:
+                if before in fleet.BAD_STATES:
+                    self.states[key] = state    # bad -> bad: no second red
+                elif not quiet:
+                    say(self._red(a, now), f"hb-down-{key}-{stamp}")
+                    self.states[key] = state
+                # in the quiet time: nothing said and nothing stored; judged again on the next pass
+            elif state == "running":
+                if before in fleet.BAD_STATES:
                     say(f"🟢 {a.name} {a.version} is back (heartbeat {fleet.age_text(a.heartbeat_age_s)}).",
                         f"hb-up-{key}-{stamp}")
-            self.states[key] = a.state
+                self.states[key] = state
+            elif before not in fleet.BAD_STATES:
+                self.states[key] = state    # off/starting after good: silent (the scheduled start and stop)
+            # off/starting after bad: no message, the bad state is kept (its green comes when it really runs)
 
             stops = tuple(f for f in a.flags if f.startswith(("HALTED", "STOP requested")))
             if not first and stops != self.flags.get(key, ()):

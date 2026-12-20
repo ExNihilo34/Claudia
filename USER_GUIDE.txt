@@ -1,4 +1,4 @@
-CLAUDIA 3.2.0 - USER GUIDE (plain language)
+CLAUDIA 3.4.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -81,7 +81,39 @@ THE MEETING ROOM (new in 3.2.0)
   lines appear in #claudia). To keep her out: add CLAUDIA_MEETING_ROOM=0 to her .env file and
   restart her. The room's own off switch (Zapp's window, or !partner off in #zapp) stops every agent.
 
-DID THE CHANGE HELP? (rebuilt in 3.2.0-public.2)
+CHOOSING WHICH AI MODELS BUILD A CHANGE (new in 3.3.0)
+  A build runs in one of two modes:
+    anthropic_only  every stage runs on Claude models (the default; needs only ANTHROPIC_API_KEY)
+    tri_provider    Claude, OpenAI and Gemini share the work (needs all three keys)
+  Choose per request:   !evolve <agent>: <request> --anthropic-only   (or --tri-provider)
+  Change one proposal:  !mode <id> anthropic_only|tri_provider   (or the selector on its approval card)
+  Change the default:   !settings evolve.provider_mode anthropic_only|tri_provider
+  Claudia never switches mode by herself. If a key for the chosen mode is missing, the build is refused
+  before any money is spent and she names the missing key.
+  !edit <id> <new text> rewrites a proposal that is not yet approved; she triages it again.
+
+WHEN A BUILD STOPS HALFWAY (new in 3.3.0)
+  A build that fails, needs you, or runs out of budget is kept, not thrown away. Claudia opens a thread
+  with three choices:
+    !topup <id> <usd>   add budget (at most twice the cap, and within the monthly allowance)
+    !package <id>       put a cleaned-up bundle of the run in escalations\<id>\ for you to take to an
+                        assistant yourself; she never sends it anywhere
+    !resume <id>        carry on in the same mode with the budget that is left
+  Nothing is retried automatically. She reminds you at most once per reminder interval.
+
+AGENTS ON A SCHEDULE (new in 3.3.1)
+  Some agents run only at set times. Claudia reads those times from _schedules\agent_schedule.toml in the
+  fleet folder (an example is in tests\unit\agent_schedule.toml).
+  - Off by its schedule: grey and calm, for example "Off by schedule until 9:00 PM". Not an alert.
+  - Quiet inside its window: red as before, plus when it should be on until.
+  - A whole window missed: one red alert, not repeated, and one green when the agent really runs again.
+  - An agent that Windows starts every N minutes gets its own limit before Claudia worries.
+  - For 6 minutes after Claudia starts (or after the PC wakes from a long sleep) she posts no red, so the
+    agents can report in.
+  - Agents with no entry in the file, and every agent when the file is missing, are watched as before.
+    If the file has a mistake, claudia doctor and !fleet say so.
+
+DID THE CHANGE HELP? (rebuilt in 3.4.0)
   Seven days after a change ships, Claudia compares the agent's own numbers from the week before with the
   week after. She only says "better" or "worse" when all of this is true:
     - the agent really logs the number the proposal named (she never substitutes a different one);

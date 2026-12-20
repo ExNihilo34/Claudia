@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import json
 import keyword
+import math
 import re
 import textwrap
 from dataclasses import asdict, dataclass, field
 from typing import Any
+
+from triumvirate.config import ConfigError, normalise_provider_mode
+
+METADATA_MAX_KEYS = 50
+METADATA_MAX_CHARS = 2000
 
 TIER_NAMES = {
     0: "Tier 0 - read-only / advisory (no external actions)",
@@ -61,6 +67,7 @@ class AgentSpec:
     conditions_of_use: list[str] = field(default_factory=list)
     runtime: str = "Python 3.11+ on Windows 10/11"
     version: str = "1.0.0"
+    metadata: dict[str, Any] = field(default_factory=dict)   # str / number / bool values only
 
     # ------------------------------------------------------------------ build
     @classmethod
@@ -107,6 +114,7 @@ class AgentSpec:
             conditions_of_use=_strs(d.get("conditions_of_use")),
             runtime=str(d.get("runtime") or "Python 3.11+ on Windows 10/11"),
             version=str(d.get("version") or "1.0.0"),
+            metadata=_metadata(d.get("metadata")),
         )
         spec.validate()
         return spec
@@ -159,6 +167,16 @@ class AgentSpec:
 
     def backtest_command(self) -> str:
         return str(self.backtest.get("command") or f"python -m {self.package}.backtest")
+
+    def provider_mode(self) -> str | None:
+        """The provider mode recorded in the spec's metadata, or None when the spec names none."""
+        value = self.metadata.get("provider_mode") if isinstance(self.metadata, dict) else None
+        if value is None or not str(value).strip():
+            return None
+        try:
+            return normalise_provider_mode(value)
+        except ConfigError as exc:
+            raise SpecError(str(exc)) from exc
 
     # ------------------------------------------------------------------ output
     def to_dict(self) -> dict[str, Any]:
@@ -258,6 +276,41 @@ def _strs(value: Any) -> list[str]:
     if isinstance(value, str):
         return [value]
     return [str(x) if not isinstance(x, dict) else json.dumps(x, ensure_ascii=False) for x in value]
+
+
+def _metadata(value: Any) -> dict[str, Any]:
+    """Keep spec metadata to plain str / number / bool values; anything else becomes short JSON text.
+    A provider_mode that is not a known mode is refused (never silently replaced)."""
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for k, v in value.items():
+        if len(out) >= METADATA_MAX_KEYS:
+            break
+        key = str(k).strip()[:80]
+        if not key or v is None:
+            continue
+        if isinstance(v, bool):
+            out[key] = v
+        elif isinstance(v, int):
+            out[key] = v
+        elif isinstance(v, float):
+            if math.isfinite(v):
+                out[key] = v
+        elif isinstance(v, str):
+            out[key] = v[:METADATA_MAX_CHARS]
+        else:
+            out[key] = json.dumps(v, ensure_ascii=False, default=str)[:METADATA_MAX_CHARS]
+    mode = out.get("provider_mode")
+    if mode is not None:
+        if not isinstance(mode, str) or not mode.strip():
+            out.pop("provider_mode")
+        else:
+            try:
+                out["provider_mode"] = normalise_provider_mode(mode)
+            except ConfigError as exc:
+                raise SpecError(f"metadata.provider_mode: {exc}") from exc
+    return out
 
 
 def clean_name(name: str) -> str:

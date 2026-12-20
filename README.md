@@ -80,7 +80,7 @@ and for the owner `!approve`, `!reject`, `!evolve <agent>: <request>`, `!set`, `
 | `claudia/` | Claudia herself: Discord bot, supervisor, Evolve pipeline, deployer, meeting-room seat. |
 | `triumvirate/` | The built-in agent builder. |
 | `config/` | Her settings: `claudia.toml` (caps, model, schedule), `tiers.toml`, `locked.toml`, `triumvirate.toml`, and your `agents.toml`. |
-| `tests/` | `unit` and `acceptance` (Claudia) and `builder` (the builder). All offline. |
+| `tests/`, `evals/heldout/` | `unit`, `acceptance` and held-out checks (Claudia) and `builder` (the builder). All offline. |
 | `docs/` | How to add the heartbeat to an agent, and `ROADMAP.md`: what each weekly iteration changed and what is next. |
 | `tools/` | `speed_check.py`: the yardstick each iteration uses to prove it got faster. |
 | `.env` | Your keys and ids. Never committed (see `.gitignore`). |
@@ -97,8 +97,9 @@ unless `config/claudia.toml` says otherwise. If you move the builder runs, set `
 setup_and_test.bat
 ```
 
-or by hand: `python -m pytest tests/unit tests/acceptance` and `python -m pytest tests/builder` (the builder's
-tests take a few minutes). Expected: 207 passed, and 233 passed with 1 skipped off Windows.
+or by hand: `python -m pytest tests/unit tests/acceptance evals/heldout --import-mode=importlib` and
+`python -m pytest tests/builder --import-mode=importlib` (the builder's
+tests take a few minutes). Expected: 453 passed with 1 skipped, and 255 passed with 1 skipped off Windows.
 
 ## Disclaimer
 

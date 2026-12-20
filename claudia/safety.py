@@ -31,7 +31,10 @@ from claudia import tiers
 log = logging.getLogger(__name__)
 
 OWN_SUBDIRS = ("logs", "proposals", "evolve")
-OWN_FILES = ("state.json",)
+# 3.3.2: state_cards.json joins the list. It is Claudia's own note of which Discord message carries which proposal's
+# buttons (claudia.discord_io.CardIndex, in her home folder next to state.json). It was never on the list, so every
+# save since 3.0.0 was refused ("outside Claudia's allowed write paths") and the note was lost at each restart.
+OWN_FILES = ("state.json", "state_cards.json")
 
 _SECRET_NAME_RE = re.compile(
     r"(^\.env($|\.)|token|secret|\.pem$|\.key$|\.pfx$|\.p12$|\.crt$|cookie|session|"

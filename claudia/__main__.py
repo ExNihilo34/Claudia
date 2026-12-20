@@ -45,6 +45,45 @@ def _positive_float(text: str) -> float:
     return value
 
 
+def _non_negative_float(text: str) -> float:
+    """Caps accept zero (a zero cap refuses any spend); negative or non-finite values are refused."""
+    try:
+        value = float(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"'{text}' is not a number") from exc
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError("must be a finite number of 0 or more")
+    return value
+
+
+def _mode_arg(text: str) -> str:
+    from claudia.provider_mode import normalise_mode
+
+    try:
+        return normalise_mode(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _claudia_toml(settings) -> Path:
+    return Path(settings.base_dir) / "config" / "claudia.toml"
+
+
+def _readiness_lines(settings) -> list[str]:
+    from claudia.provider_mode import MODE_LABELS, readiness, required_keys, resolve_provider_mode
+
+    lines = ["Provider-mode readiness:"]
+    try:
+        default = resolve_provider_mode(_claudia_toml(settings))
+        lines.append(f"  default mode: {default} (needs {', '.join(required_keys(default))})")
+    except ValueError as exc:
+        lines.append(f"  default mode: INVALID - {exc}")
+    for mode, info in readiness().items():
+        mark = "OK " if info["ready"] else "-- "
+        lines.append(f"  {mark}{mode} readiness ({MODE_LABELS[mode]}): {info['detail']}")
+    return lines
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m claudia", description="Claudia: control panel, fleet supervisor and agent builder.")
     p.add_argument("--version", action="version", version=f"Claudia {__version__}")
@@ -56,7 +95,16 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("triage", help="score and post untriaged proposals now")
     e = sub.add_parser("evolve", help="run the Evolve job for an approved proposal")
     e.add_argument("proposal_id")
-    e.add_argument("--cap", type=_positive_float, default=None, help="per-job cap in USD")
+    e.add_argument("--cap", type=_non_negative_float, default=None, help="per-job cap in USD")
+    e.add_argument("--provider-mode", type=_mode_arg, default=None, dest="provider_mode",
+                   metavar="{anthropic_only,tri_provider}",
+                   help="provider mode for this build (default: the proposal's mode, else [evolve].provider_mode)")
+    bl = sub.add_parser("build", help="run the bundled builder on a spec with an explicit provider mode")
+    bl.add_argument("--spec", required=True, help="path to the build spec JSON")
+    bl.add_argument("--cap", type=_non_negative_float, required=True, help="per-job cap in USD (0 or more)")
+    bl.add_argument("--provider-mode", type=_mode_arg, default=None, dest="provider_mode",
+                    metavar="{anthropic_only,tri_provider}",
+                    help="anthropic_only or tri_provider (default: [evolve].provider_mode, else anthropic_only)")
     d = sub.add_parser("deploy", help="deploy a built version folder (stop Claudia's bot first)")
     d.add_argument("agent")
     d.add_argument("version_folder")
@@ -150,7 +198,29 @@ def _run(args: argparse.Namespace, settings) -> int:
             print("Everything looks fine.")
         for line in lines:
             print(line)
+        if not any("anthropic_only readiness" in str(line) for line in lines):
+            for line in _readiness_lines(settings):
+                print(line)
         return 0
+
+    if cmd == "build":
+        from claudia.evolve import run_build
+        from claudia.provider_mode import resolve_provider_mode
+
+        mode = resolve_provider_mode(_claudia_toml(settings), override=args.provider_mode)
+        ctx.limits.check_action("build")
+        cap = ctx.limits.check_cap(args.cap)
+        spec = Path(args.spec)
+        try:
+            result = run_build(spec_path=spec, cap_usd=cap, provider_mode=mode, cwd=None)
+        except RuntimeError as exc:
+            print(f"Build refused: {exc}")
+            return 1
+        if result.dry_run:
+            print(f"[dry-run] would run ({mode}): {' '.join(str(part) for part in result.command)}")
+            return 0
+        print(f"Build finished with exit code {result.returncode} (provider mode: {mode}).")
+        return 0 if result.returncode == 0 else 1
 
     if cmd == "scribe":
         # Scribe needs the last 24 h of #break_room, which only the running bot can read from Discord.
@@ -177,7 +247,7 @@ def _run(args: argparse.Namespace, settings) -> int:
             print(f"Proposal {proposal.id} is '{proposal.status}', not approved; nothing was built.")
             return 1
         cap = args.cap if args.cap is not None else settings.job_cap_usd
-        result = evolve_job(proposal, ctx, cap)
+        result = evolve_job(proposal, ctx, cap, provider_mode=args.provider_mode)
         print(
             f"Run {getattr(result, 'run_id', '?')}: "
             f"{'ESCALATED - owner must resume' if getattr(result, 'escalated', False) else 'finished'}; "

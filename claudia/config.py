@@ -18,6 +18,10 @@ log = logging.getLogger(__name__)
 
 HOME_FOLDER_NAME = "Claudia"   # the home (settings, keys, state, logs) beside the versioned code folders
 DEFAULT_MODEL = "claude-haiku-4-5"
+DEFAULT_PROVIDER_MODE = "anthropic_only"
+DEFAULT_MONTHLY_TOPUP_ALLOWANCE = 10.0
+DEFAULT_ACTIONS_PER_RUN = 10
+DEFAULT_ACTIONS_PER_DAY = 25
 
 _TRUE = {"1", "true", "yes", "on"}
 
@@ -169,6 +173,39 @@ def _int(section: dict, key: str, default: int, lo: int, hi: int) -> int:
     return int(value)
 
 
+def _optional_num(section: dict, key: str, lo: float, hi: float) -> float | None:
+    """A number when the key is present (zero allowed when lo is 0), None when it is absent."""
+    if section.get(key) is None:
+        return None
+    return _num(section, key, 0.0, lo, hi)
+
+
+def _bool(section: dict, key: str, default: bool) -> bool:
+    value = section.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise ConfigError(f"Setting '{key}' must be true or false, got {value!r}.")
+    return value
+
+
+def _provider_mode(section: dict) -> str:
+    """[evolve].provider_mode, validated; anthropic_only when unset or blank."""
+    from .provider_mode import normalise_mode
+
+    raw = section.get("provider_mode")
+    if raw is None:
+        return DEFAULT_PROVIDER_MODE
+    if not isinstance(raw, str):
+        raise ConfigError(f"Setting 'provider_mode' must be text, got {raw!r}.")
+    if not raw.strip():
+        return DEFAULT_PROVIDER_MODE
+    try:
+        return normalise_mode(raw)
+    except ValueError as exc:
+        raise ConfigError(f"Setting 'provider_mode': {exc}") from exc
+
+
 def _env_id(name: str) -> int:
     raw = os.environ.get(name, "").strip()
     if raw.isdigit():
@@ -206,6 +243,13 @@ class Settings:
     graduation_veto_hours: float = 24.0
     measure_days: int = 7
     dedup_days: int = 30
+    provider_mode: str = DEFAULT_PROVIDER_MODE
+    auto_approve_tier0: bool = False
+    monthly_topup_allowance: float = DEFAULT_MONTHLY_TOPUP_ALLOWANCE
+    monthly_model_cap: float | None = None
+    reminder_interval_hours: float = 24.0
+    actions_per_run: int = DEFAULT_ACTIONS_PER_RUN
+    actions_per_day: int = DEFAULT_ACTIONS_PER_DAY
     dry_run: bool = False
     owner_id: int = 0
     claudia_channel_id: int = 0
@@ -253,6 +297,26 @@ class Settings:
         return self.config_dir / "locked.toml"
 
     @property
+    def claudia_toml(self) -> Path:
+        return self.config_dir / "claudia.toml"
+
+    @property
+    def triumvirate_toml(self) -> Path:
+        return self.config_dir / "triumvirate.toml"
+
+    @property
+    def escalations_dir(self) -> Path:
+        return self.base_dir / "escalations"
+
+    @property
+    def action_limits_path(self) -> Path:
+        return self.base_dir / "evolve" / "action_limits.json"
+
+    @property
+    def build_spend_path(self) -> Path:
+        return self.base_dir / "evolve" / "build_spend.json"
+
+    @property
     def specs_dir(self) -> Path:
         return self.triumvirate_runs_dir / "specs"
 
@@ -271,6 +335,12 @@ def load_settings(base: Path | None = None) -> Settings:
     deploy = data.get("deploy", {}) or {}
     paths = data.get("paths", {}) or {}
     sched = data.get("schedule", {}) or {}
+    evolve = data.get("evolve", {}) or {}
+    if not isinstance(evolve, dict):
+        raise ConfigError("[evolve] in claudia.toml must be a table.")
+
+    reminder_hours = _num(sched, "reminder_hours", 24.0, 1.0, 168.0)
+    reminder_interval = _optional_num(evolve, "reminder_interval_hours", 0.1, 720.0)
 
     tdir = triumvirate_dir()
     runs_raw = str(paths.get("triumvirate_runs_dir", "") or "").strip()
@@ -289,10 +359,10 @@ def load_settings(base: Path | None = None) -> Settings:
         triumvirate_python=triumvirate_python(),
         triumvirate_runs_dir=runs_dir,
         backups_dir=backups,
-        job_cap_usd=_num(limits, "job_cap_usd", 8.0, 0.01, 1000.0),
-        weekly_evolve_budget_usd=_num(limits, "weekly_evolve_budget_usd", 15.0, 0.01, 10000.0),
+        job_cap_usd=_num(limits, "job_cap_usd", 8.0, 0.0, 1000.0),
+        weekly_evolve_budget_usd=_num(limits, "weekly_evolve_budget_usd", 15.0, 0.0, 10000.0),
         monthly_model_cap_usd=_num(limits, "monthly_model_cap_usd", 10.0, 0.01, 1000.0),
-        evolves_per_agent_per_week=_int(limits, "evolves_per_agent_per_week", 2, 1, 2),
+        evolves_per_agent_per_week=_int(limits, "evolves_per_agent_per_week", 2, 0, 2),
         max_jobs_in_flight=_int(limits, "max_jobs_in_flight", 1, 1, 1),
         model=model_name,
         model_input_usd_per_mtok=_num(model, "input_usd_per_mtok", 1.0, 0.0, 1000.0),
@@ -303,12 +373,21 @@ def load_settings(base: Path | None = None) -> Settings:
         backups_keep=_int(deploy, "backups_keep", 10, 1, 100),
         scribe_hour=_int(sched, "scribe_hour", 6, 0, 23),
         scribe_window_hours=_num(sched, "scribe_window_hours", 24.0, 1.0, 168.0),
-        reminder_hours=_num(sched, "reminder_hours", 24.0, 1.0, 168.0),
+        reminder_hours=reminder_hours,
         certification_hours=_num(sched, "certification_hours", 48.0, 1.0, 720.0),
         graduation_threshold=_int(sched, "graduation_threshold", 10, 1, 1000),
         graduation_veto_hours=_num(sched, "graduation_veto_hours", 24.0, 1.0, 720.0),
         measure_days=_int(sched, "measure_days", 7, 1, 90),
         dedup_days=_int(sched, "dedup_days", 30, 1, 365),
+        provider_mode=_provider_mode(evolve),
+        auto_approve_tier0=_bool(evolve, "auto_approve_tier0", False),
+        monthly_topup_allowance=_num(
+            evolve, "monthly_topup_allowance", DEFAULT_MONTHLY_TOPUP_ALLOWANCE, 0.0, 10000.0
+        ),
+        monthly_model_cap=_optional_num(evolve, "monthly_model_cap", 0.0, 100000.0),
+        reminder_interval_hours=reminder_interval if reminder_interval is not None else reminder_hours,
+        actions_per_run=_int(evolve, "actions_per_run", DEFAULT_ACTIONS_PER_RUN, 0, 10000),
+        actions_per_day=_int(evolve, "actions_per_day", DEFAULT_ACTIONS_PER_DAY, 0, 100000),
         dry_run=is_dry_run(),
         owner_id=_env_id("OWNER_DISCORD_ID"),
         claudia_channel_id=_env_id("CLAUDIA_CHANNEL_ID"),

@@ -339,6 +339,11 @@ def test_builder_is_claudias_own_folder_and_old_setting_is_ignored(monkeypatch):
     own = Path(config.__file__).resolve().parent.parent
     assert config.triumvirate_dir() == own and (own / "triumvirate" / "__init__.py").is_file()
     assert config.builder_is_builtin()
+    # a blank CLAUDIA_BUILDER_DIR never points anywhere else: it means the bundled builder
+    monkeypatch.setenv("CLAUDIA_BUILDER_DIR", "")
+    assert config.triumvirate_dir() == own
+    monkeypatch.setenv("CLAUDIA_BUILDER_DIR", "   ")
+    assert config.triumvirate_dir() == own
 
 
 def test_builder_reads_its_settings_from_claudias_home(tmp_path, monkeypatch):
@@ -402,8 +407,13 @@ def test_watch_reports_outages_stops_and_outside_changes_once(world, monkeypatch
     ctx = _ctx(world, monkeypatch)
     watch = FleetWatch()
     first = watch.tick(ctx, NOW)
-    assert len(first) == 1 and "NineS is not responding" in first[0]              # startup: only what is down
+    assert first == []                                                             # 3.3.1: no red in the first 6 minutes
     assert watch.tick(ctx, NOW + timedelta(minutes=1)) == []
+    beat = (NOW + timedelta(minutes=6)).isoformat()                                # the healthy agents keep beating
+    for name, v in (("Zapp/releases/Zapp_v5.17.0", "5.17.0"), ("Meowth", "1.9.2"), ("Key_v2.1.0", "2.1.0")):
+        (world / name / "health.json").write_text(json.dumps({"ts": beat, "version": v, "pid": 4242}), encoding="utf-8")
+    after_quiet = watch.tick(ctx, NOW + timedelta(minutes=6))
+    assert len(after_quiet) == 1 and "NineS is not responding" in after_quiet[0]  # then only what is down
     # someone halts Meowth in its own window, NineS comes back on a new version, a chat ships a release
     (world / "Meowth" / "HALT").write_text("Halted by owner at x: checking\n", encoding="utf-8")
     later = NOW + timedelta(minutes=11)
@@ -419,7 +429,8 @@ def test_watch_reports_outages_stops_and_outside_changes_once(world, monkeypatch
     assert watch.tick(ctx, later + timedelta(minutes=2)) == []
     (world / "Meowth" / "HALT").unlink()
     assert any("no longer set" in s for s in watch.tick(ctx, later + timedelta(minutes=3)))
-    quiet = watch.tick(ctx, later + timedelta(minutes=30))                         # everyone's heartbeat is now old
+    # everyone's heartbeat is now old (3.3.1: the next pass is within 10 minutes, so the PC did not sleep)
+    quiet = watch.tick(ctx, later + timedelta(minutes=10))
     assert sum("is not responding" in s for s in quiet) == 4 and not any("Noticed" in s for s in quiet)
 
 
@@ -430,4 +441,5 @@ def test_watch_runs_from_the_scheduler_even_when_stopped(world, monkeypatch):
     import claudia.watch as watch_mod
     monkeypatch.setattr(watch_mod, "_WATCHERS", {})
     bot.scheduler_tick(ctx, None, NOW)
+    bot.scheduler_tick(ctx, None, NOW + timedelta(minutes=6))       # 3.3.1: reds wait out the 6-minute quiet time
     assert any("NineS is not responding" in s for s in ctx.said)

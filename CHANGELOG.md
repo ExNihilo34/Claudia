@@ -1,5 +1,34 @@
 # Claudia changelog (code folder)
 
+- v3.4.0-public.1 | 2026-12-20 | The public copy catches up with the private line (3.3.0 to 3.4.0).
+  From now on each weekly iteration is built on the owner's private fleet version first, and this repository
+  gets a copy with private details removed. Package version: 3.4.0.
+  - From 3.4.0 (weekly iteration 1): the trustworthy 7-day measurement, the approval-card warning and the
+    lighter every-minute pass. These are the same changes as v3.2.0-public.2 below, now on the newer base.
+  - From 3.3.2: Claudia's note of which Discord message carries which proposal's buttons is saved (buttons keep
+    working after a restart); a heartbeat write that Windows refuses for an instant is tried again; background
+    jobs are kept referenced and one that stops says why in the log.
+  - From 3.3.1: agents on a schedule. New claudia/agent_schedule.py reads `_schedules\agent_schedule.toml` in
+    the fleet folder. An agent that is off on purpose is shown grey and calm, a missed window is one red
+    alert, an agent started every N minutes gets its own limit, and Claudia stays quiet for a few minutes
+    after she starts or the PC wakes. A missing or broken schedule file never stops her.
+    The meeting room file is REVISION 3 (a seat for Smith, the original fleet's security agent).
+  - From 3.3.0: provider modes for builds. `anthropic_only` (the default: every build stage runs on Claude
+    models) or `tri_provider` (Claude, OpenAI and Gemini). Chosen per build with
+    `!evolve <agent>: <request> --anthropic-only|--tri-provider`, `!mode <id> <mode>` or
+    `!settings evolve.provider_mode <mode>`; never switched silently; a build with a missing key is refused
+    before any spend. A build that fails or runs out of budget is kept and offers `!topup`, `!package` and
+    `!resume`. Spend is tracked per provider and per mode. Per-run and per-day action limits, the Tier 2 floor
+    and the backtest gate for a trading agent are enforced in code. `!edit <id> <text>` rewrites a proposal
+    that is not yet approved.
+  - Not included, as before: the installer tools and manifests for the original PC, the old launchers folder
+    and the PC's own logs. The owner's name, Discord ids and the broker's name are removed, so
+    claudia/partners.py again differs from the private fleet's copy and its pinned hash is this copy's own.
+  - setup_and_test.bat also runs the held-out checks in evals\heldout.
+  - Tests: 453 passed, 1 skipped for Claudia (unit, acceptance, held-out); builder 255 passed, 1 skipped.
+  - Speed check (200 proposals, 5,000 usage lines): queue reads 1.8 ms a minute, spend check 0.8 ms
+    (the private 3.3.2 base measured 31.7 ms and 6.8 ms).
+
 - v3.2.0-public.2 | 2026-12-20 | Weekly iteration 1: measurement you can trust, and a lighter every-minute pass.
   Why: the 7-day measurement is how Claudia learns whether a change helped. It used to compare plain
   averages of whatever data it could find, so it once reported a change as "worse" when the real cause was

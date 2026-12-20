@@ -208,6 +208,65 @@ max_output_tokens = 1500
 effort = "low"
 
 # ---------------------------------------------------------------------------
+# Provider modes (Claudia 3.3.0). Every build runs in exactly one mode, chosen by
+# `--provider-mode` (Claudia always passes it), else the spec's metadata.provider_mode,
+# else the configured default, else anthropic_only. A profile re-routes each role's
+# provider and model; token caps and effort stay as set in [roles.*] above.
+#
+# anthropic_only: every stage (contract, build, review, remediate, verify, final review,
+#   release) and every council/consensus step runs on Claude (Haiku, Sonnet, Opus). No OpenAI
+#   or Gemini call is made and their keys are not needed. Independence comes from distinct
+#   models: whoever reviews a piece of work uses a different Claude model from its author
+#   (builder Opus -> reviewer Sonnet; debugger Sonnet -> final reviewer Opus).
+# tri_provider: the standard Triumvirate routing across Anthropic, OpenAI and Gemini.
+# Every model named here has a [weekly_limits_usd] line and a [pricing] entry.
+# ---------------------------------------------------------------------------
+
+[profiles.anthropic_only]
+council_claude = { provider = "anthropic", model = "claude-opus-5-5" }
+council_gemini = { provider = "anthropic", model = "claude-sonnet-5-5" }
+council_openai = { provider = "anthropic", model = "claude-haiku-5-5" }
+attachment_analyst = { provider = "anthropic", model = "claude-sonnet-5-5" }
+synthesizer = { provider = "anthropic", model = "claude-opus-5-5" }
+turn_triager = { provider = "anthropic", model = "claude-haiku-5-5" }
+json_repairer = { provider = "anthropic", model = "claude-haiku-5-5" }
+spec_writer = { provider = "anthropic", model = "claude-opus-5-5" }
+spec_checker = { provider = "anthropic", model = "claude-sonnet-5-5" }
+feasibility_checker = { provider = "anthropic", model = "claude-haiku-5-5" }
+acceptance_author = { provider = "anthropic", model = "claude-sonnet-5-5" }
+coverage_checker = { provider = "anthropic", model = "claude-haiku-5-5" }
+planner = { provider = "anthropic", model = "claude-opus-5-5" }
+builder = { provider = "anthropic", model = "claude-opus-5-5" }
+reviewer = { provider = "anthropic", model = "claude-sonnet-5-5" }
+remediator = { provider = "anthropic", model = "claude-sonnet-5-5", escalation_model = "claude-opus-5-5" }
+resolution_verifier = { provider = "anthropic", model = "claude-opus-5-5" }
+debugger = { provider = "anthropic", model = "claude-sonnet-5-5", escalation_model = "claude-opus-5-5" }
+final_reviewer = { provider = "anthropic", model = "claude-opus-5-5" }
+lesson_distiller = { provider = "anthropic", model = "claude-haiku-5-5" }
+
+[profiles.tri_provider]
+council_claude = { provider = "anthropic", model = "claude-opus-5-5" }
+council_gemini = { provider = "gemini", model = "gemini-4-argon" }
+council_openai = { provider = "openai", model = "gpt-5.6-sol" }
+attachment_analyst = { provider = "gemini", model = "gemini-3.8-flash" }
+synthesizer = { provider = "anthropic", model = "claude-opus-5-5" }
+turn_triager = { provider = "anthropic", model = "claude-haiku-5-5" }
+json_repairer = { provider = "anthropic", model = "claude-haiku-5-5" }
+spec_writer = { provider = "anthropic", model = "claude-opus-5-5" }
+spec_checker = { provider = "gemini", model = "gemini-3.8-flash" }
+feasibility_checker = { provider = "openai", model = "gpt-5.6-luna" }
+acceptance_author = { provider = "openai", model = "gpt-5.6-terra" }
+coverage_checker = { provider = "gemini", model = "gemini-3.8-flash" }
+planner = { provider = "anthropic", model = "claude-opus-5-5" }
+builder = { provider = "anthropic", model = "claude-opus-5-5" }
+reviewer = { provider = "gemini", model = "gemini-4-argon" }
+remediator = { provider = "anthropic", model = "claude-sonnet-5-5", escalation_model = "claude-opus-5-5" }
+resolution_verifier = { provider = "gemini", model = "gemini-4-argon" }
+debugger = { provider = "openai", model = "gpt-5.6-terra", escalation_model = "gpt-5.6-sol" }
+final_reviewer = { provider = "gemini", model = "gemini-4-argon" }
+lesson_distiller = { provider = "anthropic", model = "claude-haiku-5-5" }
+
+# ---------------------------------------------------------------------------
 # Prices in USD per 1 million tokens, checked against each vendor's own price pages on
 # October 25, 2026 (Anthropic: platform.claude.com pricing; Google: ai.google.dev pricing;
 # OpenAI: developers.openai.com model pages).

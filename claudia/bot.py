@@ -13,13 +13,56 @@ from typing import Any
 from . import certification
 from .answers import answer
 from .commands import Context, handle_button, handle_command
+from .limits import LimitError
 from .proposals import parse_ts
 
 log = logging.getLogger(__name__)
 
+# 3.3.2: asyncio keeps only a weak reference to a task, so one started with a bare create_task() can be collected
+# while it runs ("Task was destroyed but it is pending"), and one that dies with an error stays silent until then.
+# The message pump, the scheduler and the meeting-room seat are held here and say so in the log if they ever stop.
+_BACKGROUND: set = set()
+
+
+def _keep(coro: Any, name: str) -> Any:
+    """Start a long-running background task, keep a reference to it, and log it if it ends with an error."""
+    task = asyncio.create_task(coro, name=name)
+    _BACKGROUND.add(task)
+
+    def _done(t: Any) -> None:
+        _BACKGROUND.discard(t)
+        if t.cancelled():
+            return
+        exc = t.exception()
+        if exc is not None:
+            log.error("Claudia's %s stopped with an error: %r. Restart Claudia to bring it back.", name, exc,
+                      exc_info=exc)
+
+    task.add_done_callback(_done)
+    return task
+
 TICK_SECONDS = 60
 MEASURE_AFTER = timedelta(days=7)
-CUSTOM_ID_RE = re.compile(r"^claudia:(approve|deny):([A-Za-z0-9_\-]+)$")
+CUSTOM_ID_RE = re.compile(
+    r"^claudia:(approve|deny|reject|edit|mode|mode_anthropic_only|mode_tri_provider):([A-Za-z0-9_\-]+)$")
+MODE_OPTIONS = (("Anthropic-only", "anthropic_only", "Claude models only (default)"),
+                ("Tri-provider", "tri_provider", "Anthropic, OpenAI and Gemini"))
+
+
+def card_interaction(custom_id: str, values: Any = None) -> tuple[str, str] | None:
+    """(proposal id, action) for a card control, or None when it is not one of Claudia's.
+
+    Buttons carry the action in the custom id; the mode selector carries the chosen mode in `values`.
+    """
+    match = CUSTOM_ID_RE.match(str(custom_id or ""))
+    if not match:
+        return None
+    kind, pid = match.group(1), match.group(2)
+    if kind == "mode":
+        if not isinstance(values, (list, tuple)) or not values:
+            return None
+        return pid, f"mode_{str(values[0])[:40]}"
+    return pid, kind
 APPROVE_EMOJI = {"\u2705", "\u2714\ufe0f", "\u2714", "\U0001F44D"}
 DENY_EMOJI = {"\u274c", "\u274e", "\U0001F44E"}
 
@@ -40,11 +83,36 @@ def _make_view_factory(discord: Any):
     def factory(proposal_id: str) -> Any:
         view = discord.ui.View(timeout=None)
         view.add_item(discord.ui.Button(label="Approve", style=discord.ButtonStyle.success,
-                                        custom_id=f"claudia:approve:{proposal_id}"))
-        view.add_item(discord.ui.Button(label="Deny", style=discord.ButtonStyle.danger,
-                                        custom_id=f"claudia:deny:{proposal_id}"))
+                                        custom_id=f"claudia:approve:{proposal_id}", row=0))
+        view.add_item(discord.ui.Button(label="Reject", style=discord.ButtonStyle.danger,
+                                        custom_id=f"claudia:deny:{proposal_id}", row=0))
+        view.add_item(discord.ui.Button(label="Edit", style=discord.ButtonStyle.secondary,
+                                        custom_id=f"claudia:edit:{proposal_id}", row=0))
+        view.add_item(discord.ui.Select(
+            custom_id=f"claudia:mode:{proposal_id}",
+            placeholder="Provider mode: Anthropic-only or Tri-provider",
+            min_values=1, max_values=1, row=1,
+            options=[discord.SelectOption(label=label, value=value, description=desc)
+                     for label, value, desc in MODE_OPTIONS],
+        ))
         return view
     return factory
+
+
+def _model_paused(ctx: Context, action: str) -> bool:
+    """True when the monthly model cap pauses this model-using job (chat, Scribe, Triage)."""
+    check = getattr(ctx.limits, "check_model_budget", None)
+    if check is None or ctx.ledger is None:
+        return False
+    try:
+        check(action, ctx.ledger)
+        return False
+    except LimitError:
+        log.debug("%s paused: monthly model cap reached", action)
+        return True
+    except Exception:  # noqa: BLE001
+        log.exception("model budget check for %s failed", action)
+        return False
 
 
 def _card_owner(ctx: Context, cards: Any, message_id: int) -> str | None:
@@ -77,7 +145,9 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
 
     if messages is not None and ctx.state.due("scribe", now, 24):
         try:
-            if not ctx.limits.frozen():
+            if _model_paused(ctx, "scribe"):
+                log.info("Scribe skipped this window: monthly model cap reached.")
+            elif not ctx.limits.frozen():
                 written = run_scribe(messages, ctx.store, ctx.ledger, ctx.registry, now)
                 for p in written:
                     if certification.needs_certification(p, ctx.registry):
@@ -89,11 +159,12 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
             log.exception("scribe pass failed")
 
     if not ctx.limits.frozen():
-        try:
-            triage_pending(ctx.store, ctx.ledger, ctx.registry, ctx.state, messenger=ctx.messenger,
-                           channel_id=ctx.claudia_channel_id, config_dir=ctx.config_dir, now=now)
-        except Exception:  # noqa: BLE001
-            log.exception("triage failed")
+        if not _model_paused(ctx, "triage"):
+            try:
+                triage_pending(ctx.store, ctx.ledger, ctx.registry, ctx.state, messenger=ctx.messenger,
+                               channel_id=ctx.claudia_channel_id, config_dir=ctx.config_dir, now=now)
+            except Exception:  # noqa: BLE001
+                log.exception("triage failed")
         try:
             for p in promote_graduated(ctx.store, ctx.state, now):
                 ctx.say(f"{p.id} approved automatically (graduated Tier 1, no cross in 24 h).")
@@ -109,6 +180,16 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
             ctx.state.save()
         except Exception:  # noqa: BLE001
             log.exception("reminder failed")
+
+    # Unanswered escalations: wait indefinitely, one deduplicated reminder per interval.
+    try:
+        from .escalation import due_reminders
+        interval = getattr(ctx.settings, "reminder_interval_hours", None)
+        interval = 24.0 if interval is None else float(interval)
+        for key, text in due_reminders(ctx.store, ctx.state, now, interval):
+            ctx.say(text, key=key)
+    except Exception:  # noqa: BLE001
+        log.exception("escalation reminders failed")
 
     for p in ctx.store.by_status("shipped"):
         when = _shipped_at(p)
@@ -134,7 +215,7 @@ def _run_evolve(p: Any, ctx: Context) -> None:
     from .evolve import evolve_job
 
     try:
-        evolve_job(p, ctx)
+        evolve_job(p, ctx, provider_mode=getattr(p, "provider_mode", None))
     except Exception as exc:  # noqa: BLE001
         # Mark it so the scheduler does not retry the same failure every minute; the owner can !approve again.
         log.warning("evolve of %s not started: %s", p.id, exc)
@@ -257,7 +338,7 @@ def run_bot(ctx: Context) -> None:
             log.info("Meeting room: Claudia stays out (CLAUDIA_MEETING_ROOM=0, or a dry run).")
             return
         seat["partner"] = partner
-        asyncio.create_task(_meeting.run_forever(partner, client.is_closed))
+        _keep(_meeting.run_forever(partner, client.is_closed), "meeting room")
         log.info("Meeting room: Claudia has her seat (%s).", partner.folder)
 
     @client.event
@@ -281,8 +362,8 @@ def run_bot(ctx: Context) -> None:
                  names, ctx.claudia_channel_id, ctx.break_room_channel_id)
         if not client.guilds:
             log.warning("Claudia is not in any Discord server yet: invite her bot to your Discord server.")
-        asyncio.create_task(messenger.run_pump())
-        asyncio.create_task(scheduler())
+        _keep(messenger.run_pump(), "message pump")
+        _keep(scheduler(), "scheduler")
         _start_meeting_room()
 
     @client.event
@@ -319,11 +400,11 @@ def run_bot(ctx: Context) -> None:
     @client.event
     async def on_interaction(interaction: Any) -> None:
         data = getattr(interaction, "data", None) or {}
-        match = CUSTOM_ID_RE.match(str(data.get("custom_id", "")))
-        if not match:
+        parsed = card_interaction(str(data.get("custom_id", "")), data.get("values"))
+        if parsed is None:
             return
-        approve = match.group(1) == "approve"
-        reply = await asyncio.to_thread(handle_button, match.group(2), approve, interaction.user.id, ctx)
+        pid, action = parsed
+        reply = await asyncio.to_thread(handle_button, pid, action, interaction.user.id, ctx)
         try:
             await interaction.response.send_message(reply, ephemeral=True)
         except Exception as exc:  # noqa: BLE001

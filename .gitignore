@@ -13,7 +13,8 @@ memory/
 proposals/
 inbox/
 evolve/
-evals/
+evals/*
+!evals/heldout/
 health.json
 state.json
 CURRENT

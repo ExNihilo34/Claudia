@@ -1,6 +1,6 @@
 @echo off
 REM ======================================================================
-REM  Claudia 3.2.0 - set up and test.  Safe to run again.
+REM  Claudia 3.4.0 - set up and test.  Safe to run again.
 REM  Creates a private Python environment (.venv) in this folder and runs
 REM  every test offline. Nothing outside this folder is touched.
 REM ======================================================================
@@ -25,11 +25,11 @@ for /f "tokens=1 delims==" %%k in ('set') do (echo %%k | findstr /i "KEY TOKEN S
 set RESULT=0
 echo --- Claudia's own tests ---
 set TRIUMVIRATE_SANDBOX=1
-python -m pytest tests\unit tests\acceptance -p no:cacheprovider
+python -m pytest tests\unit tests\acceptance evals\heldout --import-mode=importlib -p no:cacheprovider
 if errorlevel 1 set RESULT=1
 echo --- The builder's tests: these take one to three minutes ---
 set TRIUMVIRATE_SANDBOX=
-python -m pytest tests\builder -p no:cacheprovider
+python -m pytest tests\builder --import-mode=importlib -p no:cacheprovider
 if errorlevel 1 set RESULT=1
 endlocal & set RESULT=%RESULT%
 echo.

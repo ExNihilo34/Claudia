@@ -17,6 +17,7 @@ import logging
 import math
 import os
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
@@ -25,6 +26,11 @@ log = logging.getLogger(__name__)
 
 HEALTH_FILE = "health.json"
 DEFAULT_INTERVAL = 60.0
+# Revision 2 (2026-12-11): Windows refuses to swap health.json for the instant another program has it open to read
+# it (the desktop apps, Smith, Claudia, Tank and Pocket all look at it), and the beat was lost with "Access is
+# denied". The swap is now tried a few times before giving up, at most about half a second in all.
+REPLACE_TRIES = 5
+REPLACE_WAIT_S = 0.05
 
 
 def write_once(path: Path, version: str) -> None:
@@ -40,7 +46,14 @@ def write_once(path: Path, version: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(payload), encoding="utf-8")
-    os.replace(tmp, path)
+    for attempt in range(1, REPLACE_TRIES + 1):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES:
+                raise
+            time.sleep(REPLACE_WAIT_S * attempt)
 
 
 def start(

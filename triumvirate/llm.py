@@ -14,6 +14,7 @@ json_repairer role to re-emit it as JSON before the caller repeats the expensive
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -21,7 +22,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from triumvirate.config import Config
+from triumvirate.config import ANTHROPIC_ONLY, Config, model_vendor
 from triumvirate.ledger import Ledger
 from triumvirate.pricing import PriceBook, estimate_tokens
 from triumvirate.prompts import PromptLibrary
@@ -57,6 +58,13 @@ class OutputCutOff(ProtocolError):
 
 
 _SECRET_ENV_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|WEBHOOK)", re.I)
+
+# Vendors an anthropic_only run may reach (the Claude Code plan seat is registered as "anthropic").
+ANTHROPIC_ONLY_VENDORS = {"anthropic", "claude_code"}
+try:
+    _USAGE_FIELDS = {f.name for f in dataclasses.fields(UsageRecord)}
+except TypeError:
+    _USAGE_FIELDS = set()
 
 
 def redact_keys(text: str) -> tuple[str, int]:
@@ -116,6 +124,7 @@ class Router:
              max_output_tokens: int | None = None, **variables: object) -> Completion:
         rc = self.cfg.role(role)
         model = self.model_for(role, escalate)
+        self._check_mode(stage, role, rc.provider, model)
         max_out = max_output_tokens or rc.max_output_tokens
         rendered = self.prompts.render(template, **variables)
         prompt = rendered.user
@@ -170,7 +179,8 @@ class Router:
                 completion.meta["api_equivalent_usd"] = round(completion.cost_usd, 6)
                 completion.cost_usd = 0.0
             completion.meta.update({"role": role, "prompt": rendered.name, "prompt_version": rendered.version,
-                                    "cache_key": key, "max_output_tokens": cap, "effort": effort})
+                                    "cache_key": key, "max_output_tokens": cap, "effort": effort,
+                                    "provider": rc.provider, "provider_mode": self.provider_mode})
             self._record(stage, role, rc.provider, model, completion.usage, completion.cost_usd,
                          truncated=completion.truncated or not completion.text.strip(), reserved=projected)
             if completion.truncated or not completion.text.strip():
@@ -269,7 +279,27 @@ class Router:
         """Record a non-call event in the run ledger (advisors skipped, repairs, ...), if there is a ledger."""
         self._event(stage, kind, **data)
 
+    @property
+    def provider_mode(self) -> str:
+        """The run's provider mode ('' when the settings were loaded without one)."""
+        return str(getattr(self.cfg, "provider_mode", "") or "")
+
     # ------------------------------------------------------------------ internals
+    def _check_mode(self, stage: str, role: str, provider: str, model: str) -> None:
+        """Defence in depth: an anthropic_only run never reaches a non-Claude model, whatever the routing says.
+        Raised before the cache, the budget or any vendor is touched."""
+        if self.provider_mode != ANTHROPIC_ONLY:
+            return
+        vendor = model_vendor(model)
+        if provider in ANTHROPIC_ONLY_VENDORS and vendor in ("", "anthropic"):
+            return
+        self._event(stage, "provider_blocked", role=role, provider=provider, model=model,
+                    provider_mode=self.provider_mode)
+        raise ProviderError(
+            f"Refused: the {role} role would call {provider} model '{model}', but this build runs in "
+            "anthropic_only mode, which uses Anthropic Claude models only. Fix [profiles.anthropic_only] in "
+            "triumvirate.toml; the mode is never switched automatically.")
+
     def _scrub(self, system: str, context: str, prompt: str, history: list[Message] | None) -> tuple[str, str, str, int]:
         total = 0
         system, n = redact_keys(system)
@@ -289,13 +319,20 @@ class Router:
 
     def _record(self, stage: str, role: str, provider: str, model: str, usage: Usage, cost: float, *,
                 truncated: bool = False, reserved: float = 0.0) -> None:
-        rec = UsageRecord(ts=datetime.now().isoformat(timespec="seconds"), run_id=self.run_id,
-                          stage=stage, role=role, provider=provider, model=model, usage=usage,
-                          cost_usd=cost, mock=self.mock, truncated=truncated)
+        fields: dict = dict(ts=datetime.now().isoformat(timespec="seconds"), run_id=self.run_id,
+                            stage=stage, role=role, provider=provider, model=model, usage=usage,
+                            cost_usd=cost, mock=self.mock, truncated=truncated)
+        if "provider_mode" in _USAGE_FIELDS:
+            fields["provider_mode"] = self.provider_mode
+        rec = UsageRecord(**fields)
         self.usage.record(rec)
         self.usage.release(model, reserved)
         if self.ledger:
             self.ledger.record_call(rec)
+            if "provider_mode" not in _USAGE_FIELDS:
+                # the usage record has no mode field: attribute the call in the run ledger beside it
+                self.ledger.event(stage, "call_attribution", role=role, provider=provider, model=model,
+                                  provider_mode=self.provider_mode, cost_usd=round(cost, 6))
         if self.budget:
             self.budget.add(cost, reserved_usd=reserved)
 

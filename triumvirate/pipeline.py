@@ -226,6 +226,7 @@ class RunState:
     mock: bool = False                 # a simulated run stays simulated when resumed
     estimate: dict = field(default_factory=dict)   # expected/low/high USD shown before the build
     run_cap: float = 0.0               # the run cap this build started with (0 = [budget] max_usd_per_run)
+    provider_mode: str = ""            # anthropic_only | tri_provider; fixed at the first start, kept on resume
 
     def save(self, path: Path) -> None:
         import time
@@ -304,9 +305,42 @@ class Pipeline:
         finally:
             lock.release()
 
+    def _router_mode(self) -> str:
+        """The provider mode the router (and so every model call of this process) uses; '' when none."""
+        for source in (self.router, self.cfg):
+            value = getattr(source, "provider_mode", "")
+            if callable(value):
+                try:
+                    value = value()
+                except Exception:  # noqa: BLE001 - a missing mode is reported as '' rather than a crash
+                    value = ""
+            if value:
+                return str(value)
+        return ""
+
+    def _provider_mode_conflict(self) -> str:
+        """Record the run's provider mode on its first start; on a resume keep the stored one.
+
+        Returns a description of the conflict when this process routes models in a different mode than
+        the run was started with (a resume must never switch providers), else ''."""
+        mode = self._router_mode()
+        if not self.state.provider_mode:
+            self.state.provider_mode = mode
+            return ""
+        if mode and mode != self.state.provider_mode:
+            return (f"This run was started in provider mode '{self.state.provider_mode}', but this process "
+                    f"routes models in '{mode}'.")
+        return ""
+
     def _run_stages(self) -> bool:
         self.state.status = "running"
+        conflict = self._provider_mode_conflict()
         self.save()
+        if conflict:
+            self._escalate(self.state.stage, "The provider mode differs from the one this run started with.",
+                           conflict, f"Resume with --provider-mode {self.state.provider_mode} (or without the "
+                           "flag); a run always finishes in the mode it started in.", raise_=False)
+            return False
         handlers = {
             "contract": self.stage_contract, "build": self.stage_build, "review": self.stage_review,
             "remediate": self.stage_remediate, "verify": self.stage_verify,
@@ -401,10 +435,12 @@ class Pipeline:
                                  "attempts": attempts or [], "recommendation": recommendation,
                                  "time": datetime.now().isoformat(timespec="seconds"),
                                  "forget_cache": forget_cache,
+                                 "provider_mode": self.state.provider_mode,
                                  "cut_off_answers": [f"{c.stage}/{c.role} ({c.model}, {c.usage.output_tokens} output tokens)"
                                                      for c in cut_offs][-5:]}
         self.save()
-        text = [f"# Escalation - stage {stage}", "", f"**Why:** {reason}", "", "## Evidence", "", "```",
+        text = [f"# Escalation - stage {stage}", "", f"**Why:** {reason}", "",
+                f"**Provider mode:** {self.state.provider_mode or 'not recorded'}", "", "## Evidence", "", "```",
                 evidence[:8000], "```", ""]
         if attempts:
             text += ["## What was tried", ""] + [f"- {a}" for a in attempts] + [""]
@@ -420,6 +456,7 @@ class Pipeline:
         self.ui.data("escalation", {"run_id": self.state.run_id, "stage": stage, "reason": reason,
                                     "evidence": evidence[:4000], "recommendation": recommendation,
                                     "attempts": attempts or [], "resume": self._resume_command(),
+                                    "provider_mode": self.state.provider_mode,
                                     "spent": round(self._spent(), 4), "doc": str(self.docs / "ESCALATION.md")})
         self.ui.say(f"\nESCALATED TO YOU at stage '{stage}': {reason}\n{evidence[:1500]}\n\n"
                     f"Recommended: {recommendation}\nDetails: {self.docs / 'ESCALATION.md'}\n"
@@ -1546,6 +1583,7 @@ class Pipeline:
                        "final_review": self.state.results.get("final_review"),
                        "renamed_test_files": self.state.results.get("renamed_tests", [])},
             "estimate_usd": self.state.estimate or None, "run_cap_usd": self.state.run_cap or None,
+            "provider_mode": self.state.provider_mode or None,
             "sandbox_audit": audit,
             "total_cost_usd": round(total, 4), "mock": self.router.mock,
             "files": {p: sha256_text((dest / p).read_text(encoding="utf-8", errors="replace"))
@@ -1562,6 +1600,7 @@ class Pipeline:
                                  "location": str(dest), "guide": str(guide_path),
                                  "checks": self.state.results.get("release_checks", {}),
                                  "audit": audit_line(audit), "total_cost": round(total, 4),
+                                 "provider_mode": self.state.provider_mode,
                                  "estimate": self.state.estimate or {}, "mock": self.router.mock,
                                  "keys": keys_text(keys), "startup": startup_instructions(self.spec, dest)})
         return "done"
@@ -1622,6 +1661,7 @@ class Pipeline:
         bar = "=" * 78
         self.ui.say(f"\n{bar}\nAGENT READY: {self.spec.name} v{self.spec.version}\n{bar}")
         self.ui.say(f"\nLOCATION:   {dest}\nUSER GUIDE: {guide_path}")
+        self.ui.say(f"PROVIDER MODE: {self.state.provider_mode or 'not recorded'}")
         checks = self.state.results.get("release_checks", {})
         if checks:
             self.ui.say(f"\nCHECKS: {checks.get('counts', checks.get('summary', ''))}")

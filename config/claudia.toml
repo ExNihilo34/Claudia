@@ -1,5 +1,11 @@
-# Claudia's own settings. Edit on disk; none of these can be changed from Discord.
-# All money values are US dollars. Every number must be a finite positive value.
+# Claudia's own settings. Edit on disk. From Discord only two keys can be changed:
+#   !settings evolve.provider_mode <anthropic_only|tri_provider>
+#   !settings evolve.auto_approve_tier0 <true|false>
+# Tier floors, backtest gates and locked settings can never be changed from Discord.
+# All money values are US dollars. Every number must be finite and not negative; 0 is a valid
+# value for a cap or limit and means "nothing allowed".
+#
+# 3.3.0: [evolve] added (provider mode, Tier 0 auto-approve, top-ups, reminders, action limits).
 
 [limits]
 # Maximum spend for one Triumvirate build (passed as --cap).
@@ -12,6 +18,23 @@ monthly_model_cap_usd = 10.0
 evolves_per_agent_per_week = 2
 # Evolve jobs allowed to run at the same time (the code allows at most 1).
 max_jobs_in_flight = 1
+
+[evolve]
+# Provider mode for builds when the owner does not choose one on the card or in !evolve:
+#   "anthropic_only" = every stage and council step on Claude (needs only ANTHROPIC_API_KEY or the Claude plan)
+#   "tri_provider"   = standard Anthropic + OpenAI + Gemini routing (needs all three keys)
+# Claudia never switches mode on her own; a tri_provider build with a missing key is refused.
+provider_mode = "anthropic_only"
+# Tier 0 proposals build without a card only when this is true. Tier 1 and above always need approval.
+auto_approve_tier0 = false
+# Total extra budget the owner may grant to escalated builds per calendar month
+# (each single top-up is also limited to 2x that build's original cap).
+monthly_topup_allowance_usd = 10.0
+# Hours between reminders about an unanswered escalation (one reminder per window, never duplicated).
+reminder_interval_hours = 24
+# Hard action limits enforced in code: builds/deploys/messages Claudia may start per run and per day.
+actions_per_run = 20
+actions_per_day = 40
 
 [model]
 # Claude model for every Claudia model call: conversation in #claudia, Scribe and Triage.

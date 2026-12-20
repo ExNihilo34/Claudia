@@ -9,12 +9,14 @@ from __future__ import annotations
 import json
 import logging
 import math
+import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 from claudia.config import DEFAULT_MODEL
+from claudia.logjson import log_model_call
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +25,26 @@ DEFAULT_MONTHLY_CAP = 10.0
 DEFAULT_INPUT_PRICE = 1.0
 DEFAULT_OUTPUT_PRICE = 5.0
 MAX_TOKENS_LIMIT = 4000
+SELF_BUILD_ID = "claudia"
+STAGES = ("chat", "scribe", "triage")
+_STAGE_BY_MODULE = {"claudia.scribe": "scribe", "claudia.triage": "triage"}
+
+
+def _caller_stage(max_depth: int = 8) -> str:
+    """Which of Claudia's own jobs made the call: scribe, triage, else chat."""
+    try:
+        frame = sys._getframe(2)
+    except (ValueError, AttributeError):  # pragma: no cover - interpreter without frames
+        return "chat"
+    depth = 0
+    while frame is not None and depth < max_depth:
+        module = str(frame.f_globals.get("__name__", ""))
+        stage = _STAGE_BY_MODULE.get(module)
+        if stage:
+            return stage
+        frame = frame.f_back
+        depth += 1
+    return "chat"
 
 
 class CapReached(Exception):
@@ -127,10 +149,19 @@ class UsageLedger:
         return (max(0, input_tokens) * self.input_price + max(0, output_tokens) * self.output_price) / 1_000_000
 
     # ------------------------------------------------------------------ calling
-    def call(self, prompt: str, system: str, max_tokens: int) -> str:
-        """Make one model call within the monthly cap and record it. Raises CapReached."""
+    def call(self, prompt: str, system: str, max_tokens: int, *, stage: str | None = None) -> str:
+        """Make one model call within the monthly cap and record it. Raises CapReached.
+
+        `stage` (chat, scribe or triage) attributes the call; when omitted it is taken from the caller.
+        """
         if isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 1 <= max_tokens <= MAX_TOKENS_LIMIT:
             raise ValueError(f"max_tokens must be a whole number between 1 and {MAX_TOKENS_LIMIT}")
+        if stage is not None:
+            stage_name = str(stage).strip().lower()
+            if stage_name not in STAGES:
+                raise ValueError(f"stage must be one of {', '.join(STAGES)}")
+        else:
+            stage_name = _caller_stage()
         with self._lock:
             spent = self.spent_this_month()
             # Worst case: ~3 characters per token for input, the full max_tokens for output.
@@ -149,11 +180,24 @@ class UsageLedger:
                 {
                     "ts": self._now().isoformat(),
                     "model": self.model,
+                    "stage": stage_name,
                     "input_tokens": in_tokens,
                     "output_tokens": out_tokens,
                     "cost": round(cost, 6),
                 }
             )
+            try:
+                log_model_call(
+                    build_id=SELF_BUILD_ID,
+                    stage=stage_name,
+                    provider="anthropic",
+                    model=self.model,
+                    input_tokens=in_tokens,
+                    output_tokens=out_tokens,
+                    cost_usd=cost,
+                )
+            except Exception as exc:  # attribution must never lose the answer
+                log.error("Could not attribute a model call: %s", exc)
             return text
 
     def _record(self, entry: dict) -> None:

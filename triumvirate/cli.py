@@ -13,6 +13,8 @@
     python -m triumvirate doctor [--ping]      check your setup
     python -m triumvirate ui [--port N]        open the web interface in your browser (v1.2)
 Add --mock to any command to run offline with simulated models (free).
+build and resume accept --provider-mode anthropic_only|tri_provider (flag > spec metadata > config > anthropic_only);
+a resumed run keeps the mode it was started with.
 """
 
 from __future__ import annotations
@@ -39,6 +41,9 @@ from triumvirate.spec import AgentSpec, SpecError
 from triumvirate.ui import ConsoleUI, UserStop
 from triumvirate.usage import Budget
 
+PROVIDER_MODE_CHOICES = ("anthropic_only", "tri_provider")
+DEFAULT_PROVIDER_MODE = "anthropic_only"
+
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="triumvirate", description="Build tested AI agents with Claude, Gemini and ChatGPT.")
@@ -58,11 +63,15 @@ def _parser() -> argparse.ArgumentParser:
     b.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
     b.add_argument("--cap", type=float, default=None, metavar="USD",
                    help="run cap in USD for this build only (default: [budget] max_usd_per_run)")
+    b.add_argument("--provider-mode", dest="provider_mode", choices=PROVIDER_MODE_CHOICES, default=None,
+                   help="anthropic_only or tri_provider (beats the spec's metadata and the config)")
     r = sub.add_parser("resume", help="continue an escalated or interrupted run")
     r.add_argument("run_id")
     r.add_argument("--note", default="", help="guidance for the models (added to every prompt)")
     r.add_argument("--cap", type=float, default=None, metavar="USD",
                    help="raise (or set) the run cap in USD for the resumed run")
+    r.add_argument("--provider-mode", dest="provider_mode", choices=PROVIDER_MODE_CHOICES, default=None,
+                   help="must match the mode the run was started with (a run never changes mode)")
     s = sub.add_parser("status", help="list runs or show one")
     s.add_argument("run_id", nargs="?")
     sub.add_parser("usage", help="weekly spend per model")
@@ -194,9 +203,104 @@ def _run_cap(cfg: Config, override: float | None = None) -> float:
     return cap
 
 
+# ---------------------------------------------------------------------- provider modes
+def _norm_mode(value) -> str | None:
+    """Canonical provider mode, None for no value. Raises ValueError for an unknown mode."""
+    if value is None:
+        return None
+    text = str(value).strip().lower().lstrip("-").replace("-", "_")
+    if not text:
+        return None
+    if text not in PROVIDER_MODE_CHOICES:
+        raise ValueError(f"unknown provider mode {value!r}; use anthropic_only or tri_provider")
+    return text
+
+
+def _config_mode(cfg: Config) -> str | None:
+    """[evolve].provider_mode, else [provider].mode / provider_mode, from the active settings."""
+    for section, key in (("evolve", "provider_mode"), ("provider", "mode"), ("provider", "provider_mode")):
+        value = cfg.get(section, key, None)
+        if value is not None and str(value).strip():
+            return _norm_mode(value)
+    return None
+
+
+def _spec_file_mode(path: Path) -> str | None:
+    """metadata.provider_mode from a saved spec file (top level or inside a wrapped 'spec')."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    for holder in (data, data.get("spec") if isinstance(data.get("spec"), dict) else None):
+        if not isinstance(holder, dict):
+            continue
+        meta = holder.get("metadata")
+        if isinstance(meta, dict) and meta.get("provider_mode") is not None:
+            mode = _norm_mode(meta.get("provider_mode"))
+            if mode is not None:
+                return mode
+    return None
+
+
+def _resolve_mode(cfg: Config, cli_value, spec_value) -> str:
+    """Precedence: --provider-mode, then spec metadata, then config, then anthropic_only."""
+    for candidate in (cli_value, spec_value):
+        mode = _norm_mode(candidate)
+        if mode is not None:
+            return mode
+    configured = _config_mode(cfg)
+    if configured is not None:
+        return configured
+    return DEFAULT_PROVIDER_MODE
+
+
+def _apply_mode(cfg: Config, mode: str) -> Config:
+    """Route every stage and council step through the mode's profile. Never switches modes silently."""
+    from triumvirate import config as tconfig
+
+    apply = getattr(tconfig, "apply_provider_mode", None)
+    if apply is None:
+        if mode == "tri_provider":
+            return cfg
+        raise SetupError(f"This builder cannot route a {mode} build (provider profiles are not supported); "
+                         "nothing was started.")
+    try:
+        return apply(cfg, mode)
+    except ConfigError as exc:
+        raise SetupError(f"Provider mode {mode} cannot be used: {exc}") from exc
+
+
+def _stored_mode(state: RunState) -> str | None:
+    """The mode a run was started with (state field, else the spec metadata kept in state.json)."""
+    value = getattr(state, "provider_mode", None)
+    if value is not None and str(value).strip():
+        return _norm_mode(value)
+    spec = state.spec if isinstance(state.spec, dict) else {}
+    meta = spec.get("metadata")
+    if isinstance(meta, dict):
+        return _norm_mode(meta.get("provider_mode"))
+    return None
+
+
+def _record_mode(state: RunState, mode: str) -> None:
+    """Keep the mode in the run's state.json so status, reports and resume see it."""
+    if not isinstance(state.spec, dict):
+        state.spec = {}
+    meta = state.spec.get("metadata")
+    meta = dict(meta) if isinstance(meta, dict) else {}
+    meta["provider_mode"] = mode
+    state.spec["metadata"] = meta
+    try:
+        state.provider_mode = mode
+    except AttributeError:  # pragma: no cover - a RunState without the field
+        pass
+
+
 def _start_build(cfg: Config, router, ui: ConsoleUI, run_dir: Path, run_id: str, spec: AgentSpec,
                  atts: AttachmentSet | None, already_spent: float, *, estimate=None,
-                 run_cap: float | None = None) -> int:
+                 run_cap: float | None = None, provider_mode: str = "") -> int:
     run_cap = _run_cap(cfg, run_cap)
     budget = Budget(run_cap, "run")
     budget.spent = already_spent
@@ -209,11 +313,16 @@ def _start_build(cfg: Config, router, ui: ConsoleUI, run_dir: Path, run_id: str,
                      attachments=atts.to_state() if atts else {}, mock=bool(router.mock), run_cap=run_cap,
                      estimate={"expected": round(estimate.expected_usd, 4), "low": round(estimate.low_usd, 4),
                                "high": round(estimate.high_usd, 4), "conversation": round(already_spent, 4)})
+    if provider_mode:
+        _record_mode(state, provider_mode)
     run_dir.mkdir(parents=True, exist_ok=True)
     pipe = Pipeline(cfg, router, ui, run_dir, state, attachments=atts)
     pipe.save()
     ui.data("run", {"run_id": run_id, "run_dir": str(run_dir), "name": spec.name, "version": spec.version,
-                    "run_cap": run_cap, "estimate": state.estimate, "mock": bool(router.mock)})
+                    "run_cap": run_cap, "estimate": state.estimate, "mock": bool(router.mock),
+                    "provider_mode": provider_mode})
+    if provider_mode:
+        ui.say(f"Provider mode: {provider_mode}.")
     ui.say(f"\nBuilding {spec.name} (run {run_id}). A real build usually takes 10-40 minutes; progress is saved "
            "after every stage.")
     try:
@@ -269,6 +378,12 @@ def cmd_build(cfg: Config, args, ui: ConsoleUI) -> int:
         ui.say(f"Could not read the specification: {exc}")
         return 2
     atts = AttachmentSet.from_state(att_state) if att_state else None
+    try:
+        mode = _resolve_mode(cfg, getattr(args, "provider_mode", None), _spec_file_mode(args.spec))
+    except ValueError as exc:
+        ui.say(f"Provider mode problem: {exc}")
+        return 2
+    cfg = _apply_mode(cfg, mode)
     run_id = new_run_id(spec.package)
     run_dir = cfg.runs_dir / run_id
     router = make_router(cfg, mock=args.mock, run_dir=run_dir, run_id=run_id)
@@ -288,7 +403,8 @@ def cmd_build(cfg: Config, args, ui: ConsoleUI) -> int:
     if not _preflight(cfg, est, router.usage, ui, yes=args.yes, mock=args.mock, tier=int(spec.side_effect_tier),
                       run_budget=run_cap):
         return 0
-    return _start_build(cfg, router, ui, run_dir, run_id, spec, atts, 0.0, estimate=est, run_cap=run_cap)
+    return _start_build(cfg, router, ui, run_dir, run_id, spec, atts, 0.0, estimate=est, run_cap=run_cap,
+                        provider_mode=mode)
 
 
 def cmd_resume(cfg: Config, args, ui: ConsoleUI) -> int:
@@ -312,6 +428,21 @@ def cmd_resume(cfg: Config, args, ui: ConsoleUI) -> int:
         ui.say(f"Run {state.run_id} used the real models; it cannot be continued in mock mode. "
                f"Resume it without --mock.")
         return 2
+    try:
+        stored_mode = _stored_mode(state)
+        requested_mode = _norm_mode(getattr(args, "provider_mode", None))
+    except ValueError as exc:
+        ui.say(f"Provider mode problem: {exc}")
+        return 2
+    if stored_mode and requested_mode and requested_mode != stored_mode:
+        ui.say(f"Run {state.run_id} was started in {stored_mode} mode and keeps that mode; it cannot be resumed "
+               f"with --provider-mode {requested_mode}. Nothing was started.")
+        return 2
+    mode = stored_mode or requested_mode or ""
+    if mode:
+        cfg = _apply_mode(cfg, mode)
+        _record_mode(state, mode)
+        ui.say(f"Provider mode: {mode}" + (" (kept from the original run)." if stored_mode else "."))
     cap_arg = getattr(args, "cap", None)
     if cap_arg is not None and cap_arg > 0:
         state.run_cap = float(cap_arg)
@@ -338,7 +469,8 @@ def cmd_resume(cfg: Config, args, ui: ConsoleUI) -> int:
            + (" MOCK MODE." if args.mock else ""))
     ui.data("run", {"run_id": state.run_id, "run_dir": str(run_dir), "name": state.spec.get("name"),
                     "version": state.spec.get("version"), "run_cap": run_cap, "estimate": state.estimate,
-                    "mock": bool(args.mock), "resumed_at": state.stage, "spent": round(budget.spent, 4)})
+                    "mock": bool(args.mock), "resumed_at": state.stage, "spent": round(budget.spent, 4),
+                    "provider_mode": mode})
     pipe = Pipeline(cfg, router, ui, run_dir, state, attachments=atts)
     try:
         ok = pipe.run()

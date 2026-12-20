@@ -1,4 +1,8 @@
-"""!set handling: only registry-editable keys, bounds checked, written through FileGuard."""
+"""!set handling: only registry-editable keys, bounds checked, written through FileGuard.
+
+3.3.0: !settings edits Claudia's own config/claudia.toml, but only the keys in CLAUDIA_EDITABLE.
+Tier floors, backtest gates and locked settings can never be changed from Discord.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +10,7 @@ import json
 import logging
 import math
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -129,4 +134,113 @@ def set_value(agent: str, key: str, raw: str, registry: Any, guard: Any) -> tupl
         raise SetError(f"unsupported settings file type {path.suffix}")
     guard.write_text(path, out)
     log.info("set %s.%s: %r -> %r (%s)", entry.name, key, old, new, path.name)
+    return old, new
+
+
+# ---------------------------------------------------------------------- Claudia's own settings (3.3.0)
+
+CLAUDIA_EDITABLE: dict[str, dict] = {
+    "evolve.provider_mode": {"type": "provider_mode", "choices": ["anthropic_only", "tri_provider"]},
+    "evolve.auto_approve_tier0": {"type": "bool"},
+}
+
+# Words that mark a setting as a safety control that Discord may never change.
+_PROTECTED_HINTS: tuple[tuple[str, str], ...] = (
+    ("floor", "tier floors can only be changed by editing config files on the PC"),
+    ("minimum_tier", "tier floors can only be changed by editing config files on the PC"),
+    ("backtest", "backtest gates can't be changed from Discord"),
+    ("locked", "locked settings can't be changed from Discord"),
+    ("tier", "tier rules can't be changed from Discord"),
+    ("cap", "caps and budgets can't be changed from Discord"),
+    ("budget", "caps and budgets can't be changed from Discord"),
+    ("allowance", "caps and budgets can't be changed from Discord"),
+    ("key", "keys and secrets can't be changed from Discord"),
+    ("token", "keys and secrets can't be changed from Discord"),
+    ("secret", "keys and secrets can't be changed from Discord"),
+)
+
+_HEADER_RE = re.compile(r"^\s*\[\s*([^\[\]]+?)\s*\]\s*(#.*)?$")
+_ARRAY_HEADER_RE = re.compile(r"^\s*\[\[")
+
+
+def _parse_claudia_value(raw: str, spec: dict) -> object:
+    kind = spec.get("type")
+    if kind == "provider_mode":
+        from .provider_mode import normalise_mode
+
+        try:
+            return normalise_mode(raw.strip())
+        except ValueError as exc:
+            raise SetError(str(exc)) from None
+    return parse_value(raw, spec)
+
+
+def _replace_in_section(text: str, section: str, name: str, literal: str) -> str:
+    """Set `name = literal` inside [section], keeping every other line (and comments) as they are."""
+    lines = text.splitlines(keepends=True)
+    newline = "\r\n" if "\r\n" in text else "\n"
+    key_re = re.compile(rf"^(\s*{re.escape(name)}\s*=\s*)([^#\r\n]*?)(\s*(#[^\r\n]*)?)(\r?\n)?$")
+    current: str | None = None
+    header_index: int | None = None
+    for i, line in enumerate(lines):
+        if _ARRAY_HEADER_RE.match(line):
+            current = None
+            continue
+        header = _HEADER_RE.match(line)
+        if header:
+            current = header.group(1).strip()
+            if current == section and header_index is None:
+                header_index = i
+            continue
+        if current == section:
+            match = key_re.match(line)
+            if match:
+                lines[i] = (match.group(1) + literal + (match.group(3) or "")
+                            + (match.group(5) or ""))
+                return "".join(lines)
+    new_line = f"{name} = {literal}{newline}"
+    if header_index is not None:
+        lines.insert(header_index + 1, new_line)
+        return "".join(lines)
+    out = "".join(lines)
+    if out and not out.endswith(("\n", "\r\n")):
+        out += newline
+    if out:
+        out += newline
+    return out + f"[{section}]{newline}" + new_line
+
+
+def set_claudia_setting(key: str, raw: str, config_path: Path, guard: Any) -> tuple[object, object]:
+    """Change one allowed key in Claudia's claudia.toml. Returns (old, new). Raises SetError."""
+    wanted = str(key or "").strip().lower()
+    spec = CLAUDIA_EDITABLE.get(wanted)
+    if spec is None:
+        for hint, reason in _PROTECTED_HINTS:
+            if hint in wanted:
+                raise SetError(f"'{key}' is protected: {reason}")
+        allowed = ", ".join(sorted(CLAUDIA_EDITABLE))
+        raise SetError(f"'{key}' can't be changed from Discord (allowed: {allowed})")
+    new = _parse_claudia_value(str(raw or ""), spec)
+    path = Path(config_path)
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    try:
+        before = tomllib.loads(text) if text.strip() else {}
+    except tomllib.TOMLDecodeError:
+        raise SetError(f"{path.name} is not valid TOML; fix it on the PC first") from None
+    section, _, name = wanted.partition(".")
+    holder = before.get(section)
+    old = holder.get(name) if isinstance(holder, dict) else None
+    out = _replace_in_section(text, section, name, _toml_literal(new))
+    try:
+        after = tomllib.loads(out)
+    except tomllib.TOMLDecodeError:
+        raise SetError(f"changing '{key}' would break {path.name}; nothing was written") from None
+    if (after.get(section) or {}).get(name) != new:
+        raise SetError(f"could not set '{key}' safely in {path.name}; nothing was written")
+    if guard is not None:
+        guard.write_text(path, out)
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(out, encoding="utf-8")
+    log.info("settings %s: %r -> %r (%s)", wanted, old, new, path.name)
     return old, new

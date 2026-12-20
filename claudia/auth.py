@@ -12,7 +12,9 @@ import os
 log = logging.getLogger(__name__)
 
 OWNER_ACTIONS: frozenset[str] = frozenset(
-    {"approve", "reject", "evolve", "set", "restart", "freeze", "unfreeze", "rollback", "deploy", "estop"}
+    {"approve", "reject", "evolve", "set", "restart", "freeze", "unfreeze", "rollback", "deploy", "estop",
+     # 3.3.0: provider-mode, edit and escalation controls
+     "settings", "mode", "edit", "topup", "package", "resume"}
 )
 
 
