@@ -1,4 +1,4 @@
-# Claudia 3.3.0 (control panel + supervisor + the built-in builder)
+# Claudia 3.2.0 (control panel + supervisor + the built-in builder)
 discord.py>=2.3
 anthropic>=0.70
 openai>=2.0

@@ -70,7 +70,7 @@ class UsageLedger:
         return now if now.tzinfo else now.replace(tzinfo=timezone.utc)
 
     def entries(self) -> list[dict]:
-        """All recorded calls. 3.3.0: re-read only when the file's size or modified time changed."""
+        """All recorded calls. 3.2.0-public.2: re-read only when the file's size or modified time changed."""
         try:
             st = self.path.stat()
         except OSError:

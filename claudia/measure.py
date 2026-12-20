@@ -1,6 +1,6 @@
 """7-day measurement of a shipped proposal's metric (no model).
 
-3.3.0: a verdict has to be earned. "better" or "worse" is only said when
+3.2.0-public.2: a verdict has to be earned. "better" or "worse" is only said when
 * the proposal's metric really has a data source of its own (no silent fall-back to another metric),
 * there are enough readings on both sides (MIN_SAMPLES, or `min_samples` on the source),
 * the typical value (the median, which a few freak readings cannot drag) moved by more than chance

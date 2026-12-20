@@ -68,7 +68,7 @@ class Proposal:
     measurement: dict | None = None
     # Extra bookkeeping (not part of the minimum contract fields).
     tier_reason: str = ""
-    measure_note: str = ""   # 3.3.0: set at triage when the metric has no data source (shown on the card)
+    measure_note: str = ""   # 3.2.0-public.2: set at triage when the metric has no data source (shown on the card)
     touched_paths: list[str] = field(default_factory=list)
     card_message_id: str | None = None
     deployed_at: str | None = None
@@ -169,7 +169,7 @@ class ProposalStore:
         return Proposal.from_dict(json.loads(path.read_text(encoding="utf-8")))
 
     def _scan(self) -> list[tuple[str, str]]:
-        """(status, file text) of every proposal file. 3.3.0: a file is only opened again when its size
+        """(status, file text) of every proposal file. 3.2.0-public.2: a file is only opened again when its size
         or modified time changed, so the every-minute scheduler pass (which asks several times) costs one
         folder listing instead of re-reading and re-parsing the whole queue each time."""
         if not self.queue_dir.is_dir():

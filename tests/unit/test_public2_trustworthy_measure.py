@@ -1,4 +1,4 @@
-"""3.3.0: a 7-day verdict must be earned, and the every-minute pass must not re-read unchanged files."""
+"""3.2.0-public.2: a 7-day verdict must be earned, and the every-minute pass must not re-read unchanged files."""
 
 from __future__ import annotations
 

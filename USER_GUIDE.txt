@@ -1,4 +1,4 @@
-CLAUDIA 3.3.0 - USER GUIDE (plain language)
+CLAUDIA 3.2.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -81,7 +81,7 @@ THE MEETING ROOM (new in 3.2.0)
   lines appear in #claudia). To keep her out: add CLAUDIA_MEETING_ROOM=0 to her .env file and
   restart her. The room's own off switch (Zapp's window, or !partner off in #zapp) stops every agent.
 
-DID THE CHANGE HELP? (rebuilt in 3.3.0)
+DID THE CHANGE HELP? (rebuilt in 3.2.0-public.2)
   Seven days after a change ships, Claudia compares the agent's own numbers from the week before with the
   week after. She only says "better" or "worse" when all of this is true:
     - the agent really logs the number the proposal named (she never substitutes a different one);

@@ -1,6 +1,6 @@
 # Claudia changelog (code folder)
 
-- v3.3.0 | 2026-12-20 | Weekly iteration 1: measurement you can trust, and a lighter every-minute pass.
+- v3.2.0-public.2 | 2026-12-20 | Weekly iteration 1: measurement you can trust, and a lighter every-minute pass.
   Why: the 7-day measurement is how Claudia learns whether a change helped. It used to compare plain
   averages of whatever data it could find, so it once reported a change as "worse" when the real cause was
   one holiday of slow outside servers, measured under the wrong metric's name. A Tier 0 change would have
@@ -20,9 +20,10 @@
     modified time changed. Measured with the new tools/speed_check.py (200 proposals, 5,000 usage lines):
     queue reads 26.8 ms -> 1.9 ms a minute, spend check 6.3 ms -> 0.9 ms.
   - New docs/ROADMAP.md (what each iteration did, with numbers, and what comes next).
-  - Tests: 207 for Claudia (195 + 12 new in tests/unit/test_v33_trustworthy_measure.py); builder unchanged
+  - Tests: 207 for Claudia (195 + 12 new in tests/unit/test_public2_trustworthy_measure.py); builder unchanged
     (233 passed, 1 skipped off Windows).
-  - Not a drop-in update for the private PC copy (same reason as 3.2.0-public.1).
+  - Numbering: first pushed as "v3.3.0" and renumbered the same day, because the private fleet already has a
+    different 3.3.0. The package version stays 3.2.0, as in public.1. Not a drop-in update for the private PC copy.
 
 - v3.2.0-public.1 | 2026-12-03 | Public edition for GitHub, made from the private 3.2.0 code.
   No behaviour was added; the changes only remove private details and make a fresh setup possible.

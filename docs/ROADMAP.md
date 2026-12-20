@@ -4,6 +4,12 @@ Each week one iteration ships: the single change that most improves how well Cla
 (effective) or how little time and money she uses doing it (efficient). Every iteration must prove itself
 with numbers, keep every existing test passing, and add tests for what it changed.
 
+## Version numbers
+
+The owner's private fleet runs its own, newer line of Claudia (3.3.x, with features this public copy does not
+have yet). To keep the two from being confused, public iterations are numbered after the private version they
+are based on: `3.2.0-public.2` is the second public edition based on 3.2.0.
+
 ## The yardsticks
 
 | What | How it is measured |
@@ -16,7 +22,7 @@ with numbers, keep every existing test passing, and add tests for what it change
 
 | Version | Date | What changed | Proof |
 | --- | --- | --- | --- |
-| 3.3.0 | 2026-12-20 | The 7-day measurement only gives a verdict it can stand behind (right metric, enough readings, more than chance, not one freak day). Approval cards warn when a result cannot be measured. Unchanged files are no longer re-read every minute. | 12 new tests, 207 + 233 pass. Queue reads 26.8 -> 1.9 ms a minute; spend check 6.3 -> 0.9 ms. The real false alarm that prompted this (one holiday of slow outside servers) now reads "no clear change". |
+| 3.2.0-public.2 | 2026-12-20 | The 7-day measurement only gives a verdict it can stand behind (right metric, enough readings, more than chance, not one freak day). Approval cards warn when a result cannot be measured. Unchanged files are no longer re-read every minute. | 12 new tests, 207 + 233 pass. Queue reads 26.8 -> 1.9 ms a minute; spend check 6.3 -> 0.9 ms. The real false alarm that prompted this (one holiday of slow outside servers) now reads "no clear change". |
 
 ## Next candidates (best first; re-ranked every week)
 

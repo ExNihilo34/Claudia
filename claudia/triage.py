@@ -130,7 +130,7 @@ def render_card(p: Proposal) -> str:
 
 
 def _measure_note(p: Proposal, registry: Any) -> str:
-    """Say up front when a change's result cannot be measured later (3.3.0)."""
+    """Say up front when a change's result cannot be measured later (3.2.0-public.2)."""
     try:
         from .measure import pick_source, source_names
         entry = registry.get(p.target_agent)
