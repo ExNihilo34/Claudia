@@ -1,4 +1,4 @@
-# Claudia 3.4.0 (supervisor + the built-in builder, with provider modes)
+# Claudia 3.4.1 (supervisor + the built-in builder, with provider modes)
 discord.py>=2.3
 anthropic>=0.30
 python-dotenv>=1.0

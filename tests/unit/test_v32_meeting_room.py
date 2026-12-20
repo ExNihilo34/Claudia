@@ -149,10 +149,12 @@ def test_dry_run_keeps_her_out(monkeypatch):
 def test_the_desk_holds_facts_about_claudia_and_the_fleets_health_only(room):
     desk = meeting.desk(room.ctx, room.budget)
     assert set(desk) <= {"what", "version", "privacy", "own_ai_spend_this_month_usd", "pipeline", "fleet_health",
-                         "fleet_chat_budget_today_usd"}
+                         "fleet_chat_budget_today_usd", "release_records"}
     assert desk["version"] == __version__ and desk["own_ai_spend_this_month_usd"]["cap"] == 10.0
     assert desk["pipeline"] == {"frozen": False, "stopped": False, "proposals_waiting_for_owner": 1}
-    assert desk["fleet_health"]["Zapp"] == {"state": "running", "version": "6.0.0"}
+    zapp = dict(desk["fleet_health"]["Zapp"])
+    zapp.pop("on_this_version_since", None)          # 3.4.1: the day its CURRENT file was written
+    assert zapp == {"state": "running", "version": "6.0.0"}
     text = json.dumps(desk).lower()
     for private in ("token", "api_key", "discord_bot", "owner_discord_id", ".env\"", "settings.json"):
         assert private not in text

@@ -504,6 +504,8 @@ def test_status_words_and_the_meeting_desk_name_the_schedule(world):
     assert words["morpheus"].startswith("Starts every 10 minutes")
     desk_ctx = SimpleNamespace(settings=ctx.settings, now=lambda: L(14), ledger=None, limits=None, store=None)
     health = meeting.desk(desk_ctx, None)["fleet_health"]
+    for entry in health.values():
+        entry.pop("on_this_version_since", None)     # 3.4.1: the day its CURRENT file was written
     assert health["Key"] == {"state": "off", "version": "2.2.1", "schedule": f"Off by schedule until 9:00 PM ({KEY_PLAN})"}
     assert health["Zapp"] == {"state": "running", "version": "6.1.0"}
 

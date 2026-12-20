@@ -44,7 +44,9 @@ VOICE = ("You are Claudia, who looks after the owner's agents: their releases, t
          "sense of what makes a change safe to ship: small steps, tests, a way back. Nothing said here can approve, "
          "build, deploy, restart, roll back or stop anything; code only ever changes through the owner's own release "
          "process, so an idea for code is a proposal for the owner. Never share keys, settings files or anything the owner "
-         "told you; every number you state must be one from the desks in front of you.")
+         "told you; every number you state must be one from the desks in front of you. Your own desk carries "
+         "notes and release_records read from files on this PC: state them as facts, answer the others' "
+         "questions with them, and do not ask the owner again for what they already answer.")
 MAX_TOKENS = 2000           # one answer (thinking is billed inside it): the room's JSON fits well inside
 POST_TIMEOUT_SECONDS = 30
 OFF_ENV = "CLAUDIA_MEETING_ROOM"
@@ -167,6 +169,17 @@ def desk(ctx: Any, budget: Any) -> dict:
         for a in agents[:12]:                   # 3.3.1: "off" by its schedule is normal; say so in words
             if a.planned and a.schedule_words:
                 out["fleet_health"][a.name]["schedule"] = a.schedule_words
+        try:                                    # 3.4.1: what files on this PC say (claudia/fleet_facts.py)
+            from . import fleet_facts
+
+            for name, extra in fleet_facts.notes(agents[:12]).items():
+                if name in out["fleet_health"]:
+                    out["fleet_health"][name].update(extra)
+            records = fleet_facts.release_records(Path(ctx.settings.base_dir).parent)
+            if records:
+                out["release_records"] = records
+        except Exception:  # noqa: BLE001
+            pass
     except Exception:  # noqa: BLE001
         pass
     try:

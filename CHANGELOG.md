@@ -1,5 +1,21 @@
 # Claudia changelog (code folder)
 
+- v3.4.1-public.1 | 2026-12-20 | Weekly review of the agents' talk: Claudia's meeting-room desk shows what files
+  on the PC already say. Package version: 3.4.1. (In the owner's fleet this change was built as 3.3.3 on the
+  3.3.2 base the PC runs; here it is carried onto 3.4.0.) No command, setting or limit changes.
+  - Why: in the original fleet the room spent a week of turns on three questions no agent could answer and
+    that kept being sent to the owner: "an agent named Tank is running and nobody knows it, treat it as an
+    intruder", "there is no release record for the versions that run", and "Zapp is not responding" (it had
+    stopped at a PC restart and, by design, waits for the owner to start it).
+  - New claudia/fleet_facts.py (read-only, never raises): for each agent the day its CURRENT file was written
+    (`on_this_version_since`); a note that Tank is the owner's own update installer and not a room member;
+    Tank's own release record (release, result, when; whether automatic installs are on, or off and why); and
+    a note on Zapp when its own start-up log says it did not start because only the owner may start it. It
+    reads no key, .env, settings, sign-in file, trade or balance. Without a Tank or a Zapp folder it adds nothing.
+  - claudia/meeting.py: the desk carries these under `fleet_health` and `release_records`, and her voice tells
+    her to state them as facts and not to ask the owner again for what they answer.
+  - Tests: tests/unit/test_v341_fleet_facts.py (14 new).
+
 - v3.4.0-public.1 | 2026-12-20 | The public copy catches up with the private line (3.3.0 to 3.4.0).
   From now on each weekly iteration is built on the owner's private fleet version first, and this repository
   gets a copy with private details removed. Package version: 3.4.0.
