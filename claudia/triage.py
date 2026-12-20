@@ -120,11 +120,27 @@ def render_card(p: Proposal) -> str:
         f"{p.id} | {p.target_agent} | {_one_line(p.change, 140)} | {tier_part} | "
         f"impact {impact}/5, effort {effort}/5 | status: {p.status}"
     )
+    if getattr(p, "measure_note", ""):
+        text += f" | \u26a0 {_one_line(p.measure_note, 160)}"
     if p.status == "awaiting_approval":
         text += " | press Approve or Deny"
     if is_dry_run():
         text = "[DRY RUN - nothing will really happen] " + text
     return text
+
+
+def _measure_note(p: Proposal, registry: Any) -> str:
+    """Say up front when a change's result cannot be measured later (3.3.0)."""
+    try:
+        from .measure import pick_source, source_names
+        entry = registry.get(p.target_agent)
+        if pick_source(entry, p.metric) is not None:
+            return ""
+        names = source_names(entry)
+    except Exception:  # noqa: BLE001 - a note must never stop triage
+        return ""
+    have = f"it logs: {', '.join(names)}" if names else "it logs no metrics yet"
+    return f"can't be measured after shipping: {p.target_agent} has no data for this metric ({have})"
 
 
 def _post(p: Proposal, messenger: Any, channel_id: int | None) -> None:
@@ -179,6 +195,8 @@ def triage_proposal(
     _set_extra(p, "tier_reason", reason)
     if _has_field("touched_paths") or hasattr(p, "touched_paths"):
         _set_extra(p, "touched_paths", scores["paths"])
+
+    p.measure_note = _measure_note(p, registry)
 
     if tier >= 3:
         p.set_status("refused", f"Tier 3: {reason}", now=now)

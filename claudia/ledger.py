@@ -70,8 +70,20 @@ class UsageLedger:
         return now if now.tzinfo else now.replace(tzinfo=timezone.utc)
 
     def entries(self) -> list[dict]:
-        if not self.path.exists():
+        """All recorded calls. 3.3.0: re-read only when the file's size or modified time changed."""
+        try:
+            st = self.path.stat()
+        except OSError:
             return []
+        stamp = (st.st_mtime_ns, st.st_size)
+        cached = getattr(self, "_entries_cache", None)
+        if cached is not None and cached[0] == stamp:
+            return list(cached[1])
+        out = self._read_entries()
+        self._entries_cache = (stamp, out)
+        return list(out)
+
+    def _read_entries(self) -> list[dict]:
         out: list[dict] = []
         try:
             with self.path.open("r", encoding="utf-8") as fh:
@@ -146,6 +158,7 @@ class UsageLedger:
 
     def _record(self, entry: dict) -> None:
         line = json.dumps(entry, ensure_ascii=False) + "\n"
+        self._entries_cache = None
         try:
             if self.guard is not None:
                 self.guard.append(self.path, line)

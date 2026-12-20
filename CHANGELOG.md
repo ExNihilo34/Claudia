@@ -1,5 +1,29 @@
 # Claudia changelog (code folder)
 
+- v3.3.0 | 2026-12-20 | Weekly iteration 1: measurement you can trust, and a lighter every-minute pass.
+  Why: the 7-day measurement is how Claudia learns whether a change helped. It used to compare plain
+  averages of whatever data it could find, so it once reported a change as "worse" when the real cause was
+  one holiday of slow outside servers, measured under the wrong metric's name. A Tier 0 change would have
+  been rolled back on that evidence.
+  - claudia/measure.py: a verdict must be earned. "better"/"worse" is only said when (1) the proposal's own
+    metric has a data source (no more falling back to the agent's first metric), (2) there are at least 5
+    readings before and after (`min_samples` on a metric source changes that), (3) the typical value (median)
+    moved by more than chance explains (a rank test, no new packages), and (4) the result still points the same
+    way when any single day is left out. Otherwise the verdict is "not measurable", "insufficient data" or
+    "no clear change", with the reason in plain words, and nothing is rolled back or flagged.
+  - Messages, !measure and the changelog line now give the number of readings on each side.
+  - Approval cards warn up front when a change's result cannot be measured later (the agent logs no data
+    for that metric), so the owner knows before approving. New proposal field `measure_note`.
+  - Graduation: only "better" or "no clear change" counts as a clean Tier 1 result ("not measurable" no
+    longer does).
+  - Faster background pass: the proposal queue and the usage file are re-read only when a file's size or
+    modified time changed. Measured with the new tools/speed_check.py (200 proposals, 5,000 usage lines):
+    queue reads 26.8 ms -> 1.9 ms a minute, spend check 6.3 ms -> 0.9 ms.
+  - New docs/ROADMAP.md (what each iteration did, with numbers, and what comes next).
+  - Tests: 207 for Claudia (195 + 12 new in tests/unit/test_v33_trustworthy_measure.py); builder unchanged
+    (233 passed, 1 skipped off Windows).
+  - Not a drop-in update for the private PC copy (same reason as 3.2.0-public.1).
+
 - v3.2.0-public.1 | 2026-12-03 | Public edition for GitHub, made from the private 3.2.0 code.
   No behaviour was added; the changes only remove private details and make a fresh setup possible.
   - Removed: the owner's name from prompts, messages and tests (now "the owner"); Discord ids and test logs

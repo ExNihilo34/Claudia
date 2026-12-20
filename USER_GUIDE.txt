@@ -1,4 +1,4 @@
-CLAUDIA 3.2.0 - USER GUIDE (plain language)
+CLAUDIA 3.3.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -80,6 +80,17 @@ THE MEETING ROOM (new in 3.2.0)
   For it to show in Discord, Claudia's bot must be allowed to see and post in #meeting_room (otherwise her
   lines appear in #claudia). To keep her out: add CLAUDIA_MEETING_ROOM=0 to her .env file and
   restart her. The room's own off switch (Zapp's window, or !partner off in #zapp) stops every agent.
+
+DID THE CHANGE HELP? (rebuilt in 3.3.0)
+  Seven days after a change ships, Claudia compares the agent's own numbers from the week before with the
+  week after. She only says "better" or "worse" when all of this is true:
+    - the agent really logs the number the proposal named (she never substitutes a different one);
+    - there are at least 5 readings before and 5 after;
+    - the typical value moved by more than ordinary day-to-day luck would explain;
+    - the result does not hang on one unusual day (a holiday, an outage somewhere else).
+  Otherwise she says "not measurable", "insufficient data" or "no clear change" and tells you why in one
+  sentence. Only a real "worse" leads to a heads-up (or, for the smallest Tier 0 changes, an automatic undo).
+  If a proposed change could never be measured, its approval card says so before you decide.
 
 WHERE THINGS ARE
   Settings and keys:  config\  and  .env  in Claudia's folder

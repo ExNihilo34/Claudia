@@ -258,6 +258,10 @@ UPDATE_SUMMARIES = {
               "writes proposals for the owner there, with no settings to change and no commands reachable from the "
               "room; her talk counts against her monthly cap and the fleet's daily chat budget; !meeting shows the "
               "room (read-only); CLAUDIA_MEETING_ROOM=0 in .env keeps her out"),
+    "3.3.0": ("the 7-day measurement only says better or worse when the proposal's own metric has data, there are "
+              "enough readings, the typical value moved by more than chance and no single day explains it; "
+              "approval cards warn when a change cannot be measured; the every-minute pass no longer re-reads "
+              "unchanged files"),
 }
 
 

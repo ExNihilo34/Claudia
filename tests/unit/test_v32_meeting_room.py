@@ -121,9 +121,8 @@ def test_no_evolve_job_can_ever_touch_the_room(path):
     assert tiers.first_locked_match(path, tiers.locked_patterns(REPO / "config")) is not None
 
 
-def test_version_is_3_2_0():
-    assert __version__ == "3.2.0"
-    assert 'version = "3.2.0"' in (REPO / "pyproject.toml").read_text(encoding="utf-8")
+def test_version_matches_pyproject():
+    assert f'version = "{__version__}"' in (REPO / "pyproject.toml").read_text(encoding="utf-8")
 
 
 def test_no_seat_in_a_test_run_without_an_explicit_folder(loop, room, monkeypatch):
@@ -150,7 +149,7 @@ def test_the_desk_holds_facts_about_claudia_and_the_fleets_health_only(room):
     desk = meeting.desk(room.ctx, room.budget)
     assert set(desk) <= {"what", "version", "privacy", "own_ai_spend_this_month_usd", "pipeline", "fleet_health",
                          "fleet_chat_budget_today_usd"}
-    assert desk["version"] == "3.2.0" and desk["own_ai_spend_this_month_usd"]["cap"] == 10.0
+    assert desk["version"] == __version__ and desk["own_ai_spend_this_month_usd"]["cap"] == 10.0
     assert desk["pipeline"] == {"frozen": False, "stopped": False, "proposals_waiting_for_owner": 1}
     assert desk["fleet_health"]["Zapp"] == {"state": "running", "version": "6.0.0"}
     text = json.dumps(desk).lower()
@@ -200,7 +199,7 @@ def test_frozen_or_stopped_she_says_nothing(loop, room, which):
     seat, adapter = _seat(loop, room)
     seat.step()
     assert adapter.calls == [] and room.posted == []
-    assert partners.read_desk(room.folder, "Claudia", time.time())["version"] == "3.2.0"   # still shows her desk
+    assert partners.read_desk(room.folder, "Claudia", time.time())["version"] == __version__   # still shows her desk
 
 
 # ---------------------------------------------------------------- a round in the room

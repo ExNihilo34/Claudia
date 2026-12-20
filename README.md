@@ -16,7 +16,7 @@ approves.
 | --- | --- |
 | **Watches the fleet** | Reads each agent's own files every minute (`CURRENT`, `health.json`, changelog) and posts in Discord when an agent goes quiet, comes back, or starts running a different version. |
 | **Tracks changes** | Every change to every agent, wherever it was made (by hand, by an installer, by the agent's own settings, or by her), with where it came from. |
-| **Evolve pipeline** | Reads improvement ideas from the agents' `#break-room` chat (Scribe), sorts them by risk (Triage), asks the owner, has the builder make a new version, deploys it with a backup, waits for a fresh heartbeat, and rolls back by herself if none comes. Then she measures the result for 7 days. |
+| **Evolve pipeline** | Reads improvement ideas from the agents' `#break-room` chat (Scribe), sorts them by risk (Triage), asks the owner, has the builder make a new version, deploys it with a backup, waits for a fresh heartbeat, and rolls back by herself if none comes. Then she measures the result for 7 days, and only calls it better or worse when the evidence is solid (enough readings, more than chance, not one freak day). |
 | **Agent builder** | The `triumvirate` package: plan a new agent in a conversation with three models, see a cost estimate, then build, review, test and package it. |
 | **Meeting room** | Takes a seat in `#meeting_room`, where the agents talk things over. She can talk, advise and write proposals; nothing said there can change anything. |
 | **Emergency stop** | For the two trading agents only: sets each agent's own off switch. It stops; it never sells and never restarts. |
@@ -81,7 +81,8 @@ and for the owner `!approve`, `!reject`, `!evolve <agent>: <request>`, `!set`, `
 | `triumvirate/` | The built-in agent builder. |
 | `config/` | Her settings: `claudia.toml` (caps, model, schedule), `tiers.toml`, `locked.toml`, `triumvirate.toml`, and your `agents.toml`. |
 | `tests/` | `unit` and `acceptance` (Claudia) and `builder` (the builder). All offline. |
-| `docs/` | How to add the heartbeat to an agent. |
+| `docs/` | How to add the heartbeat to an agent, and `ROADMAP.md`: what each weekly iteration changed and what is next. |
+| `tools/` | `speed_check.py`: the yardstick each iteration uses to prove it got faster. |
 | `.env` | Your keys and ids. Never committed (see `.gitignore`). |
 | `logs/`, `state.json`, `memory/`, `proposals/` | Created while she runs. Never committed. |
 
@@ -97,7 +98,7 @@ setup_and_test.bat
 ```
 
 or by hand: `python -m pytest tests/unit tests/acceptance` and `python -m pytest tests/builder` (the builder's
-tests take a few minutes). Expected: 195 passed, and 233 passed with 1 skipped off Windows.
+tests take a few minutes). Expected: 207 passed, and 233 passed with 1 skipped off Windows.
 
 ## Disclaimer
 

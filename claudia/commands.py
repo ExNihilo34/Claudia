@@ -375,8 +375,10 @@ def _cmd_measure(ctx: Context, args: str) -> str:
     p = _load(ctx, args.strip())
     result = measure(p, ctx, ctx.now())
     verdict = result.get("verdict") or result.get("result") or "done"
-    return (f"{p.id} {result.get('metric', p.metric)}: before {result.get('before')} after "
-            f"{result.get('after')} -> {verdict}")
+    text = (f"{p.id} {result.get('metric', p.metric)}: typical value before {result.get('before')}, after "
+            f"{result.get('after')} -> {verdict} ({result.get('n_before', 0)} readings before, "
+            f"{result.get('n_after', 0)} after)")
+    return text + (f". {result['reason']}" if result.get("reason") else "")
 
 
 def _cmd_usage(ctx: Context, args: str) -> str:

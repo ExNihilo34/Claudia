@@ -1,4 +1,13 @@
-"""7-day measurement of a shipped proposal's metric (no model)."""
+"""7-day measurement of a shipped proposal's metric (no model).
+
+3.3.0: a verdict has to be earned. "better" or "worse" is only said when
+* the proposal's metric really has a data source of its own (no silent fall-back to another metric),
+* there are enough readings on both sides (MIN_SAMPLES, or `min_samples` on the source),
+* the typical value (the median, which a few freak readings cannot drag) moved by more than chance
+  would explain (a rank test, no extra packages), and
+* the result does not hang on one single day (drop any one day and it must still point the same way).
+Anything less is reported as "not measurable", "insufficient data" or "no clear change", and none of
+those ever triggers a rollback or a heads-up."""
 
 from __future__ import annotations
 
@@ -17,6 +26,11 @@ from claudia.proposals import parse_ts
 log = logging.getLogger(__name__)
 
 WINDOW = timedelta(days=7)
+MIN_SAMPLES = 5          # readings needed before AND after; a source may set its own `min_samples`
+ALPHA = 0.05             # how sure the rank test must be before "better"/"worse" is said
+NOT_MEASURABLE = "not measurable"
+INSUFFICIENT = "insufficient data"
+NO_CLEAR_CHANGE = "no clear change"
 
 
 def _utc(dt: datetime) -> datetime:
@@ -41,14 +55,110 @@ def _sources(entry: Any) -> list[dict]:
     return [s for s in out if s.get("path")]
 
 
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", (text or "").lower()))
+
+
 def pick_source(entry: Any, metric: str) -> dict | None:
+    """The data source for this metric, or None. Never another metric's source: measuring the wrong
+    number under the right label is worse than not measuring (it once blamed a change for slow
+    outside servers). A proposal with no metric text uses the agent's only source, if it has just one."""
     sources = _sources(entry)
-    m = (metric or "").lower()
+    m = " ".join((metric or "").lower().split())
+    if not m:
+        return sources[0] if len(sources) == 1 else None
+    m_flat, m_words = re.sub(r"[^a-z0-9]+", "", m), _words(m)
     for s in sources:
         name = str(s.get("metric", "")).lower()
-        if name and (name in m or (m and m in name)):
+        flat = re.sub(r"[^a-z0-9]+", "", name)
+        if flat and (flat in m_flat or m_flat in flat or (_words(name) and _words(name) <= m_words)):
             return s
-    return sources[0] if sources else None
+    return None
+
+
+def source_names(entry: Any) -> list[str]:
+    return [str(s.get("metric", "")) for s in _sources(entry) if s.get("metric")]
+
+
+def median(values: list[float]) -> float:
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2.0
+
+
+def rank_test_p(before: list[float], after: list[float]) -> float:
+    """Two-sided Mann-Whitney rank test (normal approximation, corrected for ties and continuity).
+    Returns the chance of a gap this large if the change had done nothing. 1.0 when undecidable."""
+    n1, n2 = len(before), len(after)
+    if not n1 or not n2:
+        return 1.0
+    pooled = sorted([(v, 0) for v in before] + [(v, 1) for v in after])
+    total = n1 + n2
+    rank_sum_before, tie_term, i = 0.0, 0.0, 0
+    while i < total:
+        j = i
+        while j + 1 < total and pooled[j + 1][0] == pooled[i][0]:
+            j += 1
+        rank = (i + j) / 2.0 + 1.0
+        count = j - i + 1
+        tie_term += count ** 3 - count
+        rank_sum_before += rank * sum(1 for k in range(i, j + 1) if pooled[k][1] == 0)
+        i = j + 1
+    u = rank_sum_before - n1 * (n1 + 1) / 2.0
+    mean = n1 * n2 / 2.0
+    var = n1 * n2 / 12.0 * ((total + 1) - tie_term / (total * (total - 1)))
+    if var <= 0:
+        return 1.0
+    z = max(0.0, abs(u - mean) - 0.5) / math.sqrt(var)
+    return math.erfc(z / math.sqrt(2.0))
+
+
+def _direction(before: list[float], after: list[float]) -> int:
+    """+1 when the typical value went up, -1 when it went down, 0 when it did not move."""
+    b, a = median(before), median(after)
+    return (a > b) - (a < b)
+
+
+def compare(before: list[tuple[datetime, float]], after: list[tuple[datetime, float]], *,
+            lower_better: bool = False, min_samples: int = MIN_SAMPLES) -> dict:
+    """Judge (time, value) readings from before and after a change. Pure: no files, no side effects."""
+    bv, av = [v for _, v in before], [v for _, v in after]
+    out: dict = {"n_before": len(bv), "n_after": len(av), "before": None, "after": None,
+                 "p_value": None, "worse": False, "verdict": INSUFFICIENT, "reason": ""}
+    if bv:
+        out["before"] = round(median(bv), 6)
+    if av:
+        out["after"] = round(median(av), 6)
+    need = max(2, int(min_samples))
+    if len(bv) < need or len(av) < need:
+        out["reason"] = (f"{len(bv)} reading(s) before and {len(av)} after; "
+                         f"I need at least {need} on each side to say anything.")
+        return out
+    p = rank_test_p(bv, av)
+    out["p_value"] = round(p, 6)
+    way = _direction(bv, av)
+    if p >= ALPHA or way == 0:
+        out.update(verdict=NO_CLEAR_CHANGE,
+                   reason="the difference is within what day-to-day chance would produce.")
+        return out
+    for side, rows in (("before", before), ("after", after)):
+        days = sorted({t.date() for t, _ in rows})
+        if len(days) < 2:
+            continue
+        for day in days:
+            rest = [v for t, v in rows if t.date() != day]
+            other = av if side == "before" else bv
+            pair = (rest, other) if side == "before" else (other, rest)
+            if not rest or _direction(*pair) != way:
+                out.update(verdict=NO_CLEAR_CHANGE,
+                           reason=f"the difference depends on one day ({day:%Y-%m-%d}); "
+                                  "without that day it disappears.")
+                return out
+    worse = (way > 0) if lower_better else (way < 0)
+    out.update(worse=worse, verdict="worse" if worse else "better",
+               reason=f"typical value moved from {out['before']} to {out['after']} "
+                      f"(chance of that by luck: {p:.1%}).")
+    return out
 
 
 def _resolve(entry: Any, path: str) -> Path:
@@ -142,7 +252,7 @@ def _row_value(r: dict, metric: str) -> float | None:
     return None
 
 
-def _values(rows: list[dict], metric: str, start: datetime, end: datetime) -> list[float]:
+def _readings(rows: list[dict], metric: str, start: datetime, end: datetime) -> list[tuple[datetime, float]]:
     out = []
     for r in rows:
         name = str(r.get("metric", "") or "")
@@ -156,8 +266,12 @@ def _values(rows: list[dict], metric: str, start: datetime, end: datetime) -> li
             continue
         v = _row_value(r, metric)
         if v is not None:
-            out.append(v)
+            out.append((ts, v))
     return out
+
+
+def _values(rows: list[dict], metric: str, start: datetime, end: datetime) -> list[float]:
+    return [v for _, v in _readings(rows, metric, start, end)]
 
 
 def _deployed_at(p: Any, ctx: Any) -> datetime | None:
@@ -194,27 +308,33 @@ def measure(p: Any, ctx: Any, now: datetime) -> dict:
     source = pick_source(entry, p.metric)
     result: dict = {"measured_at": now.isoformat(), "deployed_at": deployed.isoformat(),
                     "metric": p.metric, "source": None, "before": None, "after": None,
-                    "worse": False, "verdict": "insufficient data", "complete_window": now >= deployed + WINDOW}
-    if source is not None:
+                    "n_before": 0, "n_after": 0, "p_value": None, "method": "median + rank test",
+                    "worse": False, "verdict": NOT_MEASURABLE, "reason": "",
+                    "complete_window": now >= deployed + WINDOW}
+    if source is None:
+        names = source_names(entry)
+        result["reason"] = (f"{entry.name} has no data source for '{p.metric}'"
+                            + (f" (it has: {', '.join(names)})." if names else " (it has none at all)."))
+    else:
         path = _resolve(entry, str(source["path"]))
         result["source"] = str(path)
         direction = str(source.get("direction", "higher")).lower()
+        lower_better = direction.startswith("low") or direction in ("down", "min", "decrease")
         rows = read_rows(path)
         name = str(source.get("metric", "") or "")
-        before = _values(rows, name, deployed - WINDOW, deployed)
-        after = _values(rows, name, deployed, min(now, deployed + WINDOW) + timedelta(seconds=1))
-        if before and after:
-            b, a = sum(before) / len(before), sum(after) / len(after)
-            lower_better = direction.startswith("low") or direction in ("down", "min", "decrease")
-            worse = a > b if lower_better else a < b
-            result.update(before=round(b, 6), after=round(a, 6), worse=worse,
-                          verdict="worse" if worse else ("better" if a != b else "same"))
+        before = _readings(rows, name, deployed - WINDOW, deployed)
+        after = _readings(rows, name, deployed, min(now, deployed + WINDOW) + timedelta(seconds=1))
+        try:
+            need = int(source.get("min_samples", MIN_SAMPLES))
+        except (TypeError, ValueError):
+            need = MIN_SAMPLES
+        result.update(compare(before, after, lower_better=lower_better, min_samples=need))
 
     p.measurement = result
     tier = int(p.tier or 0)
     if result["worse"] and state is not None:
         state.record_graduation_event(entry.name, clean=False)
-    elif tier == 1 and result["verdict"] != "insufficient data" and state is not None:
+    elif tier == 1 and result["verdict"] in ("better", NO_CLEAR_CHANGE) and state is not None:
         state.record_graduation_event(entry.name, clean=True)
     if state is not None and hasattr(state, "save"):
         state.save()
@@ -222,8 +342,9 @@ def measure(p: Any, ctx: Any, now: datetime) -> dict:
     p.set_status("measured", f"7-day result: {result['verdict']}")
     if store is not None:
         store.save(p)
-    line = (f"- measurement | {now:%Y-%m-%d} | {p.id} | {p.metric}: before {result['before']}, "
-            f"after {result['after']} ({result['verdict']})\n")
+    counts = f"{result['n_before']} readings before, {result['n_after']} after"
+    line = (f"- measurement | {now:%Y-%m-%d} | {p.id} | {p.metric}: typical value before {result['before']}, "
+            f"after {result['after']} ({result['verdict']}; {counts})\n")
     if guard is not None:
         guard.append(Path(entry.folder) / "CHANGELOG.md", line)
 
@@ -245,10 +366,15 @@ def measure(p: Any, ctx: Any, now: datetime) -> dict:
         else:
             result["flagged"] = True
             say(f"Heads up: {p.id} ({entry.name}, Tier {tier}) made '{p.metric}' worse "
-                f"({result['before']} -> {result['after']}). Use !rollback {entry.name} if you want it undone.")
+                f"({result['before']} -> {result['after']}; {counts}; it holds on every single day). "
+                f"Use !rollback {entry.name} if you want it undone.")
         if store is not None:
             store.save(p)
     else:
-        say(f"Measured {p.id} ({entry.name}): {result['verdict']} "
-            f"({result['before']} -> {result['after']}). Source: {result['source']}")
+        if result["verdict"] == "better":
+            say(f"Measured {p.id} ({entry.name}): '{p.metric}' got better "
+                f"({result['before']} -> {result['after']}; {counts}).")
+        else:
+            say(f"Measured {p.id} ({entry.name}): {result['verdict']} for '{p.metric}': {result['reason']} "
+                "Nothing was changed.")
     return result

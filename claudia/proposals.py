@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
 from dataclasses import asdict, dataclass, field, fields
@@ -67,6 +68,7 @@ class Proposal:
     measurement: dict | None = None
     # Extra bookkeeping (not part of the minimum contract fields).
     tier_reason: str = ""
+    measure_note: str = ""   # 3.3.0: set at triage when the metric has no data source (shown on the card)
     touched_paths: list[str] = field(default_factory=list)
     card_message_id: str | None = None
     deployed_at: str | None = None
@@ -154,6 +156,7 @@ class ProposalStore:
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
+        self.__dict__.get("_texts", {}).pop(path.name, None)   # never trust a cached copy of what we just wrote
         return path
 
     def exists(self, pid: str) -> bool:
@@ -165,20 +168,47 @@ class ProposalStore:
             raise KeyError(f"no proposal '{pid}'")
         return Proposal.from_dict(json.loads(path.read_text(encoding="utf-8")))
 
-    def all(self) -> list[Proposal]:
+    def _scan(self) -> list[tuple[str, str]]:
+        """(status, file text) of every proposal file. 3.3.0: a file is only opened again when its size
+        or modified time changed, so the every-minute scheduler pass (which asks several times) costs one
+        folder listing instead of re-reading and re-parsing the whole queue each time."""
         if not self.queue_dir.is_dir():
             return []
-        out: list[Proposal] = []
-        for f in sorted(self.queue_dir.glob("*.json")):
+        cache: dict[str, tuple[tuple[int, int], str, str]] = self.__dict__.setdefault("_texts", {})
+        seen: set[str] = set()
+        out: list[tuple[str, str]] = []
+        try:
+            entries = sorted((e for e in os.scandir(self.queue_dir) if e.name.endswith(".json")),
+                             key=lambda e: e.name)
+        except OSError:
+            return []
+        for e in entries:
             try:
-                out.append(Proposal.from_dict(json.loads(f.read_text(encoding="utf-8"))))
-            except (OSError, ValueError, TypeError):
+                st = e.stat()
+                stamp = (st.st_mtime_ns, st.st_size)
+                hit = cache.get(e.name)
+                if hit is None or hit[0] != stamp:
+                    text = Path(e.path).read_text(encoding="utf-8")
+                    status = Proposal.from_dict(json.loads(text)).status
+                    hit = cache[e.name] = (stamp, status, text)
+                seen.add(e.name)
+                out.append((hit[1], hit[2]))
+            except (OSError, ValueError, TypeError, AttributeError):
                 continue
+        for name in [n for n in cache if n not in seen]:
+            del cache[name]
+        return out
+
+    def _build(self, texts: list[str]) -> list[Proposal]:
+        out = [Proposal.from_dict(json.loads(t)) for t in texts]   # fresh objects for every caller
         out.sort(key=lambda p: p.created_at)
         return out
 
+    def all(self) -> list[Proposal]:
+        return self._build([text for _, text in self._scan()])
+
     def by_status(self, *statuses: str) -> list[Proposal]:
-        return [p for p in self.all() if p.status in statuses]
+        return self._build([text for status, text in self._scan() if status in statuses])
 
     def find_duplicate(self, target: str, change: str, now: datetime,
                        exclude_id: str | None = None) -> Proposal | None:
