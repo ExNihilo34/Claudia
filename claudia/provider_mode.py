@@ -12,9 +12,10 @@ tri_provider build with missing keys raises ``RuntimeError`` before any spend.
 from __future__ import annotations
 
 import os
-import tomllib
 from pathlib import Path
 from typing import Mapping
+
+from claudia import files
 
 PROVIDER_MODES: tuple[str, str] = ("anthropic_only", "tri_provider")
 DEFAULT_MODE: str = "anthropic_only"
@@ -62,9 +63,8 @@ def _configured_mode(config_path: Path) -> str | None:
     if not path.is_file():
         return None
     try:
-        with path.open("rb") as fh:
-            data = tomllib.load(fh)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+        data = files.toml(path)
+    except (OSError, ValueError) as exc:
         raise ValueError(f"cannot read the provider mode from {path.name}: {exc}") from exc
     evolve = data.get("evolve")
     if not isinstance(evolve, dict):

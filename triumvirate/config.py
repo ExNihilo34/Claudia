@@ -243,8 +243,11 @@ def load_config(path: Path | None = None, *, extra_overrides: list[str] | None =
     path = Path(path) if path else default_config()
     if not path.exists():
         raise ConfigError(f"Config file not found: {path}")
-    with path.open("rb") as fh:
-        raw = tomllib.load(fh)
+    try:
+        with path.open("rb") as fh:
+            raw = tomllib.load(fh)
+    except ValueError as exc:          # a slip in the file, or a file that is not text at all
+        raise ConfigError(f"{path.name} cannot be read: {exc}") from exc
 
     # The folder above config/ holds .env, memory and runs. A settings file kept anywhere else keeps them beside itself,
     # instead of quietly moving them one folder up.
@@ -302,7 +305,7 @@ def _bundled_raw() -> dict:
     try:
         with DEFAULT_CONFIG.open("rb") as fh:
             return tomllib.load(fh)
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, ValueError):
         return {}
 
 

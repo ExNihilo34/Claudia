@@ -34,7 +34,7 @@ def test_tools_shows_what_works_and_what_does_not(window):
     s.claudia.discord, s.claudia.linked = "", False            # an older Claudia writes no such note: claim nothing
     assert health(s)["Discord"][0] == "muted"
     s.claudia.ready = False
-    assert {tone for tone, _ in health(s).values()} == {"muted"}
+    assert {tone for name, (tone, _) in health(s).items() if name != "Her files"} == {"muted"}   # files can be read whether she runs or not
 
 
 def test_one_damaged_build_does_not_hide_the_others(tmp_path):

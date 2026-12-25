@@ -14,6 +14,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from claudia import files
+
 log = logging.getLogger(__name__)
 
 
@@ -222,10 +224,10 @@ def set_claudia_setting(key: str, raw: str, config_path: Path, guard: Any) -> tu
         raise SetError(f"'{key}' can't be changed from Discord (allowed: {allowed})")
     new = _parse_claudia_value(str(raw or ""), spec)
     path = Path(config_path)
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
     try:
+        text = files.text(path).replace("\r\n", "\n") if path.is_file() else ""
         before = tomllib.loads(text) if text.strip() else {}
-    except tomllib.TOMLDecodeError:
+    except ValueError:
         raise SetError(f"{path.name} is not valid TOML; fix it on the PC first") from None
     section, _, name = wanted.partition(".")
     holder = before.get(section)

@@ -30,6 +30,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from . import files
+
 log = logging.getLogger(__name__)
 
 INBOX_DIR = "inbox"
@@ -62,7 +64,7 @@ def _write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    files.swap(tmp, path)
 
 
 def _parse(ts: Any) -> datetime | None:
@@ -100,7 +102,7 @@ def record(home: Path, who: str, text: str, *, via: str = "", kind: str = "messa
         with _LOCK:
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.is_file() and path.stat().st_size > SAID_MAX_BYTES:
-                os.replace(path, path.with_name(SAID_FILE + ".1"))
+                files.swap(path, path.with_name(SAID_FILE + ".1"))
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     except OSError:

@@ -134,7 +134,6 @@ def scribe_due(ctx: Context, now: datetime) -> bool:
 
 def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> None:
     """One pass of the background jobs (blocking; run in a worker thread)."""
-    from .evolve import evolve_job
     from .measure import early_due, early_look, measure, window
     from .scribe import run_scribe
     from .triage import promote_graduated, reminder_text, triage_pending
@@ -327,6 +326,9 @@ def run_bot(ctx: Context) -> None:
 
     # A job or deploy that was running when Claudia last stopped cannot be finished by this process.
     stale = ctx.state.reset_transient()
+    if ctx.state.data.get("frozen_why"):          # 4.24.0: she paused herself; say why, and write the good memory back
+        ctx.state.save()
+        ctx.say(f"URGENT: {ctx.state.data['frozen_why']} (!unfreeze)", key=f"memory-{ctx.now():%Y-%m-%d}")
     if stale:
         log.warning("Cleared stale state from the previous run: %s", stale)
 

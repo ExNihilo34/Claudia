@@ -14,6 +14,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from claudia import files
+
 log = logging.getLogger(__name__)
 
 HOME_FOLDER_NAME = "Claudia"   # the home (settings, keys, state, logs) beside the versioned code folders
@@ -94,8 +96,8 @@ def load_env(base: Path | None = None) -> None:
     if not env_path.is_file():
         return
     try:
-        text = env_path.read_text(encoding="utf-8")
-    except OSError as exc:
+        text = files.text(env_path)
+    except (OSError, ValueError) as exc:
         log.warning("Could not read .env: %s", exc.__class__.__name__)
         return
     for raw in text.splitlines():
@@ -159,8 +161,9 @@ def load_toml(path: Path) -> dict:
     if not path.is_file():
         return {}
     try:
-        with path.open("rb") as fh:
-            return tomllib.load(fh)
+        return files.toml(path)
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path.name} is not a text file any more; it is damaged.") from exc
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path.name} is not valid TOML: {exc}") from exc
 

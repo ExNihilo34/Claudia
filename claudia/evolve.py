@@ -18,7 +18,6 @@ import re
 import subprocess
 import sys
 import time
-import tomllib
 import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -26,7 +25,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 import claudia as _claudia_pkg
-from claudia import config, moved
+from claudia import config, files, moved
 from claudia.action_limits import ActionLimiter, ActionLimitReached
 from claudia.provider_mode import missing_keys, normalise_mode, resolve_provider_mode
 from claudia.proposals import Proposal, utcnow
@@ -279,7 +278,7 @@ def _atomic_write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    files.swap(tmp, path)
 
 
 def write_spec(spec_path: Path, *, proposal_id: str, target_agent: str, requested_change: str,
@@ -381,9 +380,8 @@ def _auto_approve_tier0(config_path: Path) -> bool:
     if not path.is_file():
         return False
     try:
-        with path.open("rb") as fh:
-            data = tomllib.load(fh)
-    except (OSError, tomllib.TOMLDecodeError):
+        data = files.toml(path)
+    except (OSError, ValueError):
         log.warning("could not read %s; Tier 0 auto-approve stays off", path)
         return False
     section = data.get("evolve", {})

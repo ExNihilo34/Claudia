@@ -301,7 +301,8 @@ def _cmd_queue(ctx: Context, args: str) -> str:
 
 def _cmd_status(ctx: Context, args: str) -> str:
     from .deployer import heartbeat_time
-    lines = [f"Frozen: {'yes' if ctx.limits.frozen() else 'no'}"
+    why = str((getattr(ctx.state, "data", None) or {}).get("frozen_why") or "")
+    lines = [f"Frozen: {'yes' if ctx.limits.frozen() else 'no'}" + (f" ({why})" if why else "")
              + ("; STOP file present" if ctx.limits.stopped() else "") + _dry_tag(ctx)]
     now = ctx.now()
     plans = _schedule_words(ctx)

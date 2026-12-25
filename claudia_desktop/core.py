@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import aftercare, builds, changes, emergency, fleet, inbox, link, quiet, telemetry, uptime, vault
+from claudia import aftercare, builds, changes, emergency, files, fleet, inbox, link, quiet, telemetry, uptime, vault
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -89,6 +89,7 @@ class Claudia:
     version: str = ""
     reason: str = "Checking whether Claudia is running."
     frozen: bool = False
+    why: str = ""              # why she paused herself, in words
     stopped: bool = False
     rehearsal: bool = False
     age_s: float | None = None
@@ -103,7 +104,7 @@ def claudia_state(home: Path, now: datetime | None = None) -> Claudia:
     now = now or datetime.now(timezone.utc)
     state = read_json(home / "state.json", {})
     state = state if isinstance(state, dict) else {}
-    out = Claudia(frozen=bool(state.get("frozen")), stopped=(home / "STOP").exists())
+    out = Claudia(frozen=bool(state.get("frozen")), why=str(state.get("frozen_why") or ""), stopped=(home / "STOP").exists())
     data = read_json(home / "health.json", {})
     data = data if isinstance(data, dict) else {}
     beat = fleet.beat_time(data)
@@ -257,7 +258,7 @@ class Reader:
             try:
                 return make()
             except Exception as exc:  # noqa: BLE001 - one odd file must never blank the window
-                s.problems.append(f"Could not read {what} ({exc.__class__.__name__}).")
+                s.problems.append(f"Could not read {what} ({exc.__class__.__name__})." + (" The Settings page shows what to do." if what == "claudia.toml" else ""))
                 return fallback
 
         home, root = self.home, self.root
@@ -353,7 +354,7 @@ def attention(s: Snapshot) -> list[Attention]:
     if s.at and not s.claudia.ready:
         out.append(Attention("claudia", "Claudia", "Claudia is not listening", s.claudia.reason, "bad"))
     elif s.claudia.frozen or s.claudia.stopped:
-        out.append(Attention("claudia", "Claudia", "Claudia is paused", "She starts nothing new until you resume her."
+        out.append(Attention("claudia", "Claudia", "Claudia is paused", (s.claudia.why or "She starts nothing new until you resume her.")
                              if s.claudia.frozen else "A STOP file is in her folder. Remove it to let her work again.", "warn"))
     if s.claudia.discord:
         out.append(Attention("claudia", "Claudia", "Claudia has no line to Discord", f"{s.claudia.discord} Everything in this window works.", "warn"))
@@ -613,6 +614,6 @@ def save_ui_state(home: Path, data: dict) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
-        os.replace(tmp, path)
+        files.swap(tmp, path)
     except OSError:
         pass

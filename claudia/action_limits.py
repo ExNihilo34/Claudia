@@ -9,11 +9,12 @@ from __future__ import annotations
 import json
 import logging
 import math
-import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+from . import files
 
 log = logging.getLogger("claudia.action_limits")
 
@@ -85,7 +86,7 @@ class ActionLimiter:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.state_path.with_name(self.state_path.name + ".tmp")
         tmp.write_text(json.dumps({"day": today, "counts": counts}, indent=2, sort_keys=True), encoding="utf-8")
-        os.replace(tmp, self.state_path)
+        files.swap(tmp, self.state_path)
 
     # ----- checks ------------------------------------------------------------------------------
     def _refusal(self, action: str, run_count: int, day_count: int) -> str | None:

@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 25: 4.24.0, damaged files and Windows file locks (2026-12-24)
+
+**Defects.** A damaged state file un-paused her; one damaged CURRENT hid the fleet; a damaged switch record was
+overwritten. **Improvement.** All three fail safe. **Design.** "Her files" on Tools; "Put it back" on Settings.
+**Checks (PASS).** 368 rounds of random damage without a crash of the watch; tests/unit/test_v4240_windows_files.py,
+tests/desktop/test_put_back.py; tests/builder; the whole suite on Python 3.11 and 3.13.
+
 ## Run 24: 4.23.0, agents that live on another computer (2026-12-24)
 
 **Defect.** A moved agent was called dead and could be restarted here; an emergency stop for it would have sounded as if

@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from claudia import files
 from claudia.settings_edit import _replace_in_section
 
 
@@ -92,18 +93,19 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
     ]),
 ]
 FIELDS = {f.where: f for _, _, fields in GROUPS for f in fields}
+MONEY = tuple(w for w, f in FIELDS.items() if f.unit == "$")
 _TRUE = {"1", "true", "yes", "on"}
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
 
 
 def _read(path: Path) -> str:
     try:
-        with open(path, encoding="utf-8-sig", newline="") as fh:       # keep the file's own line endings
-            return fh.read()
+        return files.text(path)                 # with the file's own line endings
     except FileNotFoundError:
         return ""
     except (OSError, UnicodeDecodeError) as exc:
-        raise SettingsError(f"Could not read {path.name} ({exc.__class__.__name__}).") from exc
+        raise SettingsError(f"{path.name} is damaged: it is not text any more." if isinstance(exc, ValueError) else
+                            f"Could not read {path.name} ({exc.__class__.__name__}).") from exc
 
 
 def _env_values(text: str) -> dict[str, str]:
@@ -118,6 +120,22 @@ def _env_values(text: str) -> dict[str, str]:
     return out
 
 
+@dataclass(frozen=True)
+class Kept:
+    """A saved copy of claudia.toml that works."""
+    path: Path
+    when: datetime
+    toml: str
+    before: tuple[str, ...]              # what was changed right after this copy was made
+    money: dict[str, Any]                # the money limits in it, by the words the page uses
+
+
+def _dig(data: dict, where: str) -> Any:
+    section, _, name = where.partition(".")
+    part = data.get(section)
+    return part.get(name) if isinstance(part, dict) else None
+
+
 class SettingsFiles:
     def __init__(self, home: Path, backups: Path):
         self.home = Path(home)
@@ -129,7 +147,10 @@ class SettingsFiles:
     def values(self) -> dict[str, Any]:
         """Every field's value. A secret is only ever True (set) or False."""
         try:
-            data = tomllib.loads(_read(self.toml))
+            text = _read(self.toml)
+            if not text.strip() and self.toml.exists():
+                raise SettingsError("claudia.toml is empty. That happens when the PC loses power while a file is being written.")
+            data = tomllib.loads(text)
         except tomllib.TOMLDecodeError as exc:
             raise SettingsError(f"claudia.toml has a mistake in it: {exc}. Open the file to correct it.") from exc
         env = _env_values(_read(self.env))
@@ -235,6 +256,44 @@ class SettingsFiles:
             except (ConfigError, tomllib.TOMLDecodeError) as exc:
                 raise SettingsError(f"Claudia could not start with that: {exc} Nothing was saved.") from exc
 
+    # ------------------------------------------------------------------ putting back
+    def last_good(self) -> Kept | None:
+        """The newest saved copy of claudia.toml that she could start with. Only looked for when the file itself is damaged."""
+        try:
+            found = sorted(self.backups.glob("claudia_settings_*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)[:40]
+        except OSError:
+            return None
+        for path in found:
+            try:
+                with zipfile.ZipFile(path) as z:
+                    toml = files.decode(z.read("claudia.toml"))
+                    before = files.decode(z.read("changed.txt")).split("\n") if "changed.txt" in z.namelist() else []
+                data = tomllib.loads(toml)
+                if not data:
+                    continue
+                self._try(toml)
+                when = datetime.fromtimestamp(path.stat().st_mtime)
+            except (OSError, KeyError, ValueError, SettingsError, zipfile.BadZipFile):
+                continue
+            return Kept(path, when, toml, tuple(b for b in before if b.strip()),
+                        {f.label: _dig(data, w) for w, f in FIELDS.items() if w in MONEY and _dig(data, w) is not None})
+        return None
+
+    def put_back(self, kept: Kept) -> Path | None:
+        """Use a saved copy again. What is there now is kept beside it, whatever state it is in. Returns where."""
+        aside = None
+        try:
+            if self.toml.exists():
+                n = 0
+                while aside is None or aside.exists():
+                    n += 1
+                    aside = self.toml.with_name(f"{self.toml.name}.damaged-{datetime.now():%Y-%m-%d_%H%M%S}" + (f"_{n}" if n > 1 else ""))
+                aside.write_bytes(self.toml.read_bytes())
+            _write(self.toml, kept.toml)
+        except OSError as exc:
+            raise SettingsError(f"Could not put the settings back ({exc.__class__.__name__}). The file is as it was.") from exc
+        return aside
+
     def _backup(self, toml: str, env: str, changes: dict[str, Any], now: datetime) -> Path | None:
         if not toml and not env:
             return None
@@ -283,4 +342,4 @@ def _write(path: Path, text: str) -> None:
             os.chmod(tmp, path.stat().st_mode & 0o777)
         except OSError:
             pass
-    os.replace(tmp, path)
+    files.swap(tmp, path)

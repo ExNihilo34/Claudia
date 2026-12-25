@@ -12,6 +12,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from . import files
+
 STATUSES: tuple[str, ...] = (
     "new", "awaiting_certification", "triaged", "awaiting_approval", "approved",
     "rejected", "expired", "refused", "building", "escalated", "built",
@@ -244,7 +246,7 @@ class ProposalStore:
         path = self.path_for(pid)
         if not path.is_file():
             raise KeyError(f"no proposal '{pid}'")
-        return Proposal.from_dict(json.loads(path.read_text(encoding="utf-8")))
+        return Proposal.from_dict(json.loads(files.read(path)))
 
     def _scan(self) -> list[tuple[str, str]]:
         """(status, file text) of every proposal file. 3.2.0-public.2: a file is only opened again when its size
@@ -266,7 +268,7 @@ class ProposalStore:
                 stamp = (st.st_mtime_ns, st.st_size)
                 hit = cache.get(e.name)
                 if hit is None or hit[0] != stamp:
-                    text = Path(e.path).read_text(encoding="utf-8")
+                    text = files.read(e.path)
                     status = Proposal.from_dict(json.loads(text)).status
                     hit = cache[e.name] = (stamp, status, text)
                 seen.add(e.name)

@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
+import shutil
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+from . import files
+
+log = logging.getLogger(__name__)
 
 GRADUATION_THRESHOLD = 10
 
@@ -31,6 +38,7 @@ def _parse(value: Any) -> datetime | None:
 def _defaults() -> dict:
     return {
         "frozen": False,
+        "frozen_why": "",            # 4.24.0: set when she paused herself, in words for the owner
         "in_flight": None,
         "evolve_history": [],
         "graduation": {},
@@ -54,16 +62,48 @@ class State:
     @classmethod
     def load(cls, path: Path, guard: Any = None) -> "State":
         p = Path(path)
-        data: dict | None = None
-        if p.is_file():
-            try:
-                loaded = json.loads(p.read_text(encoding="utf-8"))
-                data = loaded if isinstance(loaded, dict) else None
-            except (OSError, ValueError):
-                data = None
-        return cls(p, data, guard)
+        """Read her memory. 4.24.0: a memory that cannot be read used to start as an empty one, not paused, with no agent
+        on hold and no build money spent this week. Now the copy of the last good one is taken, and she starts paused."""
+        p, spare = Path(path), Path(path).with_name(Path(path).name + ".good")
+        if not p.is_file():
+            return cls(p, None, guard)
+        data = cls._read(p)
+        if data is not None:
+            cls._keep(p, spare)
+            return cls(p, data, guard)
+        old = cls._read(spare)
+        if not any(q.stat().st_size == p.stat().st_size for q in p.parent.glob(p.name + ".damaged-*")):       # one copy is enough
+            cls._keep(p, p.with_name(f"{p.name}.damaged-{datetime.now():%Y-%m-%d_%H%M%S}"))
+        out = cls(p, old, guard)
+        out.data["frozen"] = True
+        out.data["frozen_why"] = ("Her own memory (state.json) was damaged, so she paused herself. " + (
+            f"She went back to the last good copy, from {datetime.fromtimestamp(spare.stat().st_mtime):%b %d, %H:%M}." if old is not None else
+            "There was no good copy, so which agents were on hold and what builds cost this week are forgotten.") + " Look at both, then resume her.")
+        log.error("%s could not be read. %s", p, out.data["frozen_why"])
+        return out
+
+    @staticmethod
+    def _read(path: Path) -> dict | None:
+        try:
+            got = json.loads(files.read(path))
+        except (OSError, ValueError):
+            return None
+        return got if isinstance(got, dict) else None
+
+    @staticmethod
+    def _keep(src: Path, dest: Path) -> None:
+        try:
+            shutil.copyfile(src, dest)
+        except OSError:
+            log.warning("could not keep a copy of %s", src)
 
     def save(self) -> None:
+        spare = self.path.with_name(self.path.name + ".good")
+        try:
+            if time.time() - spare.stat().st_mtime > 3600 and self._read(self.path) is not None:      # once an hour is plenty
+                self._keep(self.path, spare)
+        except OSError:
+            pass
         text = json.dumps(self.data, indent=2, ensure_ascii=False)
         if self.guard is not None:
             self.guard.write_text(self.path, text)
@@ -71,7 +111,7 @@ class State:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_name(self.path.name + ".tmp")
             tmp.write_text(text, encoding="utf-8")
-            tmp.replace(self.path)
+            files.swap(tmp, self.path)
 
     # ---------------------------------------------------------------- freeze
     @property
@@ -80,6 +120,7 @@ class State:
 
     def set_frozen(self, value: bool) -> None:
         self.data["frozen"] = bool(value)
+        self.data["frozen_why"] = ""
         self.save()
 
     # ---------------------------------------------------------------- jobs

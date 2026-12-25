@@ -361,7 +361,10 @@ def early_look(p: Any, ctx: Any, now: datetime) -> dict | None:
     span = window(getattr(ctx, "settings", None))
     if deployed is None or not deployed + EARLY_AFTER <= now < deployed + span:
         return None
-    entry = ctx.registry.get(p.target_agent)
+    try:
+        entry = ctx.registry.get(p.target_agent)
+    except KeyError:                      # it left the list of agents since: nothing to look at, and no reason to say so every minute
+        return None
     got = gather(p, entry, deployed, now, span)
     if got is None:
         return None

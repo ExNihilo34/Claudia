@@ -20,12 +20,19 @@ from . import Page
 CODE = Path(__file__).resolve().parents[2]
 
 
+def _files(s: Snapshot) -> tuple[str, str]:
+    if not s.problems:
+        return "good", "All of them can be read."
+    more = len(s.problems) - 1
+    return "warn", s.problems[0] + (f" And {more} more, on the Fleet page." if more else "")
+
+
 def health(s: Snapshot) -> dict[str, tuple[str, str]]:
     """The things she does and whether each works, as (colour, words)."""
     c = s.claudia
     if not c.ready:
         return {name: ("muted", words) for name, words in (("The agents", "Nobody watches them until she runs."),
-                                                           ("Her answers", "None until she runs."), ("Discord", "Not connected."))}
+                                                           ("Her answers", "None until she runs."), ("Discord", "Not connected."))} | {"Her files": _files(s)}
     n = sum(1 for x in s.cards if x["name"] != "Claudia" and x["state"] != "elsewhere")
     agents = ("good", f"Looks at {n} agent{'s' if n != 1 else ''} every minute. Last sign of life {fleet.age_text(c.age_s)}.") if n else ("muted", "No agents yet.")
     if s.writer == "oracle":
@@ -36,7 +43,7 @@ def health(s: Snapshot) -> dict[str, tuple[str, str]]:
         part = s.month_usd / s.month_cap
         answers = (("bad", f"The {money(s.month_cap)} for this month are used up. Commands starting with ! still work.") if part >= 1 else
                    ("warn" if part >= .8 else "good", f"{money(s.month_usd)} of {money(s.month_cap)} used this month."))
-    return {"The agents": agents, "Her answers": answers, "Discord": ("warn", c.discord) if c.discord else ("good", f"Connected. {c.quiet}".strip()) if c.linked else ("muted", "She has not said yet.")}
+    return {"The agents": agents, "Her answers": answers, "Her files": _files(s), "Discord": ("warn", c.discord) if c.discord else ("good", f"Connected. {c.quiet}".strip()) if c.linked else ("muted", "She has not said yet.")}
 
 
 class ToolsPage(Page):
@@ -57,7 +64,7 @@ class ToolsPage(Page):
         grid = QGridLayout()
         grid.setHorizontalSpacing(T.px(12))
         grid.setVerticalSpacing(T.px(8))
-        for i, name in enumerate(("The agents", "Her answers", "Discord")):
+        for i, name in enumerate(("The agents", "Her answers", "Her files", "Discord")):
             shape, words = Status("muted", 11), label("")
             grid.addWidget(shape, i, 0, Qt.AlignmentFlag.AlignVCenter)
             head = label(name, "label")
@@ -115,7 +122,7 @@ class ToolsPage(Page):
         paused = c.frozen or c.stopped
         self.shape.set("bad" if not c.ready else "warn" if paused or c.discord else "good")
         self.state.setText("Claudia is not running" if not c.ready else "Claudia is paused" if paused else f"Claudia {c.version} is running")
-        self.why.setText(c.reason if not c.ready else "She starts nothing new until you resume her. Emergency stops always work." if c.frozen else
+        self.why.setText(c.reason if not c.ready else (c.why or "She starts nothing new until you resume her. Emergency stops always work.") if c.frozen else
                          "A file named STOP is in her folder. Remove it to let her work." if c.stopped else "Everything but Discord works." if c.discord else "She looks after the agents and answers you here and in Discord.")
         for name, (tone, words) in health(s).items():
             shape, text = self.lines[name]

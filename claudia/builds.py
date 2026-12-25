@@ -8,10 +8,10 @@ and keeps its settings, weekly spend ledger and lessons in Claudia's home folder
 from __future__ import annotations
 
 import json
-import tomllib
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from claudia import files
 from claudia.fleet import read_json
 
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
@@ -19,9 +19,8 @@ DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun
 
 def builder_settings(home: Path) -> dict:
     try:
-        with (Path(home) / "config" / "triumvirate.toml").open("rb") as fh:
-            return tomllib.load(fh)
-    except (OSError, tomllib.TOMLDecodeError):
+        return files.toml((Path(home) / "config" / "triumvirate.toml"))
+    except (OSError, ValueError):
         return {}
 
 

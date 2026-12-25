@@ -7,10 +7,10 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QLineEdit, QSpinBox, QWidget
 
-from ..core import Snapshot
+from ..core import Snapshot, local
 from ..settings_files import FIELDS, GROUPS, Field, SettingsError, SettingsFiles
 from ..theme import SIZES, T
-from ..widgets import Banner, DayBar, Pane, Scroll, Sheet, button, column, label, row, set_tone
+from ..widgets import Banner, DayBar, Pane, Scroll, Sheet, button, column, confirm, label, row, set_tone
 from . import Page
 
 
@@ -46,6 +46,9 @@ class SettingsPage(Page):
         self.sub.setText("Changes are checked before they are saved, and the old settings are kept as a zip.")
         self.problem = Banner("", "bad", "Open the file", lambda: self.app.open_path(self.files.toml))
         self.lay.addWidget(self.problem)
+        self.kept = None
+        self.older = Banner("", "info", "Put it back", self._put_back)
+        self.lay.addWidget(self.older)
         self.restart = Banner("", "warn", "Restart Claudia", lambda: (self.app.send("!restart Claudia", "Restart Claudia"), self.restart.hide()))
         self.lay.addWidget(self.restart)
         inner = QWidget()
@@ -214,8 +217,11 @@ class SettingsPage(Page):
         try:
             self.saved = self.files.values()
             self.problem.show_text("")
+            self.older.show_text("")
         except SettingsError as exc:
             self.problem.show_text(str(exc), "bad")
+            self.kept = self.files.last_good()
+            self.older.show_text(f"The copy of {local(self.kept.when)} still works. {self._limits_of(self.kept)}" if self.kept else "", "info")
             for w in self.inputs.values():
                 w.setEnabled(False)
         else:
@@ -226,6 +232,29 @@ class SettingsPage(Page):
             self.saved = {f.where: self._get(f) for _, _, fields in GROUPS for f in fields if f.kind != "secret"}
         self._loading = False
         self._touch()
+
+    @staticmethod
+    def _limits_of(kept) -> str:
+        return "Money limits in it: " + ", ".join(f"{k} ${float(v):,.2f}" for k, v in kept.money.items()) + "." if kept.money else ""
+
+    def _put_back(self) -> None:
+        kept = self.kept
+        if kept is None:
+            return
+        lost = f"\n\nMade just before you changed: {', '.join(kept.before)}. Check {'that' if len(kept.before) == 1 else 'those'} again afterwards." if kept.before else ""
+        if not confirm(self, "Put the older settings back?", f"Claudia's settings become those of {local(kept.when)}. {self._limits_of(kept)}{lost}\n\n"
+                       "The damaged file is kept beside it. Your keys are in another file and are not touched.", "Put it back"):
+            return
+        try:
+            aside = self.files.put_back(kept)
+        except SettingsError as exc:
+            self.problem.show_text(str(exc), "bad")
+            return
+        self.load()
+        self.app.toast("The older settings are back." + (f" The damaged file is now {aside.name}." if aside else ""), "good")
+        if self.app.snap.claudia.ready:
+            self.restart.show_text("Claudia uses these settings after a restart.", "warn")
+        self.app.refresh()
 
     def changes(self) -> dict[str, Any]:
         out = {f.where: self._get(f) for _, _, fields in GROUPS for f in fields if f.kind != "secret" and f.where in self.saved and self._get(f) != self.saved[f.where]}

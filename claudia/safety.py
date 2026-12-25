@@ -26,7 +26,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from claudia import tiers
+from claudia import files, tiers
 
 log = logging.getLogger(__name__)
 
@@ -187,7 +187,7 @@ class FileGuard:
         try:
             with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
                 fh.write(text)
-            os.replace(tmp, p)
+            files.swap(tmp, p)
         except BaseException:
             try:
                 os.unlink(tmp)
@@ -231,5 +231,5 @@ class FileGuard:
                         continue
                     zf.write(f, rel.as_posix())
                     count += 1
-        os.replace(tmp, p)
+        files.swap(tmp, p)
         return count

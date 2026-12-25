@@ -23,16 +23,19 @@ Read-only and standard library only, so the desktop app can use it without Disco
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
-import tomllib
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from claudia import agent_schedule as S
+from claudia import files
 from claudia import moved as M
+
+log = logging.getLogger(__name__)
 
 VERSION_RE = re.compile(r"_v(\d+\.\d+\.\d+)$", re.IGNORECASE)
 RUNNING_MAX_AGE_S = 300.0          # same 5 minutes Claudia 2's doctor used
@@ -54,16 +57,18 @@ def utcnow() -> datetime:
 
 def read_json(path: Path, default=None):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        return json.loads(files.text(path))
     except (OSError, ValueError):
         return default
 
 
 def read_text(path: Path, limit: int = 4000) -> str:
     try:
-        return Path(path).read_text(encoding="utf-8-sig", errors="replace")[:limit]
+        return files.text(path)[:limit]
     except OSError:
         return ""
+    except ValueError:                       # not text: show what can be shown, without the parts that no path may hold
+        return Path(path).read_text(encoding="utf-8", errors="replace").replace("\0", "")[:limit]
 
 
 def parse_ts(value) -> datetime | None:
@@ -114,11 +119,16 @@ def version_key(version: str) -> tuple[int, ...]:
         return (0,)
 
 
+def no_name(value: str) -> bool:
+    """A damaged CURRENT file: what is in it cannot be the name of a folder."""
+    return len(value) > 300 or not value.isprintable() or "\ufffd" in value
+
+
 def resolve_current(home: Path) -> Path:
     """The code folder CURRENT points at. Falls back to the home folder itself."""
     home = Path(home)
     value = read_text(home / "CURRENT", 600).strip().strip('"')
-    if not value:
+    if not value or no_name(value):
         return home
     windows_abs = bool(re.match(r"^[A-Za-z]:[\\/]", value))
     leaf = PureWindowsPath(value).name
@@ -128,7 +138,7 @@ def resolve_current(home: Path) -> Path:
     else:
         candidates = [home / value, home / "releases" / value, home.parent / value]
     for c in candidates:
-        if c.is_dir():
+        if files.is_dir(c):
             return c
     return candidates[0]
 
@@ -363,6 +373,8 @@ def inspect(home: Path, *, now: datetime | None = None, heartbeat_path: Path | N
         live.state = "running" if live.heartbeat_age_s <= live.limit_s else "not responding"
     else:
         live.state = "no heartbeat"
+    if no_name(read_text(home / "CURRENT", 600).strip().strip('"')):
+        live.flags.append("Its CURRENT file is damaged, so which version it should run is not known. Write the folder's name into it again")
     live.moved = M.look(home)
     if live.moved is not None:
         if live.state == "running" and live.moved.written and live.heartbeat > live.moved.written + timedelta(minutes=10):
@@ -393,12 +405,22 @@ def inspect(home: Path, *, now: datetime | None = None, heartbeat_path: Path | N
     return live
 
 
+def _inspect_safely(home: Path, **kw: Any) -> AgentLive:
+    """4.24.0: one agent whose files cannot be made sense of must not take the look at all the others with it."""
+    try:
+        return inspect(home, **kw)
+    except Exception as exc:  # noqa: BLE001
+        log.exception("could not look at %s", home)
+        name = kw.get("name") or agent_name(home)
+        return AgentLive(name=name, home=Path(home), code=Path(home), registered=kw.get("registered", False), state="no heartbeat",
+                         flags=[f"Its files could not be read ({exc.__class__.__name__})"])
+
+
 def registered_homes(agents_toml: Path) -> dict[str, dict]:
     """name -> {home, heartbeat_path} from config/agents.toml (versions in that file are ignored)."""
     try:
-        with Path(agents_toml).open("rb") as fh:
-            data = tomllib.load(fh)
-    except (OSError, tomllib.TOMLDecodeError):
+        data = files.toml(Path(agents_toml))
+    except (OSError, ValueError):
         return {}
     out: dict[str, dict] = {}
     for name, raw in (data.get("agents") or {}).items():
@@ -426,8 +448,8 @@ def discover(fleet_root: Path, agents_toml: Path | None = None, *, now: datetime
     out: dict[str, AgentLive] = {}
     seen_homes: set[str] = set()
     for name, info in reg.items():
-        out[name.lower()] = inspect(info["home"], now=now, heartbeat_path=info["heartbeat_path"],
-                                    registered=True, name=name, schedule=schedule)
+        out[name.lower()] = _inspect_safely(info["home"], now=now, heartbeat_path=info["heartbeat_path"],
+                                            registered=True, name=name, schedule=schedule)
         seen_homes.add(os.path.normcase(str(info["home"])))
     try:
         children = sorted(fleet_root.iterdir())
@@ -440,7 +462,7 @@ def discover(fleet_root: Path, agents_toml: Path | None = None, *, now: datetime
             continue
         name = agent_name(child)
         if name.lower() not in out:
-            out[name.lower()] = inspect(child, now=now, schedule=schedule)
+            out[name.lower()] = _inspect_safely(child, now=now, schedule=schedule)
     order = {"zapp": 0, "meowth": 1}
     return sorted(out.values(), key=lambda a: (order.get(a.name.lower(), 5), a.state == ELSEWHERE, a.name.lower() == "claudia", a.name.lower()))
 

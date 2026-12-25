@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import config, moved
+from claudia import config, files, moved
 from claudia.proposals import parse_ts
 from claudia.safety import redact
 
@@ -90,8 +90,8 @@ def heartbeat_time(path: Path) -> datetime | None:
     if not path.is_file():
         return None
     try:
-        raw = path.read_text(encoding="utf-8").strip()
-    except OSError:
+        raw = files.text(path).strip()
+    except (OSError, ValueError):
         return None
     ts = None
     try:
@@ -134,7 +134,13 @@ def _current_file(entry: Any) -> Path:
 def _read_current(entry: Any) -> str | None:
     path = _current_file(entry)
     if path.is_file():
-        value = path.read_text(encoding="utf-8").strip()
+        from claudia.fleet import no_name
+        try:
+            value = files.text(path).strip()
+        except (OSError, ValueError) as exc:
+            raise DeployError(f"{path} cannot be read ({exc.__class__.__name__}). Nothing was changed.") from exc
+        if no_name(value):
+            raise DeployError(f"{path} is damaged: it holds no folder name. Nothing was changed.")
         return value or None
     return None
 
@@ -165,10 +171,12 @@ def _history_path(guard: Any, settings: Any) -> Path:
 
 def read_history(path: Path) -> dict:
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        data = json.loads(files.text(path))
     except (OSError, ValueError):
         return {}
+    if not isinstance(data, dict):
+        return {}
+    return {k: [i for i in v if isinstance(i, dict)] for k, v in data.items() if isinstance(v, list)}
 
 
 def find_deploy(history_path: Path, proposal_id: str) -> dict | None:
@@ -361,6 +369,7 @@ class _Ops:
                 log.exception("state save failed")
 
     def preflight(self) -> None:
+        self.history()                                  # before anything is touched, not after the switch
         moved.refuse(self.entry.name, self.entry.folder, "switch versions of it")
         missing = self.entry.missing_fields()
         if missing:
@@ -397,8 +406,17 @@ class _Ops:
             self.sleep(POLL_SECONDS)
 
     def history(self) -> tuple[Path, dict]:
+        """The record of every switch. 4.24.0: one that cannot be read used to count as empty and was then written over, and
+        with it went the way back to every older version."""
         path = _history_path(self.guard, self.settings)
-        return path, read_history(path)
+        if not path.is_file():
+            return path, {}
+        try:
+            got = json.loads(files.read(path))
+        except (OSError, ValueError) as exc:
+            raise DeployError(f"The record of what was switched on cannot be read ({path}: {exc.__class__.__name__}). Nothing was changed. "
+                              "Repair it, or move it away to start a new one.") from exc
+        return path, got if isinstance(got, dict) else {}
 
     def save_history(self, path: Path, data: dict) -> None:
         self.guard.write_text(path, json.dumps(data, indent=2, default=str))
@@ -487,8 +505,8 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
         ops.guard.zip_folder(old_folder, zip_path)
         if zip_path.is_file() and old_folder.is_dir():          # 4.21.0: never switch on the strength of a backup that does not open
             from claudia import vault
-            wrong, files = vault.test(zip_path)
-            if wrong and (files or any(old_folder.iterdir())):
+            wrong, held = vault.test(zip_path)
+            if wrong and (held or any(old_folder.iterdir())):
                 raise DeployError(f"The backup of {entry.name} v{result.old_version} is no good. {wrong} Nothing was switched.")
         result.backup = str(zip_path)
         result.events.append(f"backup {zip_path.name}")

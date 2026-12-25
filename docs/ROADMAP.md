@@ -49,6 +49,7 @@ with private details removed. A public edition is named after the private versio
 | 4.21.0-public.1 | 2026-12-24 | Backups: each zip is read to the end, before a switch and once a day; back up now, take a copy out. | 17 new tests for the backups: cut, flipped, empty and unsafe zips, a full disk, and a switch that stops. |
 | 4.22.0-public.1 | 2026-12-24 | Help file: all that is known about an agent's trouble on one page, without keys or money, to give to Claude. | 28 new tests for the help file, most of them for what must never be in it. |
 | 4.23.0-public.1 | 2026-12-24 | Agents that live on another computer are shown as such and never started, switched or built for here. | 15 new tests for moved agents: calm, alarmed when running twice, never started here, an honest emergency stop. |
+| 4.24.0-public.1 | 2026-12-24 | Damaged files are named, never taken for "nothing happened"; damaged settings can be put back from the Settings page. | 28 new tests: damaged state, history, CURRENT and settings files; files held open by another program; UTF-16 files; putting settings back. |
 
 ## Next candidates (best first; re-ranked every week)
 

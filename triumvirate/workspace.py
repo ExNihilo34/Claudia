@@ -7,6 +7,7 @@ import difflib
 import hashlib
 import os
 import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -27,7 +28,14 @@ def atomic_write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    tmp.replace(path)
+    for attempt in range(1, 11):        # Windows refuses the replace while somebody (the window, a virus scanner) reads the file
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            if attempt == 10:
+                raise
+            time.sleep(0.02 * attempt)
 
 
 class LockedPathError(Exception):

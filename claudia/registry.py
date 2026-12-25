@@ -28,6 +28,7 @@ import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from claudia import files
 from claudia.config import ConfigError, load_toml
 
 _VERSION_RE = re.compile(r"_v(\d+\.\d+\.\d+)$", re.IGNORECASE)
@@ -119,7 +120,12 @@ class AgentEntry:
         if self.folder is None:
             raise ConfigError(f"Agent {self.name} has no folder in config/agents.toml.")
         if self.current_file is not None and self.current_file.is_file():
-            value = self.current_file.read_text(encoding="utf-8").strip()
+            try:
+                value = files.text(self.current_file).strip()
+            except (OSError, ValueError) as exc:
+                raise ConfigError(f"{self.name}'s CURRENT file cannot be read ({exc.__class__.__name__}).") from exc
+            if len(value) > 300 or not value.isprintable():
+                raise ConfigError(f"{self.name}'s CURRENT file is damaged: it holds no folder name.")
             if value:
                 p = Path(value)
                 if p.is_absolute() or re.match(r"^[A-Za-z]:[\\/]", value):

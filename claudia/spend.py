@@ -18,6 +18,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from . import files
+
 log = logging.getLogger(__name__)
 
 SPEND_FILE = "build_spend.json"
@@ -167,7 +169,7 @@ class BuildSpend:
         if not self.path.is_file():
             return {"runs": {}, "topups": []}
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(files.read(self.path))
         except (OSError, ValueError) as exc:
             raise SpendLedgerError(f"The build spend ledger {self.path} cannot be read ({exc}); "
                                    f"fix or remove it before more spend is recorded.") from None
@@ -183,7 +185,7 @@ class BuildSpend:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.path)
+        files.swap(tmp, self.path)
 
     def record_run(self, run_id: str, proposal_id: str, provider_mode: str, calls: list[dict]) -> dict:
         """Record a run's cumulative calls. Only the increase since the last record is counted."""

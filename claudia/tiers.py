@@ -23,10 +23,11 @@ from __future__ import annotations
 import fnmatch
 import math
 import re
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
+
+from claudia import files
 
 SELF_NAME = "claudia"
 SELF_MIN_TIER = 2
@@ -85,9 +86,8 @@ def _read_checked(path: Path) -> dict | None:
     if not path.is_file():
         return {}
     try:
-        with path.open("rb") as fh:
-            return tomllib.load(fh)
-    except (OSError, tomllib.TOMLDecodeError):
+        return files.toml(path)
+    except (OSError, ValueError):
         return None
 
 

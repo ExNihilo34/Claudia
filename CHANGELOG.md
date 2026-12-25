@@ -1,5 +1,20 @@
 # Claudia changelog (code folder)
 
+- v4.24.0-public.1 | 2026-12-24 | Damaged files, and files that Windows holds on to. Package version: 4.24.0.
+  - Found by damaging the files of a pretend fleet at random several hundred times and by reading every place that writes one.
+  - Defect: when her own state file was damaged, she started as if nothing had ever happened: not paused, no agent on hold,
+    no build money spent this week. She now uses the last good copy, starts paused and says why.
+  - Defect: one agent whose CURRENT file was damaged hid the whole fleet, in the window, in Discord and from her own watch.
+    Now that agent alone is marked, with what is wrong. She does not switch its version until the file is right again.
+  - Defect: a damaged record of version switches was replaced by an empty one at the next switch. She now refuses to switch.
+  - Defect: on Windows a file cannot be replaced while another program reads it, so a write could fail now and then. She
+    tries again for a moment first.
+  - Settings, notes and signs of life saved by PowerShell or Notepad (UTF-16, or with a mark in front) are read.
+  - Settings page: if claudia.toml is damaged, the last copy that works is offered, with its money limits, before anything
+    is changed. The damaged file is kept.
+  - Tools page: a line "Her files" says whether all of them can be read.
+  - claudia/files.py, tests/unit/test_v4240_windows_files.py, tests/desktop/test_put_back.py.
+
 - v4.23.0-public.1 | 2026-12-24 | Agents that live on another computer. Package version: 4.23.0.
   - When an agent is moved to the Mac mini, the move leaves a note in its old folder, MOVED_TO_MAC_MINI.txt. Claudia now
     reads that note. The agent is shown as "on the Mac mini", in grey, at the end of the list. Before, one with a CURRENT
