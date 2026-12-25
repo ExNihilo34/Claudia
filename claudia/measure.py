@@ -367,6 +367,19 @@ def early_due(p: Any, now: datetime) -> bool:
     return last is None or _utc(now) - _utc(last) >= timedelta(hours=24)
 
 
+def _counted(p: Any, entry: Any, ctx: Any, deployed: datetime, now: datetime) -> dict | None:
+    """For a change that was asked for because of a problem in the log: that problem, counted again (4.18.0)."""
+    from . import aftercare, followup
+    try:
+        logs = Path(ctx.settings.base_dir) / "logs"
+        old = str((deployer.find_deploy(deployer._history_path(getattr(ctx, "guard", None), ctx.settings), p.id) or {}).get("old_version") or "")
+        o = followup.look(p.change, entry.name, aftercare.folders_for(Path(entry.folder), Path(entry.current_folder()), old), logs, deployed, now)
+    except (AttributeError, OSError, TypeError, ValueError):
+        log.debug("could not count the problem again for %s", p.id, exc_info=True)
+        return None
+    return followup.result(o) if o else None
+
+
 def measure(p: Any, ctx: Any, now: datetime) -> dict:
     """Compare the metric 7 days before vs after the deploy and act on a worse result."""
     registry = getattr(ctx, "registry")
@@ -388,7 +401,11 @@ def measure(p: Any, ctx: Any, now: datetime) -> dict:
                     "n_before": 0, "n_after": 0, "p_value": None, "method": "median + rank test",
                     "worse": False, "verdict": NOT_MEASURABLE, "reason": "",
                     "complete_window": now >= deployed + WINDOW}
-    if got is None:
+    counted = _counted(p, entry, ctx, deployed, now)
+    if counted is not None:
+        result.update(counted)
+        got = None
+    elif got is None:
         names = source_names(entry)
         result["reason"] = (f"{entry.name} has no data source for '{p.metric}'"
                             + (f" (it has: {', '.join(names)})." if names else " (it has none at all)."))
@@ -437,7 +454,9 @@ def measure(p: Any, ctx: Any, now: datetime) -> dict:
         if store is not None:
             store.save(p)
     else:
-        if result["verdict"] == "better":
+        if result.get("method") == "count, exact test":
+            say(f"Measured {p.id} ({entry.name}): {result['reason']} Nothing was changed.")
+        elif result["verdict"] == "better":
             say(f"Measured {p.id} ({entry.name}): '{p.metric}' got better "
                 f"({result['before']} -> {result['after']}; {counts}).")
         else:

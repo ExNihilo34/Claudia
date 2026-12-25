@@ -125,7 +125,7 @@ def proposals(now: datetime) -> list[dict]:
           "Quicker to read.", "reply_seconds", 33.0, deployed_at=_iso(now - timedelta(days=31)),
           measurement={"verdict": "better", "metric": "reply_seconds", "before": 8.4, "after": 7.3, "n_before": 40, "n_after": 41,
                        "reason": "the typical reply is 1.1 s faster and no single day explains it"}),
-        p(now, 0x64D1C2, "Key", 1, "shipped", "Snack ideas repeat within a week.", "Do not suggest the same snack twice in seven days.",
+        p(now, 0x64D1C2, "Key", 1, "shipped", "Snack ideas repeat within a week.", "Do not suggest the same snack twice in seven days. Its log shows this problem 9 times on 4 days: \"key.plan: the same snack twice in one week: apple slices\". Find the cause and fix it.",
           "More variety.", "repeat_suggestions", 4.0, deployed_at=_iso(now - timedelta(days=3))),
         p(now, 0x19AA03, "Meowth", 2, "rejected", "The monthly note is long.", "Send the monthly note as a picture.",
           "Quicker to read.", "none", 6.0, tier_reason="Meowth trades real money, so every change to it waits for the owner"),
@@ -282,7 +282,8 @@ def build(root: Path, now: datetime | None = None) -> Path:
             _w(root / h / "logs" / f"{name.lower()}.log", _daily_log(name, local - timedelta(seconds=old)))
             os.utime(root / h / "logs" / f"{name.lower()}.log", (now.timestamp() - old,) * 2)
     # a problem Key only has since 2.3.0
-    _w(root / "Key" / "logs" / "key.log.1", "".join(f"{local - timedelta(hours=h):%Y-%m-%d %H:%M:%S} {line}\n" for h, line in (
+    _w(root / "Key" / "logs" / "key.log.1", "".join(f"{local - timedelta(hours=h):%Y-%m-%d %H:%M:%S} WARNING key.plan: the same snack twice in one week: apple slices\n" for h in (
+        214, 192, 191, 167, 143, 142, 119, 95, 94)) + "".join(f"{local - timedelta(hours=h):%Y-%m-%d %H:%M:%S} {line}\n" for h, line in (
         (190, "INFO key.main: planned the week"), (166, "INFO key.main: read the pantry list"), (67, "INFO key.main: planned the week"),
         (66, "ERROR key.snacks: could not read the list of recent snacks"), (43, "ERROR key.snacks: could not read the list of recent snacks"),
         (42, "INFO key.main: planned the week"), (21, "ERROR key.snacks: could not read the list of recent snacks"))))

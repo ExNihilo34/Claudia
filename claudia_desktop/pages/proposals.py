@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QButtonGroup, QLineEdit, QVBoxLayout, QWidget
@@ -90,8 +91,10 @@ class ProposalsPage(Page):
         self.steps = Steps(STEPS)
         lay.addWidget(self.steps)
         self.notes = QVBoxLayout()
+        self.fixed, self._fixed_of = Banner("", "info"), ""
         self.notes.setSpacing(T.px(6))
         lay.addLayout(self.notes)
+        lay.addWidget(self.fixed)
         self.buttons = QWidget()
         self.flow = Flow()
         self.buttons.setLayout(self.flow)
@@ -232,6 +235,7 @@ class ProposalsPage(Page):
             self.notes.addWidget(Banner(f"This touches money or orders. After the build you decide once more before {agent} runs it.", "warn"))
         if going:
             self.notes.addWidget(Banner(f"{going[0].title}: Claudia is working on it.", "info"))
+        self._followup(p, st)
         clear(self.flow)
         for a in actions(p, s.job_cap):
             b = button(a.label, lambda a=a: self.act(a), "primary" if a.primary else "danger" if a.danger else "")
@@ -258,6 +262,31 @@ class ProposalsPage(Page):
         self._past(past)
         self.history.show_pairs([(local(h.get("ts")), STATUS_WORDS.get(h.get("to"), str(h.get("to") or "")) + (f": {h['note']}" if h.get("note") else ""))
                                  for h in reversed(p.get("history") or []) if isinstance(h, dict)] or [(local(p.get("created_at")), "Written down")])
+
+    def _followup(self, p: dict, st: str) -> None:
+        """For a change that was asked for because of a problem: whether that problem still comes. Counted off the window's thread."""
+        from claudia import aftercare, followup
+        from claudia.fleet import utcnow
+        pid, since = p["id"], followup.live_since(p) if st in ("shipped", "measured") else None
+        card = self.app.snap.card(str(p.get("target_agent")))
+        if since is None or card is None or not followup.subject(p.get("change")):
+            self.fixed.hide()
+            return
+        if self._fixed_of != pid:
+            self.fixed.hide()
+
+        def make():
+            home = Path(card["home"])
+            old = next((str(d.get("old_version") or "") for d in self.app.snap.deploys if d.get("proposal_id") == pid), "")
+            return followup.look(p["change"], card["name"], aftercare.folders_for(home, Path(card.get("code") or home), old), self.app.home / "logs", since, utcnow())
+
+        def show(o) -> None:
+            if self.pid == pid:
+                self._fixed_of = pid
+                self.fixed.setVisible(o is not None)
+                if o:
+                    self.fixed.show_text(o.words(), {"better": "good", "worse": "bad"}.get(o.verdict, "info"))
+        self.app.worker.run(f"fixed:{pid}", make, show, lambda _e: None)
 
     def _chart(self, p: dict, st: str) -> None:
         """The readings behind a result, or behind the result to come. Read off the window's thread."""

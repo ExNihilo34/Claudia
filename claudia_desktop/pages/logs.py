@@ -10,12 +10,12 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QCheckBox, QComboBox, QLineEdit, QPlainTextEdit, QStackedWidget, QTabBar, QTextEdit, QWidget
 
-from claudia import problems
+from claudia import followup, problems
 from claudia.fleet import utcnow
 
-from ..core import Snapshot, local, log_lines
+from ..core import MOVING, STATUS_WORDS, WAITING, Snapshot, local, log_lines
 from ..theme import T
-from ..widgets import Bars, Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, button, column, label, row, stacked
+from ..widgets import Bars, Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, button, column, label, restyle, row, stacked
 from . import Page
 
 NAMES = ("*.log", "logs/*.log", "data/*.log", "logs/*.txt", "data/logs/*.log")
@@ -123,13 +123,15 @@ class LogsPage(Page):
         self.p_facts = Facts()
         self.p_fix = button("Request a fix…", self._fix, "primary")
         self.p_log = button("Find it in the log", self._find_line)
+        self.p_ask = button("Open the request", lambda: self.app.go("proposals", self._asked), "quiet")
+        self._asked = ""
         self.p_hide = button("Set aside", self._aside, tip="Leaves the list. You can bring it back at any time.")
         for w in (self.p_who, self.p_text):
             lay.addWidget(w)
         lay.addWidget(label("Times a day, last two weeks", "label"))
         lay.addWidget(self.p_bars)
         lay.addWidget(self.p_facts)
-        lay.addLayout(row(self.p_fix, self.p_log, self.p_hide, None))
+        lay.addLayout(row(self.p_fix, self.p_log, self.p_hide, self.p_ask, None))
         lay.addStretch(1)
         self.now: problems.Problem | None = None
         right = Pane(0, 18)
@@ -168,9 +170,17 @@ class LogsPage(Page):
         today = utcnow().astimezone().date()
         self.p_bars.set([(f"{today - timedelta(days=13 - i):%b %d}", float(n)) for i, n in enumerate(p.per_day)])
         trend = p.trend()
+        req = followup.asked(self.app.snap.proposals, p.agent, p.text)
+        self._asked = req["id"] if req else ""
+        self.p_ask.setVisible(bool(req))
+        self.p_fix.setProperty("kind", "" if req and req.get("status") in MOVING + WAITING else "primary")
+        restyle(self.p_fix)
+        live = followup.live_since(req) if req and req.get("status") in ("shipped", "measured") else None
         self.p_facts.show_pairs([("This week", f"{p.times} times{p.spread()}"),
                                  ("The week before", str(p.before) if p.known else "Not known, the log does not go back that far"),
-                                 ("Trend", trend[:1].upper() + trend[1:]), ("Last seen", local(p.last)),
+                                 ("Trend", trend[:1].upper() + trend[1:]),
+                                 ("A fix", "" if not req else f"Live since {local(live)}, and it still comes" if live and p.last > live else f"Live since {local(live)}" if live else
+                                  f"Asked for on {local(req.get('created_at'))}: {STATUS_WORDS.get(req.get('status'), str(req.get('status'))).lower()}"), ("Last seen", local(p.last)),
                                  ("Where it comes from", "Outside the agent: a server or connection that did not answer" if p.outside else "")])
         aside = p.id in (self.app.ui.get("aside") or [])
         self.p_hide.setText("Bring it back" if aside else "Set aside")

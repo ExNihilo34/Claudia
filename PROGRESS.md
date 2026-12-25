@@ -2,6 +2,11 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 19: 4.18.0, did the fix work (2026-12-24)
+
+**Improvement.** Requests made from a problem could never be measured. **Design.** One plain sentence on the proposal and
+on the problem. **Checks (PASS).** tests/unit/test_v4180_followup.py, tests/desktop/test_followup_shown.py.
+
 ## Run 18: 4.17.0, the week on one page (2026-12-24)
 
 **Improvement.** How the week went had to be put together from five pages. **Design.** A new first tab on History with

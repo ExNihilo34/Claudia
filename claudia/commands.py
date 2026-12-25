@@ -375,6 +375,7 @@ def _decide(ctx: Context, pid: str, approve: bool) -> str:
 
 
 def _cmd_evolve(ctx: Context, args: str) -> str:
+    from . import followup
     from .evolve import evolve_job, refuse_missing_keys
     from .provider_mode import normalise_mode
     from .scribe import make_proposal
@@ -411,10 +412,11 @@ def _cmd_evolve(ctx: Context, args: str) -> str:
     ctx.limits.check_evolve(agent, cap)
     now = ctx.now()
     pid = ctx.store.new_id(now)
+    about = followup.subject(request)            # 4.18.0: a named problem can be counted again once the change is live
     p = make_proposal(
         id=pid, created_at=now.isoformat(), author="owner", target_agent=agent,
         problem=request, change=request, expected_gain="owner request",
-        metric="owner judgement after 7 days", source_message_ids=[], certifications={},
+        metric=followup.METRIC[about[0]] if about else "owner judgement after 7 days", source_message_ids=[], certifications={},
         tier=tier, status="new", provider_mode=mode,
         approval={"by": "owner (!evolve)", "at": now.isoformat(), "mode": mode, "proposal_id": pid, "tier": tier},
     )

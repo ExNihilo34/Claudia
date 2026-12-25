@@ -289,6 +289,7 @@ UPDATE_SUMMARIES = {
     "4.15.0": "the problems that keep coming back, counted from the logs",
     "4.16.0": "she keeps working when Discord cannot be reached",
     "4.17.0": "the week on one page, in the window and as !week",
+    "4.18.0": "after a fix goes live, its problem is counted again",
 }
 
 

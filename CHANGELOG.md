@@ -1,5 +1,15 @@
 # Claudia changelog (code folder)
 
+- v4.18.0-public.1 | 2026-12-24 | Did the fix work? Package version: 4.18.0.
+  - A change you asked for from "What keeps going wrong" or "What happened?" is followed up by counting the same problem
+    again: how often in the 7 days before, how often since. Its page under Proposals says it from the first day on.
+  - Better or worse is only said when chance is ruled out (an exact test that knows how long the agent ran on each side);
+    before that it says "too early to say". A count in a log never undoes a version.
+  - The 7-day result uses that count too. Until now such a request could not be measured at all.
+  - Logs says beside a problem that a fix was already asked for, or is live and the problem still comes, with a button
+    that opens the request.
+  - claudia/followup.py, tests/unit/test_v4180_followup.py, tests/desktop/test_followup_shown.py.
+
 - v4.17.0-public.1 | 2026-12-24 | The week on one page. Package version: 4.17.0.
   - History opens on "The week": one sentence that says what mattered, four numbers beside those of the week before, a
     bar for every agent with when it ran and when it was down, what is new, and what keeps going wrong. You can go back
