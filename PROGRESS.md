@@ -2,6 +2,14 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 44: 4.43.0, cannot tell is not stopped (2026-12-24)
+
+**Defects.** Found by reading 4.27.0 and 4.23.0 again with one question: what if a file cannot be read right now? A stop of
+Zapp could be called done, finally, on silence alone. A locked MOVED_TO note made an agent startable here. **Improvement.**
+Both now fail to the safe side. **Design.** The stop dialog offers the next step by hand when the switch was not enough.
+**Checks (PASS).** The tests named in the changelog; the dialog looked at in dark 100 % and light 130 %.
+**UNTESTED.** The Task Manager button, which only exists on Windows.
+
 ## Run 43: 4.42.0, the news for someone coming from 3.x (2026-12-24)
 
 **Defects.** "What's new" never spoke to an owner coming from 3.x, and would have shown 20 full entries of 42; at 130 % text

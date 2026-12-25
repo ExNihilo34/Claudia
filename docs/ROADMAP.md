@@ -68,6 +68,7 @@ with private details removed. A public edition is named after the private versio
 | 4.40.0-public.1 | 2026-12-24 | A folder or file can be dragged straight onto a conversation with the builder, instead of finding it again in a dialog. | 2 new, but one used a stand-in for the conversation and so missed three faults; replaced in 4.41.0. |
 | 4.41.0-public.1 | 2026-12-24 | Drops on the builder are asked about, complete, and never taken for an answer; the first steps are right and reach small windows; charts show the keyboard at once. | 10 new, 7 of them drops on the real practice conversation (three things at once, saying no, a half typed message, a yes or no question, a busy builder, the text box, no conversation). |
 | 4.42.0-public.1 | 2026-12-24 | The jump from 3.x is announced and easy to read; Ctrl+J, Settings search and dialogs on small screens do what they promise. | 5 new: the announcement stays until read, the list folds and stays clear of the buttons at 130 %, Ctrl+J with items leaving and arriving, words in any order, the opening words of a note. |
+| 4.43.0-public.1 | 2026-12-24 | A stop is only called done when that was seen; a moved agent stays refused even when its note is locked. | 6 new: an empty, a wrong and an unreadable record, no sign of life at all, the dialog that says "look yourself", a locked note. |
 
 ## Next candidates (best first; re-ranked every week)
 

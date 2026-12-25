@@ -37,6 +37,25 @@ def test_one_that_goes_on_is_red_and_one_that_failed_is_said(window, engine, hom
                   {"Zapp": home.parent / "Zapp", "Meowth": home.parent / "Meowth"}, datetime.now(timezone.utc) - timedelta(seconds=200))
     assert s.lines["Zapp"][1].text() == "Zapp has NOT stopped" and "11, then 12" in s.lines["Zapp"][2].text() and s.timer.isActive()
     assert "NOT set" in s.lines["Meowth"][1].text() and "could NOT" in s.lines["Meowth"][2].text()
+    assert all(b.isVisibleTo(s) for b in s.by_hand.values()), "what to do by hand is offered for both"
+    s.close()
+
+
+def test_a_record_that_cannot_be_read_says_look_yourself(window, engine, home):
+    engine.listening = False
+    from datetime import datetime, timedelta, timezone
+
+    from claudia_desktop.stop_view import StopSheet
+    zapp = home.parent / "Zapp"
+    for f in zapp.rglob("health.json"):
+        f.write_text("")
+    (zapp / "data").mkdir(parents=True, exist_ok=True)
+    (zapp / "data" / "supervisor.json").write_text("")
+    sent = datetime.now(timezone.utc)
+    s = StopSheet(window, [("Zapp", True, "sent")], {"Zapp": zapp}, sent)
+    assert s.lines["Zapp"][1].text() == "Zapp is stopping" and not s.by_hand["Zapp"].isVisibleTo(s)
+    s.look(sent + timedelta(seconds=200))
+    assert s.lines["Zapp"][1].text() == "Zapp: look yourself" and s.by_hand["Zapp"].isVisibleTo(s) and s.timer.isActive()
     s.close()
 
 

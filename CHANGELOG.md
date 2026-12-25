@@ -1,5 +1,15 @@
 # Claudia changelog (code folder)
 
+- v4.43.0-public.1 | 2026-12-24 | After an emergency stop, not being able to look is never called "stopped". Package version: 4.43.0.
+  - Claudia reads Zapp's own record to see whether a stop worked. If that record could not be read at that moment, and
+    Zapp was between two heartbeats, she could say "Zapp is not running" and never look again. Now she says that she cannot
+    tell, keeps looking, and after two and a half minutes asks you, loudly, to look yourself.
+  - When a stop did not work, the dialog has a button to the agent's folder, and on Windows one to Task Manager.
+  - An agent that was moved to the Mac mini stays refused here even while its note cannot be read. The name of the note is
+    enough, so it can never be started twice over a locked file.
+  - claudia/emergency.py, claudia/moved.py, claudia_desktop/stop_view.py, tests/unit/test_v4270_did_it_stop.py,
+    tests/unit/test_v4230_moved.py, tests/desktop/test_stop_shown.py.
+
 - v4.42.0-public.1 | 2026-12-24 | Coming from an older Claudia, you now see what is new, one line per version, with the details a click away. Package version: 4.42.0.
   - The first start of this window on a fleet that Claudia already looks after says so, and keeps saying so until you
     have read it. Before, only updates from 4.33.0 on were announced, so the biggest change of all went unmentioned.

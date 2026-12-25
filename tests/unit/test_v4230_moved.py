@@ -124,3 +124,14 @@ def test_an_emergency_stop_says_that_it_does_not_reach_there(tmp_path):
     with pytest.raises(emergency.EstopError, match="does NOT stop it there"):
         emergency.estop("zapp", home)
     assert emergency.is_stopped("zapp", home)                       # and still set here, in case it also runs here
+
+
+def test_a_note_that_cannot_be_read_still_counts(tmp_path, monkeypatch):
+    """4.43.0: Windows locks files. The name alone says where the agent lives, so it stays refused."""
+    from claudia import files, moved
+    (tmp_path / "MOVED_TO_MAC_MINI.txt").write_text("Moved 2026-12-21", encoding="utf-8")
+    monkeypatch.setattr(files, "text", lambda p: (_ for _ in ()).throw(PermissionError("locked")))
+    got = moved.look(tmp_path)
+    assert got is not None and got.place == "the Mac mini"
+    with pytest.raises(moved.MovedError):
+        moved.refuse("Kelevra", tmp_path, "start it")

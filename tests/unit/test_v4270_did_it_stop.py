@@ -142,3 +142,28 @@ def test_just_after_the_stop_it_is_not_called_running(tmp_path):
     assert a.state == "off" and not a.running
     b = agent_at(tmp_path / "b", "stopped", beat=-5, supervisor_beat=-20)        # it breathes after that note: it runs again
     assert b.state == "running"
+
+
+@pytest.mark.parametrize("raw", [b"", b"[1]", None])
+def test_not_being_able_to_look_is_never_called_stopped(tmp_path, raw):
+    """4.43.0: Zapp between two heartbeats and a record that cannot be read used to be a final "Zapp is not running"."""
+    home = tmp_path / "Zapp"
+    (home / "data").mkdir(parents=True)
+    record = home / "data" / "supervisor.json"
+    record.mkdir() if raw is None else record.write_bytes(raw)
+    logs = tmp_path / "logs"
+    E.remember(logs, "zapp", home, T0)
+    assert look(home, 3, -400).state == E.WAITING and E.tick(logs, {"zapp": after(-400)}, after(3)) == []
+    f = look(home, 200, -400)
+    assert f.state == E.UNKNOWN and not f.settled and "cannot tell" in f.words
+    (_, text), = E.tick(logs, {"zapp": after(-400)}, after(200))
+    assert text.startswith("URGENT") and E.tick(logs, {"zapp": after(-400)}, after(201)) == []
+    record.rmdir() if raw is None else None
+    sup(home, "stopped", 210)                                          # readable again: the good news still comes
+    assert E.tick(logs, {"zapp": after(-400)}, after(211))[0][1].startswith("🛑 Zapp saved")
+
+
+def test_no_sign_of_life_at_all_is_not_proof_either(tmp_path):
+    home = tmp_path / "Zapp"
+    home.mkdir()
+    assert look(home, 1).state == E.WAITING and look(home, 200).state == E.UNKNOWN

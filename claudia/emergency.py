@@ -145,14 +145,14 @@ def confirmed(agent: str, home: Path, heartbeat_age_s: float | None, running: bo
 PATIENCE_S = 150.0
 SUPERVISOR_STALE_S = 30.0                    # Zapp's own measure (zapp/control.py)
 RECORD = "estops.jsonl"
-WAITING, STOPPED, IGNORED, AGAIN = "waiting", "stopped", "ignored", "again"
+WAITING, STOPPED, IGNORED, AGAIN, UNKNOWN = "waiting", "stopped", "ignored", "again", "unknown"
 
 
 @dataclass(frozen=True)
 class Follow:
     """What became of a stop, a few seconds or minutes after it was sent."""
     agent: str
-    state: str                               # WAITING, STOPPED, IGNORED or AGAIN (started again since)
+    state: str                               # WAITING, STOPPED, IGNORED, AGAIN (started again since) or UNKNOWN (look yourself)
     words: str
 
     @property
@@ -161,10 +161,18 @@ class Follow:
 
 
 def supervisor(home: Path) -> dict:
-    """What Zapp's supervisor last wrote about itself (data/supervisor.json), with its two times as datetimes."""
-    from .fleet import read_json
-    got = read_json(Path(home) / "data" / "supervisor.json", {})
-    got = dict(got) if isinstance(got, dict) else {}
+    """What Zapp's supervisor last wrote about itself (data/supervisor.json), with its two times as datetimes. A file that is
+    there but cannot be read says "unreadable": that is not the same as a supervisor that does not run."""
+    import json
+
+    from . import files
+    try:
+        got = json.loads(files.text(Path(home) / "data" / "supervisor.json"))
+        got = dict(got) if isinstance(got, dict) else {"unreadable": True}
+    except FileNotFoundError:
+        got = {}
+    except (OSError, ValueError):
+        got = {"unreadable": True}
     for key in ("heartbeat", "since"):
         try:
             got[key] = datetime.fromtimestamp(float(got.get(key)), timezone.utc)
@@ -200,8 +208,13 @@ def follow(agent: str, home: Path, sent: datetime, now: datetime | None = None, 
     if said == "stopped" and beat and (beat - sent).total_seconds() > -5:
         return Follow(key, STOPPED, f"Zapp saved and shut down{_at(beat)}. It stays off until you start it.")
     breathing = heartbeat is not None and heartbeat > sent and (now - heartbeat).total_seconds() < PATIENCE_S
-    if not alive and not breathing and (heartbeat is None or (now - heartbeat).total_seconds() > PATIENCE_S or age > PATIENCE_S):
-        return Follow(key, STOPPED, "Zapp is not running." + (" It was not running when the stop was sent." if heartbeat is None or (sent - heartbeat).total_seconds() > PATIENCE_S else ""))
+    if not alive and not breathing and (heartbeat is None or sup.get("unreadable")):      # silence is no proof when I cannot hear
+        if age < PATIENCE_S:
+            return Follow(key, WAITING, "The stop is set. I cannot read yet whether Zapp has followed it.")
+        return Follow(key, UNKNOWN, "The stop is set, but I cannot tell whether Zapp has stopped: " +
+                      ("its own record cannot be read." if sup.get("unreadable") else "it has written no sign of life at all.") + " Look in the Zapp app now.")
+    if not alive and not breathing and ((now - heartbeat).total_seconds() > PATIENCE_S or age > PATIENCE_S):
+        return Follow(key, STOPPED, "Zapp is not running." + (" It was not running when the stop was sent." if (sent - heartbeat).total_seconds() > PATIENCE_S else ""))
     if age < PATIENCE_S:
         return Follow(key, WAITING, "The stop is set. Zapp has not noticed it yet; it looks every few seconds." if is_stopped(key, home) else
                       "Zapp has noticed the stop and is finishing its step.")
@@ -262,6 +275,6 @@ def tick(logs: Path, heartbeats: dict[str, datetime | None], now: datetime) -> l
                 fh.write(json.dumps({"ts": sent.isoformat(), "agent": agent, "told": f.state}) + "\n")
         except OSError:                       # say it anyway: once too often is better than never
             log.exception("could not write down what became of the stop of %s", agent)
-        words = f.words if f.words.startswith(agent.capitalize()) else f"{agent.capitalize()} is halted. {f.words}"
-        out.append((f"estop-{f.state}-{agent}-{sent.isoformat()}", f"URGENT 🔴 {words}" if f.state == IGNORED else f"🛑 {words}"))
+        words = f.words if agent.capitalize() in f.words else f"{agent.capitalize()} is halted. {f.words}"
+        out.append((f"estop-{f.state}-{agent}-{sent.isoformat()}", f"URGENT 🔴 {words}" if f.state in (IGNORED, UNKNOWN) else f"🛑 {words}"))
     return out

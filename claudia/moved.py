@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
+from . import files
+
 _NAME = re.compile(r"^MOVED_TO_(.+)\.txt$", re.I)
 _DATE = re.compile(r"\b(20\d\d-\d\d-\d\d)\b")
 _WORDS = {"mac": "Mac", "macbook": "MacBook", "air": "Air", "pro": "Pro", "pc": "PC", "windows": "Windows"}
@@ -37,18 +39,23 @@ class Moved:
 
 
 def look(home: Path) -> Moved | None:
-    """The note in this agent's own folder, or None. Never raises."""
+    """The note in this agent's own folder, or None. Never raises. Its name alone counts: a note that is there but cannot be
+    read or looked at right now (Windows locks files) must not make the agent startable here."""
     try:
-        note = next((p for p in sorted(Path(home).glob("[Mm][Oo][Vv][Ee][Dd]_[Tt][Oo]_*")) if _NAME.match(p.name) and p.is_file()), None)
-        if note is None:
-            return None
-        raw = note.read_text(encoding="utf-8-sig", errors="replace")[:4000]
-        written = datetime.fromtimestamp(note.stat().st_mtime).astimezone()
-    except OSError:
+        note = next((p for p in sorted(Path(home).glob("[Mm][Oo][Vv][Ee][Dd]_[Tt][Oo]_*")) if _NAME.match(p.name) and not files.is_dir(p)), None)
+    except (OSError, ValueError):
         return None
+    if note is None:
+        return None
+    raw, written = "", None
+    try:
+        written = datetime.fromtimestamp(note.stat().st_mtime).astimezone()
+        raw = files.text(note)[:4000]
+    except (OSError, ValueError):
+        pass
     parts = _NAME.match(note.name)[1].replace("-", "_").split("_")
     place = " ".join(_WORDS.get(w.lower(), w.lower()) for w in parts if w) or "another computer"
-    since = written.date()
+    since = written.date() if written else None
     m = _DATE.search(raw)
     if m:
         try:
