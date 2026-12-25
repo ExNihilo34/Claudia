@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 4: 4.3.0, cheaper answers that know more (2026-12-24)
+
+**Improvement.** 12 everyday questions, same made-up fleet, old code against new: 72,891 against 24,567 characters.
+**Design.** Price and source line in each answer, month's allowance on top. **Checks (PASS).**
+tests/unit/test_v430_answers.py; light 900x700 and dark 1280x820 looked at. **UNTESTED.** Answers by the real model.
+
 ## Run 3: 4.2.0, since you last looked (2026-12-24)
 
 **Improvement.** The owner had to compare the pages with memory; now one line says what changed, and a notification

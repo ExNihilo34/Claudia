@@ -85,6 +85,7 @@ class UsageLedger:
         self.guard = guard
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._lock = threading.Lock()
+        self._last = threading.local()
 
     # ------------------------------------------------------------------ reading
     def _now(self) -> datetime:
@@ -176,6 +177,7 @@ class UsageLedger:
             in_tokens = int(in_tokens or 0)
             out_tokens = int(out_tokens or 0)
             cost = self.cost(in_tokens, out_tokens)
+            self._last.cost = getattr(self._last, "cost", 0.0) + cost
             self._record(
                 {
                     "ts": self._now().isoformat(),
@@ -199,6 +201,11 @@ class UsageLedger:
             except Exception as exc:  # attribution must never lose the answer
                 log.error("Could not attribute a model call: %s", exc)
             return text
+
+    def take_cost(self) -> float:
+        """What this thread's calls have cost since it last asked."""
+        cost, self._last.cost = getattr(self._last, "cost", 0.0), 0.0
+        return cost
 
     def _record(self, entry: dict) -> None:
         line = json.dumps(entry, ensure_ascii=False) + "\n"

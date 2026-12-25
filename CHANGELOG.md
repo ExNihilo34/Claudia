@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.3.0-public.1 | 2026-12-24 | Answers cost a third of what they did, and show their price. Package version: 4.3.0.
+  - A question is sent with the facts it is about instead of every agent's log. On a made-up fleet of six with
+    ordinary logs, a dozen everyday questions send 66% less to the model. Every agent still gets one line.
+  - The answers also know more: the figures the Fleet page shows, agents nobody registered, the schedule.
+  - Fixed: with many agents the logs could push the list of proposals out of the text, because it was cut at
+    12,000 characters with the logs first.
+  - "And Key?" or "why?" within 15 minutes of a question keeps its subject.
+  - Ask Claudia shows what each answer cost and what is used of the month's allowance; where an answer came from
+    is a quiet line under it. Commands and buttons stay free.
+  - New tools/answer_cost.py measures it without a key; tests/unit/test_v430_answers.py.
+
 - v4.2.0-public.1 | 2026-12-24 | Since you last looked, and told when something needs you. Package version: 4.2.0.
   - The Fleet page counts what is new since you last pressed "Got it": new versions, proposals that moved, other
     changes. "Show me" lists them and opens each one. Only short fingerprints are stored, no texts.

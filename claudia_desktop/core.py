@@ -66,6 +66,15 @@ def local(value: Any, fmt: str = "%b %d, {time}") -> str:
     return here.strftime(fmt).replace("{time}", clock(here))
 
 
+def cents(value: Any) -> str:
+    """The price of one answer: 0.4¢, or $0.12 from ten cents up."""
+    try:
+        usd = float(value)
+    except (TypeError, ValueError):
+        return ""
+    return "" if usd <= 0 else f"${usd:.2f}" if usd >= .0995 else f"{usd * 100:.1f}¢" if usd >= .0005 else "under 0.1¢"
+
+
 def money(value: Any) -> str:
     try:
         return f"${float(value):,.2f}"

@@ -75,7 +75,7 @@ def _parse(ts: Any) -> datetime | None:
 
 # ---------------------------------------------------------------------------- the shared record
 def record(home: Path, who: str, text: str, *, via: str = "", kind: str = "message",
-           req: str | None = None, now: datetime | None = None) -> None:
+           req: str | None = None, usd: float | None = None, now: datetime | None = None) -> None:
     """Append one line to logs/said.jsonl (who = 'owner' or 'claudia'). Never raises."""
     try:
         from .safety import redact
@@ -85,6 +85,8 @@ def record(home: Path, who: str, text: str, *, via: str = "", kind: str = "messa
     row = {"ts": (now or _now()).isoformat(), "who": who, "via": via, "kind": kind, "text": str(text)}
     if req:
         row["req"] = req
+    if usd:
+        row["usd"] = round(usd, 6)
     path = said_path(home)
     try:
         with _LOCK:
@@ -248,7 +250,7 @@ def process(ctx: Any, home: Path, *, now: datetime | None = None,
             record(home, "claudia", f"Skipped an old request from the app: {text[:120]}", via="app", req=rid, now=when)
             continue
         record(home, "owner", text, via="app", req=rid, now=when)
-        refusal = own_app_refusal(text)
+        refusal, usd = own_app_refusal(text), None
         ok = True
         if refusal:
             reply, ok = refusal, False
@@ -264,12 +266,16 @@ def process(ctx: Any, home: Path, *, now: datetime | None = None,
             try:
                 if run_question is None:
                     from .answers import answer as run_question  # type: ignore[no-redef]
+                take = getattr(getattr(ctx, "ledger", None), "take_cost", None)
+                if take:
+                    take()
                 reply = run_question(text, ctx)
+                usd = take() if take else None
             except Exception as exc:  # noqa: BLE001
                 log.exception("answering an app question failed")
                 reply, ok = f"I could not answer that ({type(exc).__name__}); details are in logs/claudia.log.", False
         reply = str(reply or "(no reply)")
-        record(home, "claudia", reply, via="app", kind="reply", req=rid, now=when)
+        record(home, "claudia", reply, via="app", kind="reply", req=rid, usd=usd, now=when)
         _echo(ctx, f"From the Claudia app: {text}\n{reply}")
         out.append(_finish(home, path, rid, text, reply, ok, when))
     if out:

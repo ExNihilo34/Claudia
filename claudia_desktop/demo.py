@@ -141,6 +141,26 @@ def _key_code(folder: Path, new: bool) -> None:
        + ('\n\ndef test_handoff_is_complete_or_absent(tmp_path):\n    from key.shopping import write_handoff\n    out = write_handoff({"eggs": 5}, tmp_path / "cart.json")\n    assert out.exists() and not list(tmp_path.glob("*.tmp"))\n' if new else ""))
 
 
+_WORK = {
+    "Zapp": ["prices read for 6 coins", "no signal, nothing to do", "practice buy filled, $20.00", "watch list saved"],
+    "Meowth": ["account read, 2 holdings", "outside the trading window", "2 orders wait for approval", "desk file written"],
+    "Key": ["meal plan posted for tomorrow", "food log saved", "shopping list built, 14 items", "window over, stopping"],
+    "Morpheus": ["practice run finished", "prices read for 3 options", "result written", "sleeping 10 minutes"],
+    "NineS": ["place found from the phone", "itinerary saved", "answered a question in 4.4 s", "map tiles read from the cache"],
+}
+
+
+def _daily_log(name: str, until: datetime) -> str:
+    """Forty ordinary lines, ten minutes apart, the newest at `until`; NineS also has a real error among them."""
+    lines = []
+    for i in range(40):
+        when = until - timedelta(minutes=10 * (39 - i))
+        bad = name == "NineS" and i == 33
+        lines.append(f"{when:%Y-%m-%d %H:%M:%S} {'ERROR' if bad else 'INFO'} {name.lower()}.main: "
+                     + ("map server did not answer in 10 s; used the saved map" if bad else _WORK[name][i % 4]))
+    return "\n".join(lines) + "\n"
+
+
 def build(root: Path, now: datetime | None = None) -> Path:
     """Write the pretend fleet into `root` (an empty or new folder). Returns Claudia's home inside it."""
     root = Path(root)
@@ -163,7 +183,7 @@ def build(root: Path, now: datetime | None = None) -> Path:
         beat((root / h if name in ("Meowth", "Claudia") else root / code) / "health.json", version, 5.0 if age is None else age, now)
         reg.append(f"[agents.{name}]\nfolder = '{root / h}'\nstart_command = ['{root / h / 'start.bat'}']\nchannel_id = 1\nbot_user_id = 1\n"
                    f"tier_floor = {2 if name in ('Zapp', 'Meowth', 'Claudia') else 1}\nside_effect_tier = {2 if name in ('Zapp', 'Meowth') else 1}\n"
-                   f"version = \"{version}\"\n")
+                   f"version = \"{version}\"\n" + ("" if name == "Claudia" else f"log_path = \"logs/{name.lower()}.log\"\n"))
     _w(home / "config" / "agents.toml", "\n".join(reg) + "\n[agents.NineS.metric_sources.reply_seconds]\npath = \"logs/metrics.jsonl\"\n"
        "direction = \"lower\"\n\n[agents.NineS.editable.summary_lines]\nfile = \"settings.json\"\ntype = \"int\"\nmin = 1\nmax = 20\n")
     _j(root / "NineS" / "settings.json", {"summary_lines": 12})
@@ -207,7 +227,11 @@ def build(root: Path, now: datetime | None = None) -> Path:
     _w(root / "Morpheus" / "CHANGELOG.md", f"- v1.2.0 | {day(15)} | Morpheus 1.2.0 (built in Claude chat; joins the meeting room)\n")
     _w(root / "NineS" / "logs" / "metrics.jsonl", "\n".join(json.dumps(
         {"ts": (now - timedelta(hours=4 * i + 1)).timestamp(), "metric": "reply_seconds", "seconds": 3.4 + (i * 7 % 11) / 5}) for i in range(80)))
-    _w(root / "NineS" / "logs" / "nines.log", f"{local:%Y-%m-%d} 08:02:11 ERROR map server did not answer in 10 s; used the saved map\n")
+    for name, (h, _, _, age) in AGENTS.items():
+        if name != "Claudia":
+            old = 5 if age is None else age
+            _w(root / h / "logs" / f"{name.lower()}.log", _daily_log(name, local - timedelta(seconds=old)))
+            os.utime(root / h / "logs" / f"{name.lower()}.log", (now.timestamp() - old,) * 2)
     # Claudia's own records
     for d in proposals(now):
         _j(home / "proposals" / "queue" / f"{d['id']}.json", d)
@@ -235,8 +259,10 @@ def build(root: Path, now: datetime | None = None) -> Path:
         {"lesson": "State the time zone in the contract whenever a feature runs once a day.", "area": "contract", "count": 2, "source_run": "20261223-184200-morpheus"},
         {"lesson": "Write files through a temporary file and a rename.", "area": "build", "count": 3, "source_run": "20261212-090000-nines"}])
     said = [("claudia", "discord", "Good morning. Five agents are fine. NineS has not answered for over an hour.", 62),
-            ("owner", "app", "!queue", 41), ("claudia", "app", "Two proposals are waiting for you: one for NineS and one for Zapp.", 41)]
-    _w(home / "logs" / "said.jsonl", "".join(json.dumps({"ts": _iso(now - timedelta(minutes=m)), "who": who, "via": via, "kind": "message", "text": t}) + "\n"
+            ("owner", "app", "!queue", 41), ("claudia", "app", "Two proposals are waiting for you: one for NineS and one for Zapp.", 41),
+            ("owner", "app", "Why is NineS not answering?", 38),
+            ("claudia", "app", "Its heartbeat stopped over an hour ago, soon after its map server failed to answer. A restart from the Fleet page usually brings it back.\nSource: the agents' health.json files; NineS's status and log", 38)]
+    _w(home / "logs" / "said.jsonl", "".join(json.dumps({"ts": _iso(now - timedelta(minutes=m)), "who": who, "via": via, "kind": "message", "text": t, **({"usd": .0021} if m == 38 and who == "claudia" else {})}) + "\n"
                                              for who, via, t, m in said))
     _w(home / "logs" / "claudia.log", "".join(f"{(local - timedelta(minutes=70 - i)):%Y-%m-%d %H:%M:%S},000 {lv} {src}: {msg}\n" for i, (lv, src, msg) in enumerate([
         ("INFO", "claudia.bot", "connected to Discord"), ("INFO", "claudia.watch", "6 agents found"),

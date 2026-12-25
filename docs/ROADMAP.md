@@ -28,20 +28,18 @@ with private details removed. A public edition is named after the private versio
 | 4.0.0-public.1 | 2026-12-24 | A native window for everything Claudia does; the browser page is gone. Three old defects fixed on the way. | tests/desktop: the real window on a made-up fleet, every page in four sizes and both looks. |
 | 4.1.0-public.1 | 2026-12-24 | See what a new version changes (files, settings, risks) before switching it on. | 9 new tests; the demo's built version shows 4 files, 2 settings and no warnings in one click. |
 | 4.2.0-public.1 | 2026-12-24 | What is new since you last looked, and a notification when something needs you, also from the tray. | 7 new tests: nothing new right after looking, no repeat within half an hour, first start is silent. |
+| 4.3.0-public.1 | 2026-12-24 | A question is sent with what it is about; the price of an answer is shown. | tools/answer_cost.py, 12 questions on the demo fleet: 72,891 to 24,567 characters in total (66% less); 18 new tests that the needed facts are still there. |
 
 ## Next candidates (best first; re-ranked every week)
 
-1. **Spend less on the model for the same answers.** `answers.py` sends health, changelogs and logs for
-   every question; send only what the question is about. Add tokens-per-job to the speed check first so
-   the saving is a number.
-2. **Measure sooner when the evidence is already clear.** Today every result waits the full 7 days. A
+1. **Measure sooner when the evidence is already clear.** Today every result waits the full 7 days. A
    clearly worse change could be caught after 2 to 3 days with the same rules; a clear improvement could
    graduate sooner.
-3. **Ignore readings that an outside failure explains.** Let a metric source name a log pattern (for
+2. **Ignore readings that an outside failure explains.** Let a metric source name a log pattern (for
    example a timeout line) whose minutes are left out of the comparison.
-4. **One fleet scan a minute.** The watch pass, `!fleet`, the meeting desk and the answers each walk the
+3. **One fleet scan a minute.** The watch pass, `!fleet`, the meeting desk and the answers each walk the
    agents' folders separately; share one snapshot.
-5. **Lessons from results.** Feed "better / worse / no clear change" back into Triage's scoring, so
+4. **Lessons from results.** Feed "better / worse / no clear change" back into Triage's scoring, so
    proposals of a kind that has not helped before rank lower.
-6. **Builder cost.** Route build stages to cheaper models where past runs show the review stages never
+5. **Builder cost.** Route build stages to cheaper models where past runs show the review stages never
    changed the outcome.

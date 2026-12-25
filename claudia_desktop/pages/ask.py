@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QPlainTextEdit, QSizePolicy, 
 from claudia import inbox
 from claudia.fleet import parse_ts
 
-from ..core import Request, Snapshot, clock
+from ..core import Request, Snapshot, cents, clock, money
 from ..theme import T
 from ..widgets import Banner, Flow, Pane, Scroll, button, clear, column, label, row
 from . import Page
@@ -31,10 +31,14 @@ class Bubble(QFrame):
         lay.setContentsMargins(T.px(13), T.px(9), T.px(13), T.px(10))
         lay.setSpacing(T.px(3))
         self.who = label(("You" if mine else "Claudia") + (f", {when}" if when else ""), "label", tone)
+        text, _, source = str(text).partition("\nSource: ")
         self.text = label(_readable(text), select=True)
         self.text.setAccessibleName(f"{'You' if mine else 'Claudia'}: {text}")
         lay.addWidget(self.who)
         lay.addWidget(self.text)
+        if source:                                       # where an answer came from: there to check, quieter than the answer
+            lay.addSpacing(T.px(2))
+            lay.addWidget(label(f"From {_readable(source)}", "label", select=True))
         # as wide as its longest line, up to a comfortable reading width; longer lines wrap
         fm = self.text.fontMetrics()
         need = max([fm.horizontalAdvance(x) for x in self.text.text().splitlines()] + [self.who.fontMetrics().horizontalAdvance(self.who.text())]) + T.px(30)
@@ -98,6 +102,9 @@ class AskPage(Page):
         self.state.setVisible(not s.claudia.ready)
         if not s.claudia.ready:
             self.state.text.setText(s.claudia.reason)
+        if s.at:
+            cap = f" of {money(s.month_cap)}" if s.month_cap else ""
+            self.sub.setText(f"Questions have an AI model answer from your agents' files. Used this month: {money(s.month_usd)}{cap}. The buttons and commands are free.")
         for b in [*self.quick, self.go_button]:
             b.setEnabled(s.claudia.ready)
         self.refresh()
@@ -130,7 +137,7 @@ class AskPage(Page):
                 d = label(day, "label")
                 d.setAlignment(Qt.AlignmentFlag.AlignHCenter)
                 self.talk.addWidget(d)
-            self._add(r["who"], r["text"], clock(when) if when else "")
+            self._add(r["who"], r["text"], ", ".join(x for x in (clock(when) if when else "", cents(r.get("usd"))) if x))
         for r in failed:
             self._add("owner", r.text, clock(datetime.fromtimestamp(r.sent)))
             self._add("claudia", r.reply, "not delivered", "warn")

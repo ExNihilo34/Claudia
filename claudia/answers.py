@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -84,84 +85,140 @@ def log_line(entry: Any) -> str:
             f"in last {LOG_SCAN_LINES} lines")
 
 
-def _schedules(ctx: Any) -> dict[str, str]:
-    """3.3.1: agent name (lower case) -> its state by the schedule file, for the agents listed there."""
+# 4.3.0: a question is sent with the facts it is about, not with everything. The topics decide which files are
+# added in full; every question still gets one line about every agent, so nothing is ever left out silently.
+_TOPICS = {
+    "changes": r"ship|shipped|changelog|deployed|deploy|released?|release|week|changed?|changes|new|version|update[ds]?|latest",
+    "spend": r"spen[dt]|spending|costs?|usage|budget|money|cap|expensive|cheap(er)?|pay|bill|dollars?",
+    "builds": r"runs?|triumvirate|builds?|built|building|builder|escalat\w*|failed",
+    "proposals": r"queue|proposals?|tier|why|waiting|waits?|approve\w*|ideas?|pending|decide|decision|need me|needs me",
+    "logs": r"logs?|errors?|warnings?|wrong|problems?|broken|crash\w*|trouble|stuck|issues?|fail\w*|down|stopped|not (running|answering|responding|working)|why",
+}
+TOPICS = {k: re.compile(rf"\b({v})\b", re.IGNORECASE) for k, v in _TOPICS.items()}
+FOLLOW_UP_S = 15 * 60          # a question this soon after another one may lean on it ("and Key?", "why?")
+
+
+def topics(question: str) -> set[str]:
+    return {k for k, rx in TOPICS.items() if rx.search(question)}
+
+
+def named(question: str, names: Any) -> list[str]:
+    """The agents a question names, in fleet order."""
+    return [n for n in names if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", question, re.IGNORECASE)]
+
+
+def _cards(ctx: Any) -> dict[str, dict]:
+    """The same figures the window and !fleet show, by lower-case name, also for agents nobody registered."""
     try:
-        from . import fleet
-        agents = fleet.discover(Path(ctx.settings.base_dir).parent, getattr(ctx.settings, "agents_toml", None),
-                                now=ctx.now() if hasattr(ctx, "now") else None)
-        return {a.name.lower(): f"{a.state}: {a.schedule_words}" for a in agents if a.planned and a.schedule_words}
+        from . import fleet, telemetry
+        root = Path(ctx.settings.base_dir).parent
+        now = ctx.now() if hasattr(ctx, "now") else None
+        agents = fleet.discover(root, getattr(ctx.settings, "agents_toml", None), now=now)
+        return {c["name"].lower(): c for c in telemetry.cards(agents, root, now=now)}
     except Exception:  # noqa: BLE001 - an answer must not fail because the fleet cannot be read
         return {}
 
 
-def _health(ctx: Any) -> tuple[str, list[str]]:
-    rows, files = [], []
-    plans = _schedules(ctx)
-    for name in ctx.registry.fleet():
+def _line(name: str, entry: Any, card: dict | None) -> str:
+    """One agent in one line: version, state, headline, trouble, log counts."""
+    bits = []
+    if card:
+        bits += [f"{card['version'] or 'version unknown'}, {card['state']} (heartbeat {card['heartbeat']})", card["headline"], *card["alerts"][:2]]
+    elif entry is not None:
+        hf = Path(entry.health_file())
+        bits += [str(entry.current_version()), hf.read_text(encoding="utf-8")[:300] if hf.exists() else "no health.json"]
+    if entry is not None:
+        bits.append(log_line(entry))
+    return f"{name}: " + "; ".join(dict.fromkeys(str(b)[:300] for b in bits if b))
+
+
+def _detail(name: str, entry: Any, card: dict | None, with_log: bool) -> str:
+    rows = [f"  {label}: {value}" for label, value in (card or {}).get("rows", [])]
+    info = log_summary(entry) if with_log and entry is not None else {"available": False}
+    if info["available"]:
+        rows.append(f"  newest log lines:\n{info['tail']}")
+    return "\n".join([f"[{name}]", *rows]) if rows else ""
+
+
+def _fleet(ctx: Any, wanted: list[str], about: set[str]) -> tuple[str, list[str]]:
+    cards = _cards(ctx)
+    names = list(ctx.registry.fleet())
+    known = {n.lower() for n in names}
+    lines, details, files = [], [], ["the agents' health.json files"]
+    for name in names + [c["name"] for k, c in cards.items() if k not in known]:
+        card = cards.get(name.lower())
         try:
-            entry = ctx.registry.get(name)
-            hf = Path(entry.health_file())
-            files.append(str(hf))
-            body = hf.read_text(encoding="utf-8")[:300] if hf.exists() else "no health.json"
-            rows.append(f"{name} v{entry.current_version()}: {body}")
-            if plans.get(name.lower()):
-                rows.append(f"  {name} by its schedule (off by schedule is normal): {plans[name.lower()]}")
-            info = log_summary(entry)
-            if info["available"]:
-                files.append(info["path"])
-                rows.append(f"  {name} log ({log_line(entry)}); newest lines:\n{info['tail']}")
-            else:
-                rows.append(f"  {name} log: {log_line(entry)}")
+            entry = ctx.registry.get(name) if name.lower() in known else None
+            lines.append(_line(name, entry, card))
+            in_trouble = card is not None and card["tone"] in ("warn", "bad")
+            if name in wanted or (not wanted and "logs" in about and (in_trouble or (entry is not None and log_summary(entry)["errors"]))):
+                text = _detail(name, entry, card, name in wanted or "logs" in about)
+                if text:
+                    details.append(text)
+                    files.append(f"{name}'s status and log")
         except Exception as exc:  # noqa: BLE001
-            rows.append(f"{name}: unreadable ({type(exc).__name__})")
-    return "\n".join(rows), files
+            lines.append(f"{name}: unreadable ({type(exc).__name__})")
+    text = "FLEET (one line per agent; 'off' by its schedule is normal)\n" + "\n".join(lines)
+    return text + ("\n\nDETAILS\n" + "\n".join(details) if details else ""), files
 
 
-def _changelogs(ctx: Any) -> tuple[str, list[str]]:
+def _changelogs(ctx: Any, wanted: list[str]) -> tuple[str, list[str]]:
     rows, files = [], []
-    for name in ctx.registry.fleet():
+    for name in wanted or ctx.registry.fleet():
         try:
             entry = ctx.registry.get(name)
             path = Path(entry.folder) / "CHANGELOG.md"
             if path.exists():
-                files.append(str(path))
-                rows.append(f"[{name}]\n{_tail(path, 10)}")
+                files.append(f"{name}'s CHANGELOG.md")
+                rows.append(f"[{name}]\n{_tail(path, 20 if wanted else 10)}")
         except Exception:  # noqa: BLE001
             continue
     return "\n".join(rows), files
 
 
+def _previous(ctx: Any) -> tuple[str, str]:
+    """The last question and answer, when they are recent enough for the next question to lean on them."""
+    when, q, a = getattr(ctx, "last_talk", None) or (0.0, "", "")
+    return (q, a) if q and time.monotonic() - when < FOLLOW_UP_S else ("", "")
+
+
 def gather_context(question: str, ctx: Any) -> tuple[str, str]:
     """Return (context text, source line) for a question."""
-    q = question.lower()
+    before, reply = _previous(ctx)
+    about = topics(question)
+    names = list(ctx.registry.fleet())
+    wanted = named(question, names)
+    short = len(question.split()) <= 6
+    if before and short:                        # "why?" and "and Key?" keep the subject of the question before
+        about |= topics(before)
+        wanted = wanted or named(before, names)
     parts: list[str] = []
-    sources: list[str] = []
-    queue_dir = str(ctx.settings.queue_dir)
-    # Baseline for every question: who is in the fleet and whether each agent is alive. Keyword routing
-    # alone left questions like "which agent is in the best shape?" with nothing but the proposals list.
-    text, _ = _health(ctx)
-    parts.append("FLEET HEALTH (health.json per agent; 'no health.json' = no heartbeat yet; each agent's own log follows)\n" + text)
-    sources.append("health.json files, agent logs")
+    text, sources = _fleet(ctx, wanted, about)
+    parts.append(text)
     try:
         spent = ctx.ledger.spent_this_month() if ctx.ledger else 0.0
-        summary = ctx.limits.summary(ctx.registry.fleet()) if ctx.limits else {}
-        parts.append(f"SPEND\nmodel this month: ${spent:.2f}\nevolve: {json.dumps(summary, default=str)[:800]}")
+        line = f"SPEND\nmodel this month: ${spent:.2f}"
+        if "spend" in about or "builds" in about:
+            summary = ctx.limits.summary(ctx.registry.fleet()) if ctx.limits else {}
+            line += f"\nevolve: {json.dumps(summary, default=str)[:800]}"
+        parts.append(line)
     except Exception:  # noqa: BLE001
         pass
-    if any(w in q for w in ("ship", "changelog", "deployed", "released", "week", "changed")):
-        text, _ = _changelogs(ctx)
+    if "changes" in about:
+        text, files = _changelogs(ctx, wanted)
         parts.append("CHANGELOGS\n" + text)
-        sources.append("CHANGELOG.md files")
-    if any(w in q for w in ("spend", "cost", "usage", "budget", "money")):
+        sources.append("CHANGELOG.md files" if len(files) != 1 else files[0])
+    if "spend" in about:
         sources.append("logs/usage.jsonl, state.json")
-    if any(w in q for w in ("run", "triumvirate", "build", "escalat")):
+    if "builds" in about:
         log_path = Path(ctx.settings.evolve_log)
         parts.append("EVOLVE LOG\n" + _tail(log_path, 15))
-        sources.append(str(log_path))
-    if any(w in q for w in ("queue", "proposal", "tier", "why", "waiting", "approve", "idea", "pending")):
+        sources.append(f"logs/{log_path.name}")
+    if "proposals" in about:
         parts.append("PROPOSALS\n" + (_queue(ctx) or "(none yet)"))
-        sources.append(queue_dir)
+        sources.append("the proposals")
+    if before:
+        parts.append(f"JUST BEFORE THIS\nowner: {before[:200]}\nyou: {reply[:400]}")
     text = redact("\n\n".join(parts))[:MAX_CONTEXT]
     return text, "Source: " + "; ".join(dict.fromkeys(sources))
 
@@ -178,4 +235,8 @@ def answer(question: str, ctx: Any) -> str:
     except Exception as exc:  # noqa: BLE001
         log.warning("chat answer failed: %s", type(exc).__name__)
         return "I couldn't reach the model just now; try again shortly. " + source
+    try:
+        ctx.last_talk = (time.monotonic(), question, reply.strip())
+    except AttributeError:                      # a context that takes no new fields: follow-up questions stand alone
+        pass
     return f"{reply.strip()}\n{source}"
