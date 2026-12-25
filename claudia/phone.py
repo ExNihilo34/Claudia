@@ -213,9 +213,10 @@ def _proposal(p: dict, s: Any) -> dict:
     offered, note = [a for a in core.actions(p, s.job_cap) if a.key in FROM_PHONE], ""
     if agent.lower() in OWN_APP_ONLY and any(a.key == "deploy" for a in offered):
         offered, note = [a for a in offered if a.key != "deploy"], f"{agent} handles real money, so it is switched on in Claudia's window on the PC."
+    note = note or core.ahead(p, s).warn
     return {"id": str(p.get("id")), "agent": agent, "change": str(p.get("change") or ""), "problem": str(p.get("problem") or ""),
             "gain": str(p.get("expected_gain") or ""), "tier": tier if isinstance(tier, int) and not isinstance(tier, bool) else None, "tier_words": core.TIER_WORDS.get(p.get("tier"), "Not scored yet"),
-            "status": status, "status_words": core.STATUS_WORDS.get(status, status), "tone": core.STATUS_TONE.get(status, "muted"),
+            "status": status, "status_words": core.status_words(p, s), "tone": core.STATUS_TONE.get(status, "muted"),
             "created": str(p.get("created") or p.get("created_at") or ""), "note": note, "actions": [a.key for a in offered if a.key in FIRST_ACTIONS],
             "choices": [{"key": a.key, "label": a.label, "says": a.says, "primary": a.primary, "danger": a.danger} for a in offered]}
 

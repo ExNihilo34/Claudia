@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 62: 4.61.0, before you say yes (2026-12-24)
+
+**Seen** in the code that starts builds: a build that did not fit into the week's money was marked as failed, and the owner had to
+find out why and approve again. **Design.** Small print under the steps of a proposal, and a sentence with the usual time and
+price. **Improvement.** It waits for room and says until when. **Checks (PASS).** 23 new tests; looked at in light 100 % at 1200 x
+820 with a full week and in dark 130 % at 1000 x 820.
+
 ## Run 61: 4.60.0, find what happened (2026-12-24)
 
 **Seen** by damaging the builder's files 834 times: one bad line in its cost record broke the whole Builder page, and a cost

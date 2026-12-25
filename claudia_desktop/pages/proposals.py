@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QBoxLayout, QButtonGroup, QLineEdit, QVBoxLayout, 
 
 from claudia import experience
 
+from .. import core
 from ..core import (FINISHED, MODE_WORDS, MOVING, STATUS_TONE, STATUS_WORDS, TIER_WORDS, WAITING, Action, Snapshot, actions, local, money)
 from ..theme import T
 from ..widgets import (Banner, BeforeAfter, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Status, Steps, ask_choice, ask_money, ask_text, button,
@@ -18,6 +19,9 @@ from . import Page
 from .builder import STAGE_KEYS, STAGE_WORDS, STAGES
 
 STEPS = ["Idea", "Scored", "Approved", "Built", "Switched on", "Measured"]
+STEP_WORDS = ["Written down by an agent, by Claudia or by you.", "Claudia weighs the gain, the work and the risk.", "Nothing is built before you say yes.",
+              "A new version beside the old one, with its tests. The agent goes on running.", "The agent restarts on the new version. A backup is made first, and the old version is one click away.",
+              "The agent's own numbers, a week before against a week after."]
 AT = {"new": 0, "awaiting_certification": 0, "triaged": 1, "awaiting_approval": 2, "approved": 3, "building": 3, "escalated": 3, "built": 4,
       "deploying": 4, "shipped": 5, "measured": 6, "rolled_back": 5, "rejected": 2, "refused": 2, "expired": 1}
 FILTERS = [("waiting", "Waiting for you", WAITING), ("moving", "On their way", MOVING), ("done", "Finished", FINISHED), ("all", "All", ())]
@@ -89,8 +93,10 @@ class ProposalsPage(Page):
         lay.addLayout(row(self.shape, self.name, gap=8))
         lay.itemAt(0).layout().setStretch(1, 1)
         lay.addWidget(self.change)
-        self.steps = Steps(STEPS)
+        self.steps = Steps(STEPS, STEP_WORDS)
         lay.addWidget(self.steps)
+        self.ahead = label("", "muted")
+        lay.addWidget(self.ahead)
         self.notes = QVBoxLayout()
         self.fixed, self._fixed_of = Banner("", "info"), ""
         self.notes.setSpacing(T.px(6))
@@ -169,7 +175,7 @@ class ProposalsPage(Page):
             if q and q not in " ".join(str(p.get(k, "")) for k in ("id", "target_agent", "change", "problem", "author", "status")).lower():
                 continue
             st = str(p.get("status"))
-            rows.append(Item(p["id"], f"{p.get('target_agent', '?')}: {STATUS_WORDS.get(st, st)}", str(p.get("change") or ""), local(p.get("created_at"), "%b %d"),
+            rows.append(Item(p["id"], f"{p.get('target_agent', '?')}: {core.status_words(p, self.app.snap)}", str(p.get("change") or ""), local(p.get("created_at"), "%b %d"),
                              STATUS_TONE.get(st, "muted")))
         self.list.show_items(rows)
         if q:
@@ -226,7 +232,8 @@ class ProposalsPage(Page):
         going = [r for r in self.app.desk.requests if r.open and self.pid in r.text]
         held = bool(self.app.held and self.pid in self.app.held[0])
         past = self._book().alike(p)
-        sig = (held, repr(p), repr(past), s.claudia.ready, s.claudia.reason if not s.claudia.ready else "", len(going))
+        ahead = core.ahead(p, s)
+        sig = (held, repr(p), repr(past), ahead, s.claudia.ready, s.claudia.reason if not s.claudia.ready else "", len(going))
         if sig == self._drawn:
             return
         focused = self.focusWidget().accessibleName() if self.focusWidget() and self.buttons.isAncestorOf(self.focusWidget()) else ""
@@ -234,10 +241,14 @@ class ProposalsPage(Page):
         st, tier, agent = str(p.get("status")), p.get("tier"), p.get("target_agent", "?")
         tone = STATUS_TONE.get(st, "muted")
         self.shape.set(tone)
-        self.name.setText(f"{agent}, {STATUS_WORDS.get(st, st).lower()}, asked for by {p.get('author') or 'unknown'}")
+        self.name.setText(f"{agent}, {core.status_words(p, s).lower()}, asked for by {p.get('author') or 'unknown'}")
         self.change.setText(str(p.get("change") or "(no description)"))
-        self.steps.set(AT.get(st, 0), {"escalated": "bad", "rejected": "muted", "refused": "warn", "expired": "muted", "rolled_back": "warn"}.get(st, "accent"))
+        self.steps.set(AT.get(st, 0), {"escalated": "bad", "rejected": "muted", "refused": "warn", "expired": "muted", "rolled_back": "warn"}.get(st, "accent"), ahead.notes)
+        self.ahead.setText(ahead.words)
+        self.ahead.setVisible(bool(ahead.words))
         clear(self.notes)
+        if ahead.warn:
+            self.notes.addWidget(Banner(ahead.warn, "warn"))
         run = next((r for r in s.runs if p.get("run_id") and r["run_id"] == p["run_id"]), None)
         if st == "escalated":
             why = (run or {}).get("escalation") or next((h.get("note") for h in reversed(p.get("history") or []) if h.get("to") == "escalated"), "")

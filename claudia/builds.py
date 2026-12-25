@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from statistics import median
 
 from claudia import files
-from claudia.fleet import read_json
+from claudia.fleet import parse_ts, read_json
 
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 
@@ -165,9 +166,47 @@ def runs(runs_dir: Path, home: Path | None = None, limit: int = 30) -> list[dict
         esc = st.get("escalation") if isinstance(st.get("escalation"), dict) else {}
         out.append({"run_id": rid, "agent": str(spec.get("name") or "?"), "version": str(spec.get("version") or ""),
                     "status": str(st.get("status") or "?"), "stage": str(st.get("stage") or ""),
-                    "cost": cost_by_run.get(rid), "release_dir": str(st.get("release_dir") or ""),
+                    "cost": cost_by_run.get(rid), "minutes": _minutes(st), "release_dir": str(st.get("release_dir") or ""),
                     "escalation": str(esc.get("reason") or "") if st.get("status") == "escalated" else ""})
     return out
+
+
+def _minutes(st: dict) -> float | None:
+    """How long a build took, from its start to the end of its last step."""
+    ends = [parse_ts(h.get("ended")) for h in st.get("history") or [] if isinstance(h, dict)] if isinstance(st.get("history"), list) else []
+    start, ends = parse_ts(st.get("created")), [e for e in ends if e]
+    took = (max(ends) - start).total_seconds() / 60 if start and ends else 0
+    return took if took > 0 else None
+
+
+def usual(recent: list[dict], agent: str = "", most: int = 10) -> dict:
+    """What a finished build typically takes: {count, whose, usd, dearest, minutes}; {} when none finished for money yet.
+    Goes by the agent's own builds when there are at least three of them, else by all. recent: the rows of runs()."""
+    done = [r for r in recent if r["status"] in ("done", "released") and isinstance(r.get("cost"), (int, float)) and r["cost"] > 0]
+    own = [r for r in done if r["agent"].lower() == agent.lower()]
+    rows = (own if len(own) >= 3 else done)[:most]
+    if not rows:
+        return {}
+    took = [r["minutes"] for r in rows if r.get("minutes")]
+    return {"count": len(rows), "whose": agent if len(own) >= 3 else "", "usd": median(r["cost"] for r in rows), "dearest": max(r["cost"] for r in rows),
+            "minutes": median(took) if took else None}
+
+
+def lasting(minutes: float | None) -> str:
+    """"40 min", "1 h 30 min", "3 h": as exact as a guess can be."""
+    if not minutes:
+        return ""
+    m = max(5, 5 * round(minutes / 5)) if minutes < 180 else 60 * round(minutes / 60)
+    return " ".join(x for x in (f"{m // 60} h" if m >= 60 else "", f"{m % 60} min" if m % 60 else "") if x)
+
+
+def usual_words(u: dict) -> str:
+    """"about 40 min and $2.10, going by the last 3 finished builds"."""
+    if not u:
+        return ""
+    n, long = u["count"], lasting(u["minutes"])
+    of = f" of {u['whose']}" if u["whose"] else ""
+    return f"about {f'{long} and ' if long else ''}${u['usd']:.2f}, going by the last {f'{n} finished builds' if n > 1 else 'finished build'}{of}" + (f"; the dearest was ${u['dearest']:.2f}" if n > 1 else "")
 
 
 def lessons(home: Path) -> list[dict]:

@@ -209,10 +209,24 @@ def _measure_note(p: Proposal, registry: Any) -> str:
     return f"can't be measured after shipping: {p.target_agent} has no data for this metric ({have})"
 
 
-def _post(p: Proposal, messenger: Any, channel_id: int | None, note: str = "") -> None:
+def _usual_build(p: Proposal, config_dir: Path | None) -> str:
+    """What a yes will probably take, going by the builds that finished (4.61.0). A help, never a condition."""
+    from . import builds, files
+    try:
+        toml = _claudia_toml(config_dir)
+        home = toml.parent.parent
+        where = str((files.toml(toml).get("paths") or {}).get("triumvirate_runs_dir") or "") if toml.exists() else ""
+        return builds.usual_words(builds.usual(builds.runs(Path(where) if where else home.parent / "Triumvirate_runs", home, 60), p.target_agent))
+    except Exception as exc:  # noqa: BLE001
+        log.debug("no word about what a build takes: %s", type(exc).__name__)
+        return ""
+
+
+def _post(p: Proposal, messenger: Any, channel_id: int | None, note: str = "", config_dir: Path | None = None) -> None:
     if messenger is None:
         return
-    text = render_card(p) + (f" | your note about {p.target_agent}: {_one_line(note, 200)}" if note else "")
+    usual = _usual_build(p, config_dir) if p.status == "awaiting_approval" else ""
+    text = render_card(p) + (f" | a build takes {usual}" if usual else "") + (f" | your note about {p.target_agent}: {_one_line(note, 200)}" if note else "")
     messenger.post_card(p.id, text, channel_id)
     if p.status != "awaiting_approval":
         messenger.update_card(p.id, text, final=True)
@@ -283,7 +297,7 @@ def triage_proposal(
         where = f" (locked path {_one_line(locked_path, 120)})" if locked_path else ""
         p.set_status("refused", f"Tier 3, locked{where}: {reason}", now=now)
         store.save(p)
-        _post(p, messenger, channel_id, note)
+        _post(p, messenger, channel_id, note, config_dir)
         if messenger is not None:
             messenger.send(channel_id,
                            f"Refused {p.id} ({p.target_agent}): Tier 3 - locked{where}: {_one_line(reason, 200)}. "
@@ -306,7 +320,7 @@ def triage_proposal(
     else:
         p.set_status("awaiting_approval", f"Tier {tier}: {reason}", now=now)
     store.save(p)
-    _post(p, messenger, channel_id, note)
+    _post(p, messenger, channel_id, note, config_dir)
     return p
 
 

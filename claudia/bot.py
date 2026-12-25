@@ -233,13 +233,35 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
     if ctx.limits.frozen() or ctx.limits.in_flight() or ctx.limits.deploys_in_progress():
         return
     for p in ctx.store.by_status("approved"):
-        if ctx.state.is_blocked(p.target_agent):
+        if ctx.state.is_blocked(p.target_agent) or _waits_for_room(p, ctx, now):
             continue
         # The build (10-40 min) and the deploy's heartbeat wait (up to 15 min) run in their own thread, so
         # certification expiry, Scribe, triage, reminders and measurement keep their 60 s rhythm meanwhile.
         # The in_flight gate above keeps it to one job at a time.
         ctx.spawn(lambda p=p: _run_evolve(p, ctx), f"evolve-{p.id}")
         break
+
+
+WAIT_AT_MOST = timedelta(days=14)
+
+
+def _waits_for_room(p: Any, ctx: Context, now: datetime) -> bool:
+    """4.61.0: an approved build that does not fit into this week's limits waits and starts by itself. Before, it was stopped
+    as failed and the approval was lost. The limits stay exactly as they are, and the owner is told once."""
+    ask = getattr(ctx.limits, "waits", None)
+    try:
+        got = ask(p.target_agent) if ask else None
+    except Exception:  # noqa: BLE001 - the start itself checks everything again
+        log.exception("could not tell whether %s has to wait", p.id)
+        return False
+    said = getattr(p, "approval", None)
+    since = parse_ts(said.get("at")) if isinstance(said, dict) else None
+    if not got or (since is not None and now - since > WAIT_AT_MOST):
+        return False
+    until, why = got
+    ctx.say(f"{p.id} ({p.target_agent}) is approved and waits: {why}. It starts by itself about {until.astimezone():%a, %b} {until.astimezone().day}. "
+            f"!reject {p.id} takes it back.", key=f"evolve-waits-{p.id}")
+    return True
 
 
 def _run_evolve(p: Any, ctx: Context) -> None:

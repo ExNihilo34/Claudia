@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import aftercare, builds, changes, emergency, files, find, fleet, inbox, link, one, ownernote, quiet, restarts, telemetry, uptime, vault
+from claudia import aftercare, builds, changes, emergency, files, find, fleet, inbox, limits, link, one, ownernote, quiet, restarts, telemetry, uptime, vault
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -166,6 +166,8 @@ class Snapshot:
     month_cap: float | None = None
     evolve_week_usd: float = 0.0
     evolve_cap: float | None = None
+    evolve_history: list = field(default_factory=list)      # the builds of the last weeks: {ts, agent, cost}
+    per_agent: int = 2                                      # builds of one agent in 7 days, as the owner set it
     job_cap: float | None = None
     days: list[tuple[str, float]] = field(default_factory=list)      # Claudia's own spend per day, oldest first
     purposes: list[tuple[str, float]] = field(default_factory=list)  # this month, largest first
@@ -297,7 +299,7 @@ class Reader:
         s.space = part("the room on the disk", lambda: vault.room(self.backups_dir()), None)
         s.deploys = part("the deploy record", lambda: self.cached("deploys", [home / "evolve" / "deploys.json"], self._deploys), [])
         cfg = part("claudia.toml", lambda: self.cached("cfg", [home / "config" / "claudia.toml"], self._limits), {})
-        s.month_cap, s.evolve_cap, s.job_cap = cfg.get("month"), cfg.get("week"), cfg.get("job")
+        s.month_cap, s.evolve_cap, s.job_cap, s.per_agent = cfg.get("month"), cfg.get("week"), cfg.get("job"), cfg.get("agent", 2)
         s.month_usd, s.days, s.purposes, s.free_calls = part("the spending record", lambda: self.cached(
             f"usage{now:%Y-%m-%d}", [home / "logs" / "usage.jsonl"], lambda: self._usage(now)), (0.0, [], [], 0))
         s.writer = part("the .env file", lambda: self.cached("writer", [home / ".env"], self._writer), "claude")
@@ -306,9 +308,10 @@ class Reader:
         s.worth = part("what the builds cost", lambda: builds.worth(home, s.runs), {})
         state = read_json(home / "state.json", {})
         history = state.get("evolve_history") if isinstance(state, dict) else None
+        s.evolve_history = [e for e in history if isinstance(e, dict)] if isinstance(history, list) else []
         since = now - timedelta(days=7)
         s.evolve_week_usd = part("this week's build spend", lambda: sum(
-            float(e.get("cost") or 0) for e in (history if isinstance(history, list) else []) if isinstance(e, dict) and (parse_ts(e.get("ts")) or since) > since), 0.0)
+            float(e.get("cost") or 0) for e in s.evolve_history if (parse_ts(e.get("ts")) or since) > since), 0.0)
         return s
 
     def _care(self, agents, s: Snapshot, now: datetime) -> dict[str, aftercare.Care]:
@@ -351,7 +354,7 @@ class Reader:
 
     def _limits(self) -> dict:
         lim = self._toml().get("limits", {})
-        return {"month": lim.get("monthly_model_cap_usd"), "week": lim.get("weekly_evolve_budget_usd"), "job": lim.get("job_cap_usd")}
+        return {"month": lim.get("monthly_model_cap_usd"), "week": lim.get("weekly_evolve_budget_usd"), "job": lim.get("job_cap_usd"), "agent": lim.get("evolves_per_agent_per_week", 2)}
 
     def _path(self, key: str, default: str) -> Path:
         try:
@@ -541,6 +544,53 @@ class Action:
     danger: bool = False
     needs: str = ""        # "" | "text" | "usd" | "mode": asked for in a dialog first
     expect: tuple[str, ...] = ()     # statuses that prove it happened
+
+
+@dataclass(frozen=True)
+class Ahead:
+    """What comes after a yes: a few words under each step still to come, a sentence, and what may get in the way."""
+    notes: tuple[str, ...] = ("",) * 6
+    words: str = ""
+    warn: str = ""
+
+
+def waits(p: dict, s: Snapshot) -> tuple[datetime, str] | None:
+    """Until when an approved build, or one about to be approved, has to wait for room in the week's limits."""
+    if s.job_cap is None or s.evolve_cap is None or p.get("status") not in WAITING[:1] + ("approved",):
+        return None
+    try:
+        return limits.wait_for_room(s.evolve_history, str(p.get("target_agent") or ""), float(s.job_cap), float(s.evolve_cap), int(s.per_agent),
+                                    datetime.fromtimestamp(s.at, timezone.utc))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def status_words(p: dict, s: Snapshot) -> str:
+    st = str(p.get("status"))
+    return "Approved, waits for room" if st == "approved" and waits(p, s) else STATUS_WORDS.get(st, st)
+
+
+def ahead(p: dict, s: Snapshot) -> Ahead:
+    st, agent = str(p.get("status")), str(p.get("target_agent") or "")
+    if p.get("tier") == 3 or st not in ("new", "awaiting_certification", "triaged", "awaiting_approval", "approved", "building", "built", "deploying", "shipped"):
+        return Ahead()
+    since = parse_ts(p.get("deployed_at")) if st == "shipped" else None
+    known = since.astimezone() + timedelta(days=7) if since else None
+    last = f"{known:%b} {known.day}" if known else "a week later"
+    if st in ("built", "deploying", "shipped"):
+        return Ahead(("", "", "", "", "backup first" if st == "built" else "", last))
+    usual = builds.usual(s.runs, agent)
+    notes = ("", "", "you decide" if st != "building" and st != "approved" else "", builds.lasting(usual.get("minutes")), "by herself" if p.get("tier") in (0, 1) else "you decide", last)
+    wait, warn = waits(p, s), ""
+    if wait:
+        day = wait[0].astimezone()
+        warn = f"{'It is approved and waits' if st == 'approved' else 'After your yes it waits'} for room: {wait[1]}. It starts by itself about {day:%A, %B} {day.day}."
+        notes = notes[:3] + (f"from {day:%b} {day.day}",) + notes[4:]
+    if not usual:
+        return Ahead(notes, "No build has finished yet, so there is no telling what one takes." if st == "awaiting_approval" else "", warn)
+    left = s.evolve_cap - s.evolve_week_usd if s.evolve_cap is not None else None
+    words = f"A build takes {builds.usual_words(usual)}." + (f" {money(max(0.0, left))} of this week's {money(s.evolve_cap)} is left." if left is not None else "")
+    return Ahead(notes, words, warn)
 
 
 def actions(p: dict, job_cap: float | None = None) -> list[Action]:

@@ -944,6 +944,7 @@ class Steps(QWidget):
         super().__init__()
         self.names, self.at, self.tone = names, 0, "accent"
         self.words = words or [""] * len(names)
+        self.notes: tuple[str, ...] = ()    # small print under the steps that are still to come
         self.focused = 0                    # the step the keyboard is on
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMouseTracking(True)
@@ -955,7 +956,8 @@ class Steps(QWidget):
 
     def _words_of(self, i: int) -> str:
         state = "done" if i < self.at else "now" if i == self.at else "still to come"
-        return f"{self.names[i]}: {state}." + (f" {self.words[i]}" if self.words[i] else "")
+        note = self.notes[i] if i < len(self.notes) and self.notes[i] else ""
+        return f"{self.names[i]}: {state}{f', {note}' if note else ''}." + (f" {self.words[i]}" if self.words[i] else "")
 
     def event(self, event) -> bool:  # noqa: N802
         if event.type() == QEvent.Type.ToolTip:
@@ -979,15 +981,17 @@ class Steps(QWidget):
     def _describe_focused(self) -> None:
         self.setAccessibleDescription(self._words_of(self.focused))
 
-    def set(self, at: int, tone: str = "accent") -> None:
-        self.at, self.tone = at, tone
+    def set(self, at: int, tone: str = "accent", notes: tuple[str, ...] = ()) -> None:
+        if bool(any(notes)) != bool(any(self.notes)):
+            self.updateGeometry()
+        self.at, self.tone, self.notes = at, tone, notes
         now = "finished" if at >= len(self.names) else f"now at {self.names[at]}, step {at + 1} of {len(self.names)}" if at >= 0 else "not started"
         self.setAccessibleName("Progress: " + now + (". Use the left and right arrow keys to hear about each step." if self.words and any(self.words) else ""))
         self.setToolTip("Progress: " + now)
         self.update()
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(T.px(300), T.px(26) + QFontMetrics(T.font(12)).height())
+        return QSize(T.px(300), T.px(26) + QFontMetrics(T.font(12)).height() * (2 if any(self.notes) else 1))
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         return QSize(T.px(160), self.sizeHint().height())
@@ -1004,6 +1008,7 @@ class Steps(QWidget):
             p.setPen(QPen(T.colour("accent" if i < self.at else "border"), 2))
             p.drawLine(QPointF(cell * (i + .5) + r + 3, y), QPointF(cell * (i + 1.5) - r - 3, y))
         room = max(fm.horizontalAdvance(x) for x in self.names) <= cell - 6
+        wide = max((fm.horizontalAdvance(x) for x in self.notes), default=0) <= cell - 6
         for i, name in enumerate(self.names):
             c = QPointF(cell * (i + .5), y)
             if i < self.at:
@@ -1028,6 +1033,11 @@ class Steps(QWidget):
                 w = fm.horizontalAdvance(name)
                 x = min(max(0.0, c.x() - w / 2), self.width() - w)
                 p.drawText(QPointF(x, y + r + T.px(6) + fm.ascent()), name)
+            if wide and i < len(self.notes) and self.notes[i]:
+                p.setFont(f)
+                p.setPen(T.colour("accent"))
+                w = fm.horizontalAdvance(self.notes[i])
+                p.drawText(QPointF(min(max(0.0, c.x() - w / 2), self.width() - w), y + r + T.px(6) + fm.height() + fm.ascent()), self.notes[i])
         p.end()
 
 

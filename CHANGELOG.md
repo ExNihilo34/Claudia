@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.61.0-public.1 | 2026-12-24 | Before you say yes: how long it usually takes, what it usually costs, and what comes next. Package version: 4.61.0.
+  - Every step of a proposal that is still to come has its small print: "40 min" under Built, "by herself" or "you decide" under
+    Switched on, the day it is measured. Below it, in a sentence, what builds took lately, the dearest one, and what is left this
+    week. It goes by the agent's own builds once three of them finished. Discord's approval card says the same.
+  - Repaired: an approved build that did not fit into the week's limits was stopped as failed, and your yes was lost. It waits
+    now, says why and from which day it fits, lets others pass, and starts by itself. The limits are exactly as strict as before.
+    After 14 days it stops waiting and tells you. The window says it before you approve, and the iPhone app too.
+  - Pointing at a step of a proposal, or going through them with the arrow keys, says what the step is for.
+  - claudia/builds.py, claudia/limits.py, claudia/bot.py, claudia/triage.py, claudia/phone.py, claudia_desktop/core.py,
+    claudia_desktop/widgets.py, claudia_desktop/pages/proposals.py.
+
 - v4.60.0-public.1 | 2026-12-24 | Ctrl+K finds what happened, by any word of it. Package version: 4.60.0.
   - Type a word or two after Ctrl+K: pages and agents come first as before, then everything that holds the words: each version of
     each agent, each idea and how it ended, what you and Claudia said, and your notes. Newest first, the words marked, and Enter

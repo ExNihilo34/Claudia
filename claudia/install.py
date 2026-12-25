@@ -339,6 +339,7 @@ UPDATE_SUMMARIES = {
     "4.58.0": "a small window with every agent at a glance, always on top, as a list or a strip",
     "4.59.0": "nothing is cut off in a small window or with large words",
     "4.60.0": "Ctrl+K finds what happened: any version, idea, message or note, by a word of it",
+    "4.61.0": "before you approve, how long a build usually takes and what it usually costs; one that does not fit into the week waits for room",
 }
 
 

@@ -53,6 +53,35 @@ class LimitError(Exception):
     """An action was refused by a hard limit. The message is meant for the owner."""
 
 
+def wait_for_room(history: Any, agent: str, cap: float, budget: float, per_agent: int, now: datetime) -> tuple[datetime, str] | None:
+    """4.61.0: (when a build of this agent fits into the last 7 days again, why it does not now); None when it fits, or never will.
+    history: the rows of state.json's evolve_history. The limits themselves are kept by check_evolve."""
+    from .fleet import parse_ts
+    if per_agent <= 0:
+        return None
+    rows = []
+    for e in history if isinstance(history, list) else []:
+        ts = parse_ts(e.get("ts")) if isinstance(e, dict) else None
+        if ts is None or ts < now - WEEK:
+            continue
+        cost = e.get("cost")
+        cost = float(cost) if isinstance(cost, (int, float)) and math.isfinite(cost) and cost > 0 else 0.0
+        rows.append((ts, cost, str(e.get("agent", "")).lower()))
+    rows.sort()
+    waits = []
+    own = [r[0] for r in rows if r[2] == agent.lower()]
+    if len(own) >= per_agent:
+        waits.append((own[len(own) - per_agent] + WEEK, f"{agent} had {len(own)} build{'' if len(own) == 1 else 's'} in the last 7 days, and {per_agent} is the limit"))
+    free = left = budget - sum(r[1] for r in rows)
+    if left + _EPS < cap <= budget + _EPS:
+        for ts, cost, _agent in rows:
+            free += cost
+            if cap <= free + _EPS:
+                waits.append((ts + WEEK, f"a build may cost up to ${cap:.2f}, and ${max(0.0, left):.2f} of the ${budget:.2f} for 7 days is left"))
+                break
+    return max(waits) if waits else None
+
+
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -360,6 +389,10 @@ class Limits:
                 f"Refused: a ${cap:.2f} job would exceed this month's build cap "
                 f"(${remaining:.2f} of ${self.monthly_model_cap:.2f} left)."
             )
+
+    def waits(self, agent: str) -> tuple[datetime, str] | None:
+        """4.61.0: until when, and why, an approved build of this agent has to wait for room in the last 7 days."""
+        return wait_for_room(self.state.evolves_since(self.week_start()), agent, self.per_job_cap, self.weekly_budget, self.per_agent_weekly, self.now())
 
     def check_evolve(self, agent: str, cap_usd: float) -> None:
         """Raise LimitError unless a new Evolve job for agent with this cap is allowed now."""
