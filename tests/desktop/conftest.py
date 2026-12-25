@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 
 import pytest
@@ -68,9 +69,30 @@ def home(tmp_path):
     return demo.build(tmp_path / "Fleet")
 
 
+class Engine(demo.Engine):
+    """Told not to listen any more, it first ends the round it is in. Otherwise a last heartbeat can follow what the test wrote."""
+
+    def __init__(self, *a, **k):
+        self.round = threading.RLock()
+        super().__init__(*a, **k)
+
+    @property
+    def listening(self):
+        return self._listening
+
+    @listening.setter
+    def listening(self, on):
+        with self.round:
+            self._listening = on
+
+    def tick(self):
+        with self.round:
+            super().tick()
+
+
 @pytest.fixture
 def engine(home):
-    e = demo.Engine(home, step_s=0.02)
+    e = Engine(home, step_s=0.02)
     yield e
     e.stop()
 
