@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 59: 4.58.0, the small window (2026-12-24)
+
+**Seen**: to know how the agents are, the whole window had to come to the front. **Design.** A list 240 pixels wide, or a strip 45
+pixels high. **Improvement.** A glance is enough; one click leads to the detail. **Checks (PASS).** 5 new tests; looked at as a list
+and as a strip in dark and in light 130 %.
+
 ## Run 58: 4.57.0, the owner's note (2026-12-24)
 
 **Seen**: wishes such as "leave the shopping list alone" had to be said again with every request, and an idea that went against

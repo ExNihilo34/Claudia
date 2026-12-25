@@ -161,6 +161,7 @@ class Palette(QDialog):
                 Item("x2", "Emergency stop", "Zapp and Meowth", data=lambda: a.pages["fleet"].stop_all()),
                 Item("x3", "Plan a new agent", "Builder", data=lambda: (a.go("builder"), a.pages["builder"].ask())),
                 Item("x13", "Check this computer", "Python, disk, messages, start with Windows, iPhone", data=lambda: (a.go("tools"), a.pages["tools"].check_computer())),
+                Item("x15", "Small window", "Every agent at a glance, always on top, Ctrl+M", data=a.small_window),
                 Item("x7", "Workshop", "Agents that are still being made", data=lambda: a.go("builder", "workshop")),
                 Item("x9", "Today, hour by hour", "History", data=lambda: a.go("history", "today")),
                 Item("x8", "Backups", "History", data=lambda: a.go("history", "backups")),
@@ -211,6 +212,7 @@ class Window(QMainWindow):
         self.setMinimumSize(640, 480)
         self._closing = self._quitting = False
         self.tray = Tray(self)
+        self.mini = None                              # the small window, while it is open
         self.held: tuple[str, str] | None = None
         self.hold = QTimer(self)
         self.hold.setSingleShot(True)
@@ -231,6 +233,8 @@ class Window(QMainWindow):
         self.poller = QTimer(self)
         self.poller.timeout.connect(self._poll)
         if refresh:
+            if isinstance(self.ui.get("mini"), dict) and self.ui["mini"].get("on"):
+                QTimer.singleShot(0, lambda: self.mini or self._closing or self.small_window(True))
             self.refresh()
             self.tick.start(REFRESH_MS)
             self.poller.start(500)
@@ -323,6 +327,7 @@ class Window(QMainWindow):
         key("Ctrl+S", lambda: self.pages["settings"].save() if self.current == "settings" else None)
         key("Ctrl+Z", self.undo)
         key("Ctrl+J", self.next_need)
+        key("Ctrl+M", self.small_window)
         key("F1", self.shortcuts)
         for seq, step in (("Ctrl++", 1), ("Ctrl+=", 1), ("Ctrl+-", -1)):
             key(seq, lambda step=step: self._zoom(step))
@@ -373,6 +378,7 @@ class Window(QMainWindow):
         s = Sheet(self, "Keyboard shortcuts", ok="Close", cancel="")
         s.body.addWidget(Facts([("Go anywhere", "Ctrl+K"), ("Pages", "Ctrl+1 to Ctrl+9"), ("Search this page", "Ctrl+F"), ("Next and last trouble in a log", "F3, Shift+F3"), ("Request a change", "Ctrl+N"),
                                 ("The next thing that needs you", "Ctrl+J"),
+                                ("The small window, always on top", "Ctrl+M"),
                                 ("Emergency stop", "Ctrl+Shift+S"), ("Take back a rejection", "Ctrl+Z"), ("Read everything again", "F5"), ("Larger, smaller, normal text", "Ctrl++  Ctrl+-  Ctrl+0"),
                                 ("Save settings", "Ctrl+S"), ("Back to the list, in a small window", "Esc"), ("This list", "F1")]))
         s.exec()
@@ -439,7 +445,24 @@ class Window(QMainWindow):
             self._remember()
         self.pages[self.current].show_snapshot(s)
         self.update_counts()
+        if self.mini:
+            self.mini.show_snapshot(s)
         self.tray.look(s)
+
+    def small_window(self, on: bool | None = None, again: bool = False) -> None:
+        """Ctrl+M: every agent at a glance, always on top. The same again takes it away. `again`: draw the open one anew."""
+        from .mini import Mini
+        old, self.mini = self.mini, None
+        if old:
+            if not again:
+                old.remember(False)
+            old.hide()
+            old.deleteLater()
+        if again or (old is None if on is None else on):
+            self.mini = Mini(self)
+            self.mini.place()
+            self.mini.show()
+            self.mini.remember(True)
 
     def update_counts(self) -> None:
         s = self.snap
@@ -664,6 +687,9 @@ class Window(QMainWindow):
             QTimer.singleShot(0, lambda: ns.scroll.verticalScrollBar().setValue(at))
         if key == "settings":
             ns.look.setFocus()
+        if self.mini:
+            self.mini.remember(True)
+            self.small_window(again=True)
 
     def keep(self, **kw) -> None:
         self.ui.update(kw)
@@ -705,6 +731,11 @@ class Window(QMainWindow):
         self.flush()                                    # what was being held was still meant
         self.tick.stop()
         self.poller.stop()
+        if self.mini:                                   # it is there again the next time
+            self.mini.remember(True)
+            self.mini.hide()
+            self.mini.deleteLater()
+            self.mini = None
         self.ui["geometry"] = bytes(self.saveGeometry().toBase64()).decode()
         self.ui["closed"] = int(time.time())
         self._remember()

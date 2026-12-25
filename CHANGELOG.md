@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.58.0-public.1 | 2026-12-24 | A small window that stays in sight. Package version: 4.58.0.
+  - Ctrl+M, or "Small window" on the Fleet page and in the tray: every agent at a glance, always on top of what you work in. What
+    is wrong stands first and is said in words, not only in colour.
+  - As a list, or as a strip along the edge of a wide screen. It stays where it was put and is there again the next time.
+  - A click on an agent opens it in the big window. "7 need you" goes to the next one. The emergency stop asks first, as always.
+  - It shows the same look at the files as the big window, so it costs nothing extra, and it never takes the keyboard away.
+  - claudia_desktop/mini.py, claudia_desktop/window.py, claudia_desktop/tray.py, claudia_desktop/pages/fleet.py,
+    tests/desktop/test_small_window.py.
+
 - v4.57.0-public.1 | 2026-12-24 | Your notes about an agent. Package version: 4.57.0.
   - "Add a note…" on an agent's page: what Claudia should keep in mind, in your words, such as "Nothing new for Key before
     January". It stands under the agent, among the facts of its proposals, and beside a new request.

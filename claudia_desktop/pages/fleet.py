@@ -82,6 +82,8 @@ class FleetPage(Page):
         self._drawn: tuple | None = None
         self.wide = False                             # room for two columns, and for the newest lines of the log
         self.stop = button("Emergency stop", self.stop_all, "stop", "Stops Zapp and Meowth at once. Sells nothing.  Ctrl+Shift+S")
+        self.small = button("Small window", lambda: self.app.small_window(), "quiet", "Every agent at a glance, always on top of what you work in.  Ctrl+M")
+        self.head.addWidget(self.small, 0, Qt.AlignmentFlag.AlignTop)
         self.head.addWidget(self.stop, 0, Qt.AlignmentFlag.AlignTop)
 
         self.updated = Banner("", "accent", "What's new", self.show_whats_new)

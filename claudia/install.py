@@ -336,6 +336,7 @@ UPDATE_SUMMARIES = {
     "4.55.0": "the newest lines of the log on a wide screen, and a conversation in a readable column",
     "4.56.0": "a Disk tab that shows what each agent takes and which old versions do not run any more",
     "4.57.0": "your own note about each agent, which goes along with every answer, score and build",
+    "4.58.0": "a small window with every agent at a glance, always on top, as a list or a strip",
 }
 
 

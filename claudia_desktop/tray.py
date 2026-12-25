@@ -29,6 +29,7 @@ class Tray(QObject):
             self.icon = QSystemTrayIcon(app_icon(), self)
             self.menu = QMenu()
             self.menu.addAction("Open Claudia", self.open)
+            self.menu.addAction("Small window", self.app.small_window)
             self.menu.addAction("Emergency stop\u2026", lambda: (self.open(), self.app.pages["fleet"].stop_all()))
             self.menu.addSeparator()
             self.menu.addAction("Quit", self.app.quit)
