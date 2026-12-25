@@ -250,7 +250,7 @@ def view_agent(s: Any, name: str) -> dict | None:
 
 def view_messages(home: Path, limit: int, proposals: Any = ()) -> dict:
     return {"messages": [{"key": f"{r.get('ts')}-{_hash(str(r['text']))[:8]}", "at": str(r.get("ts") or ""), "who": str(r.get("who") or "claudia"), "text": (saying.in_words if r.get("who") == "owner" else saying.with_names)(r["text"], proposals)}
-                         for r in inbox.said(home, limit)]}
+                         for r in inbox.lately(home, limit)]}
 
 
 def view_stops(home: Path, now: datetime) -> dict:

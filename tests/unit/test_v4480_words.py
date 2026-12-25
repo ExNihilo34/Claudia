@@ -86,7 +86,7 @@ def test_the_phone_reads_words_too_and_is_named(tmp_path):
         def say(self, *a, **k):
             pass
     inbox.process(Ctx(), home, run_command=lambda text, owner, ctx: "done", run_question=lambda t, c: "")
-    row = next(r for r in inbox.said(home, 10) if r.get("who") == "owner" and "approve" in r["text"])
+    row = next(r for r in inbox.lately(home, 10) if r.get("who") == "owner" and "approve" in r["text"])
     assert row["device"] == "iPhone" and row["text"].startswith("!approve"), "the record keeps what was sent"
     assert any(m["text"].startswith("Approve. NineS: ") for m in phone.view_messages(home, 10, P)["messages"])
 

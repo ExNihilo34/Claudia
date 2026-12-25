@@ -335,7 +335,7 @@ class SettingsPage(Page):
             return "on" if value else "off"
         if f.kind == "choice":
             return next((words for v, words in f.choices if v == value), str(value) or "blank")
-        if f.kind in ("int", "float"):
+        if f.kind in ("int", "float") and isinstance(value, (int, float)):
             return f"${value:,.2f}" if f.unit == "$" else f"{value:,g}"
         return (f"{str(value)[:38]}…" if len(str(value)) > 39 else str(value)) or "blank"
 

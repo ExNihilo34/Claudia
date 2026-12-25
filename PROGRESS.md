@@ -2,6 +2,38 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 77, final review: 4.76.1, the final review (2026-12-25)
+
+No new features after midnight. **Repairs**: see CHANGELOG. **New checks**: Python 3.15, the Windows version of Python under Wine 9, a font
+as wide as Segoe UI, the real window on the Windows version of Qt under Wine, the older Claudia app of Fleet Apps 1.6.1 on the new code, random clicks on a fleet with damaged files, and a bot that
+ran from start to stop without a network.
+
+**Coverage of the final candidate** (Linux with Python 3.11, 3.13 and 3.15; Windows Python 3.15 under Wine; a made-up fleet; no keys, no network)
+
+| Workflow | Action and expected result | Status | Evidence |
+| --- | --- | --- | --- |
+| Every page and tab draws | 640x480 to 3440x1440, words at 100 to 175 %, light, dark, high contrast; nothing cut off | PASS | tests/desktop/test_window.py, test_nothing_cut_off.py, pictures looked at |
+| Keyboard, focus, names | all pages by keyboard; every control has a name; Ctrl+1 to 9, Ctrl+K | PASS | tests/desktop |
+| Colours | text 4.5:1, shapes 3:1 in every look | PASS | tests/desktop/test_theme.py |
+| Decide | approve, reject, switch on, with the question first; "no" changes nothing | PASS | tests/desktop/test_window.py |
+| Ask | a question, a command, a file for reading; answers come back once, never twice | PASS | tests/desktop, tests/unit/test_v31_inbox.py |
+| Build | practice conversation to finished agent; stop, resume, plan, costs | PASS | tests/builder, tests/desktop |
+| Workshop | a new agent from its shell.json to moving in | PASS | tests/unit, tests/desktop |
+| Settings | one line changes, zip first, old settings back; Windows line ends | PASS | tests/desktop/test_settings_files.py, tests/unit/test_v4761_review.py |
+| Emergency stop | works with Claudia off; a second one works when the first fails | PASS on made-up agents | tests/unit, tests/desktop |
+| Real stop of a real agent | not done, on purpose | UNTESTED | |
+| Backups | make, check, compare, restore beside; damaged and hostile zips refused | PASS | tests/unit |
+| Bot | starts, runs all her rounds, refuses a second one, restarts, stops | PASS without Discord | run by hand on a made-up fleet |
+| Phone line | pairing, limits, refusal of strangers; 50,000 random calls | PASS on this computer | tests/unit |
+| Damaged files | 4,000 rounds of random damage and clicks | PASS after two repairs | tests/unit/test_v4761_review.py |
+| Command line, Discord commands, Fleet Apps | as in 3.4.1 | PASS | tests/acceptance, tests/unit; the older app opened on every page |
+| Real Windows: notifications, tray, screen reader, taskbar, start with Windows, contrast theme, firewall button | needs a Windows computer | UNTESTED | |
+| Real models, Oracle, Discord, iPhone | needs keys and devices | UNTESTED | |
+
+**Measured** (this machine, 4 cores, a made-up fleet): from the start of the window to the first full page 566 ms (median of 11, 559 to
+758); one change of page 6.6 ms (median of 396, 95 % under 79 ms); one answer to the phone 1.0 ms (median of 34,676, 95 % under 4.1 ms);
+memory of the window 135 to 139 MB over 1,616 page changes, of the bot 37 MB, level over 6,813 simulated minutes.
+
 ## Run 77: 4.76.0, a saved setting that does not hold yet is said (2026-12-24)
 
 **Seen**: "saved" sounded like "in force"; for a money limit that is lowered this matters. **Design.** Claudia notes what she started with;

@@ -113,17 +113,17 @@ def find(root: Path, added: list[str] = (), hidden: list[str] = ()) -> list[tupl
 def inside(home: Path, code: Path, rel: Any) -> Path | None:
     """A path a shell.json names, or None when it would lead out of the agent's own folders."""
     rel = str(rel or "").strip()
-    if not rel or rel[0] in "/\\" or re.match(r"^[A-Za-z]:", rel) or ".." in re.split(r"[\\/]", rel):
+    if not rel or len(rel) > 200 or "\0" in rel or rel[0] in "/\\" or re.match(r"^[A-Za-z]:", rel) or ".." in re.split(r"[\\/]", rel):
         return None
     fits = []
     for base in (home, code):
         p = base / rel.replace("\\", "/")
         try:
             if p.resolve().is_relative_to(base.resolve()):          # a link inside the folder may still point outside
-                fits.append(p)
-        except OSError:
+                fits.append((not p.exists(), p))
+        except (OSError, ValueError):                               # no file can have such a name
             continue
-    return next((p for p in fits if p.exists()), fits[0] if fits else None)
+    return min(fits, key=lambda f: f[0])[1] if fits else None       # the one that exists, else the first
 
 
 def _words(value: Any) -> str:

@@ -40,7 +40,8 @@ def test_the_same_code_is_no_change_and_live_files_do_not_count(pair):
 
 def test_line_endings_alone_are_no_change(pair):
     old, new = pair
-    (new / "bot/reply.py").write_bytes((old / "bot/reply.py").read_bytes().replace(b"\n", b"\r\n"))
+    (new / "bot/reply.py").write_bytes((old / "bot/reply.py").read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    (old / "bot/reply.py").write_bytes((old / "bot/reply.py").read_bytes().replace(b"\r\n", b"\n"))
     assert not C.compare(old, new, config_dir=CONFIG).files
 
 

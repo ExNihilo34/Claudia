@@ -19,7 +19,8 @@ approves.
 | **Evolve pipeline** | Reads improvement ideas from the agents' `#break-room` chat (Scribe), sorts them by risk (Triage), asks the owner, has the builder make a new version, deploys it with a backup, waits for a fresh heartbeat, and rolls back by herself if none comes. Then she measures the result for 7 days, and only calls it better or worse when the evidence is solid (enough readings, more than chance, not one freak day). |
 | **Agent builder** | The `triumvirate` package: plan a new agent in a conversation with three models, see a cost estimate, then build, review, test and package it. |
 | **Meeting room** | Takes a seat in `#meeting_room`, where the agents talk things over. She can talk, advise and write proposals; nothing said there can change anything. |
-| **Her window** | A native desktop window for all of it: what needs you, the fleet, proposals, the builder, history, spending, logs and settings. |
+| **Her window** | A native desktop window for all of it: what needs you, the fleet, proposals, the builder, history, spending, logs and settings. Dark, light and high contrast, text up to 175 %, everything by keyboard. |
+| **Line to a phone** | Off by default. A small, documented interface ([`docs/PHONE_API.md`](docs/PHONE_API.md)) for an iPhone app, reachable only over the owner's Tailscale network. |
 | **Emergency stop** | For the two trading agents only: sets each agent's own off switch. It stops; it never sells and never restarts. |
 
 ## Safety rules (enforced in code)
@@ -38,8 +39,9 @@ approves.
 - Windows 10 or 11 and **Python 3.11 or newer** (python.org, tick "Add python.exe to PATH").
 - A **Discord bot** for Claudia and a Discord server with the channels `#claudia` and `#break-room`
   (`#meeting_room` is optional).
-- An **Anthropic API key** for Claudia's own replies. The builder and the Evolve pipeline also need an
-  **OpenAI** and a **Gemini** key (every build uses all three). Without those two she still watches the fleet.
+- An **Anthropic API key** for Claudia's own replies and for builds. Her replies can come from your own AI server
+  instead (any that speaks the OpenAI format; Settings, "Who writes Claudia's words"). **OpenAI** and **Gemini** keys
+  are only needed if you choose to have builds made by all three companies' models.
 
 ## Quick start
 
@@ -60,11 +62,16 @@ Your agents should write a heartbeat file so Claudia can tell they are alive: se
 
 **In her window:** double-click `claudia_app.bat`. `claudia_app.bat --demo` opens it on a made-up fleet in a
 temporary folder, so you can try every button with nothing real behind it. F1 lists the keyboard shortcuts.
-The window is drawn with Qt (PySide6, LGPL); it uses no browser and opens no port.
+The window is drawn with Qt (PySide6, LGPL) and uses no browser. No port is opened unless you switch the line to a
+phone on. [`USER_GUIDE.txt`](USER_GUIDE.txt) explains everything in plain language.
+
+![The Fleet page with a made-up fleet](docs/images/fleet.png)
+
+![A proposal, waiting for a decision](docs/images/proposal.png)
 
 **In Discord (`#claudia`):** `!fleet`, `!changes`, `!problems`, `!today`, `!week`, `!month`, `!backups`, `!backup`,
-`!builds`, `!meeting`, `!queue`, `!status`, `!usage`, `!whatsnew`, and for the owner `!approve`, `!reject`,
-`!evolve <agent>: <request>`, `!set`, `!restart`, `!freeze`, `!unfreeze`, `!deploy`, `!rollback`, `!estop`.
+`!find`, `!note`, `!builds`, `!meeting`, `!queue`, `!status`, `!usage`, `!whatsnew`, and for the owner `!approve`, `!reject`,
+`!evolve <agent>: <request>`, `!diff`, `!set`, `!restart`, `!freeze`, `!unfreeze`, `!deploy`, `!rollback`, `!estop`.
 `!help` lists them all.
 
 **From the command line** (in this folder):
@@ -88,7 +95,7 @@ The window is drawn with Qt (PySide6, LGPL); it uses no browser and opens no por
 | `triumvirate/` | The built-in agent builder. |
 | `config/` | Her settings: `claudia.toml` (caps, model, schedule), `tiers.toml`, `locked.toml`, `triumvirate.toml`, and your `agents.toml`. |
 | `tests/`, `evals/heldout/` | `unit`, `acceptance` and held-out checks (Claudia), `desktop` (her window) and `builder` (the builder). All offline. |
-| `docs/` | How to add the heartbeat to an agent, and `ROADMAP.md`: what each weekly iteration changed and what is next. |
+| `docs/` | How to add the heartbeat to an agent, the interface for a phone, and `ROADMAP.md`: what each version changed and what is next. |
 | `tools/` | `speed_check.py`: the yardstick each iteration uses to prove it got faster. |
 | `.env` | Your keys and ids. Never committed (see `.gitignore`). |
 | `logs/`, `state.json`, `memory/`, `proposals/` | Created while she runs. Never committed. |
@@ -106,7 +113,7 @@ setup_and_test.bat
 
 or by hand: `python -m pytest tests/unit tests/acceptance tests/desktop evals/heldout --import-mode=importlib` and
 `python -m pytest tests/builder --import-mode=importlib` (the builder's
-tests take a few minutes). Expected: 453 passed with 1 skipped, and 255 passed with 1 skipped off Windows.
+tests take a few minutes). Expected at 4.76.1: 1,382 and 296 tests; one of the builder's is skipped off Windows.
 
 ## Disclaimer
 

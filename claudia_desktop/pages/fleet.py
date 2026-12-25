@@ -213,6 +213,7 @@ class FleetPage(Page):
         super().resizeEvent(event)
         wide = event.size().width() >= T.px(1380)
         self.flow.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
+        self.flow.setStretch(0, 3 if wide else 0)               # below each other the room that is left goes to the end, not between them
         if wide != self.wide:
             self.wide = wide
             self._read_tail()

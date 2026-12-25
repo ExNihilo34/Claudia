@@ -16,7 +16,7 @@ from claudia import fleet, phone
 
 from . import qr
 from .theme import T
-from .widgets import Pane, Sheet, Status, button, clear, column, confirm, label, row
+from .widgets import Pane, Sheet, Status, button, clear, column, confirm, label, reveal, row
 
 
 HELP_AFTER_S = 20                                          # nobody at the door for that long: say what may be in the way
@@ -98,7 +98,7 @@ class ConnectSheet(Sheet):
         self.through = button("Let my iPhone through…", self._let_through)
         self.through.setToolTip("Opens this one port in the Windows firewall, for your Tailscale devices only. Windows asks you first.")
         self.through.hide()
-        self.ask.setVisible(bool(self.ask.text()))
+        reveal(self.ask, bool(self.ask.text()))
         self.body.addWidget(self.ask)
         self.body.addWidget(self.through, 0, Qt.AlignmentFlag.AlignLeft)
         self.opened, self.asked = datetime.now(timezone.utc), False

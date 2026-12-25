@@ -31,7 +31,7 @@ WAIT_S = 3.0                    # for the window, which looks at the lock now an
 HANDOVER_S = 60.0               # for an older one that is just ending
 TRIAL_S = 60.0
 _AT = 1 << 30                   # Windows locks a byte, and nobody can read a locked byte: one far behind the text
-_BUSY = {errno.EACCES, errno.EAGAIN, errno.EDEADLK, getattr(errno, "EDEADLOCK", errno.EDEADLK)}
+_BUSY = {errno.EACCES, errno.EAGAIN, errno.EDEADLK, getattr(errno, "EDEADLOCK", errno.EDEADLK)} | ({0} if os.name == "nt" else set())     # 0: Wine names no reason
 
 
 class Already(Exception):

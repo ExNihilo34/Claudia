@@ -23,6 +23,7 @@ import os
 import re
 import tempfile
 import zipfile
+from collections import deque
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -122,7 +123,7 @@ class FileGuard:
         self.extra_dirs = [_res(d) for d in extra_dirs]
         self.dry_run = dry_run
         self.on_intent = on_intent
-        self.touched: list[Path] = []
+        self.touched: deque[Path] = deque(maxlen=200)      # the last ones; it grew for as long as she ran until 4.76.1
         self._locked = tiers.locked_patterns(self.config_dir)
 
     # ---------------------------------------------------------------- policy

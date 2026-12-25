@@ -38,6 +38,15 @@ def label(text: str = "", role: str = "", tone: str = "", wrap: bool = True, sel
     return w
 
 
+def reveal(w: QWidget, on: bool) -> None:
+    """setVisible() for a part that may not have its place in the page yet. Without a place it would show up on the screen as a
+    window of its own; so it only stops being hidden, and shows up with the page it is put into."""
+    if on and w.parentWidget() is None:
+        w.setAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide, False)
+    else:
+        w.setVisible(on)
+
+
 def set_tone(w: QWidget, tone: str) -> None:
     if w.property("tone") != tone:
         w.setProperty("tone", tone)
@@ -331,7 +340,7 @@ class Banner(QFrame):
         self.text.setText(text)
         self.setAccessibleName(text)
         set_tone(self, tone)
-        self.setVisible(bool(text))
+        reveal(self, bool(text))
 
 
 class Empty(QWidget):

@@ -238,7 +238,7 @@ def unpack(path: Path) -> Path:
             raise ValueError(f"Not enough room: it needs {size_text(need)}, and {size_text(space[0])} is free.")
         for i in z.infolist():             # a name that climbs out of the folder means that this is not one of her zips
             part = Path(i.filename.replace("\\", "/"))
-            if part.is_absolute() or ".." in part.parts or ":" in i.filename:
+            if part.anchor or ".." in part.parts or ":" in i.filename:
                 raise ValueError(f"It holds a file with a name that is not allowed: {i.filename[:80]}")
         dest.mkdir(parents=True)
         z.extractall(dest)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import random
+import contextlib
 import socket
 import threading
 import time
@@ -86,7 +87,8 @@ def test_the_port_that_a_phone_knows_is_not_changed_but_told(home):
     again.look()
     assert again.server is None and f"Another program on this computer uses port {port}." in again.why and "Close that program" in again.why
     assert phone.words(home, True) == ("bad", again.why)
-    other.shutdown(socket.SHUT_RDWR)                      # wakes the thread that waits in accept, or the port stays open
+    with contextlib.suppress(OSError):                    # Windows says "not connected"; closing is enough there
+        other.shutdown(socket.SHUT_RDWR)                  # wakes the thread that waits in accept, or the port stays open
     other.close()
     end = time.monotonic() + 5
     while again.server is None and time.monotonic() < end:

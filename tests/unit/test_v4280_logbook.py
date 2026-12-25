@@ -73,7 +73,7 @@ def test_only_what_was_added_is_read(tmp_path, monkeypatch):
     assert seen == []
     with open(f, "a") as fh:
         fh.write("2026-12-24 10:01:00 ERROR y\n")
-    assert len(logbook.read(f).events) == 1 and seen == [28]
+    assert len(logbook.read(f).events) == 1 and seen == [28 + (os.linesep == "\r\n")]
 
 
 def test_gone_cut_and_strange_logs(tmp_path):

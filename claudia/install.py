@@ -355,6 +355,7 @@ UPDATE_SUMMARIES = {
     "4.74.0": "older settings with their differences, put back in two clicks",
     "4.75.0": "the last 30 days on each agent's own page",
     "4.76.0": "Settings says which saved values do not hold until Claudia was restarted",
+    "4.76.1": "the final review: settings can be saved on Windows, no notice pops up by itself, and smaller faults are gone",
 }
 
 

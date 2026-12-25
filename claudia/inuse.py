@@ -70,7 +70,7 @@ def read(home: Path) -> InUse | None:
         note, health = json.loads(files.text(home / "logs" / FILE)), json.loads(files.text(home / "health.json"))
         if note["pid"] != health["pid"] or not isinstance(note["toml"], dict):
             return None
-        return InUse({str(s): dict(v) for s, v in note["toml"].items()}, int(note["env"]))
+        return InUse({str(s): {n: x for n, x in dict(v).items() if isinstance(x, (int, float, str))} for s, v in note["toml"].items()}, int(note["env"]))
     except (OSError, ValueError, KeyError, TypeError, OverflowError):
         return None
 

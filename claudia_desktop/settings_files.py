@@ -293,7 +293,7 @@ class SettingsFiles:
         from claudia.config import ConfigError, load_settings
         with tempfile.TemporaryDirectory(prefix="claudia_settings_") as d:
             (Path(d) / "config").mkdir()
-            (Path(d) / "config" / "claudia.toml").write_text(toml, encoding="utf-8")
+            (Path(d) / "config" / "claudia.toml").write_text(toml, encoding="utf-8", newline="")      # as it is: Windows would double each \r
             try:
                 load_settings(Path(d))
             except (ConfigError, tomllib.TOMLDecodeError) as exc:

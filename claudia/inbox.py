@@ -38,6 +38,7 @@ INBOX_DIR = "inbox"
 DONE_DIR = "done"
 WORKING_DIR = "working"              # what she has begun: 4.44.0
 SAID_FILE = "said.jsonl"
+OWNER = "owner"                     # how the owner is called in said.jsonl; an edition may use a name
 MAX_AGE = timedelta(minutes=10)
 MAX_TEXT = 4000
 KEEP_DONE = 300
@@ -92,7 +93,7 @@ def record(home: Path, who: str, text: str, *, via: str = "", kind: str = "messa
             quiet.heard_owner(now)
         except ImportError:                 # the app may load this file on its own
             pass
-    row = {"ts": (now or _now()).isoformat(), "who": who, "via": via, "kind": kind, "text": str(text)}
+    row = {"ts": (now or _now()).isoformat(), "who": OWNER if who == "owner" else who, "via": via, "kind": kind, "text": str(text)}
     if req:
         row["req"] = req
     if usd:
@@ -113,8 +114,27 @@ def record(home: Path, who: str, text: str, *, via: str = "", kind: str = "messa
         log.exception("could not write %s", path)
 
 
+def _row(line: str) -> dict | None:
+    """One line of the record as it was written; None when it is damaged."""
+    try:
+        row = json.loads(line)
+    except ValueError:
+        return None
+    return row if isinstance(row, dict) and isinstance(row.get("text"), str) else None
+
+
+def _plain(row: dict) -> dict:
+    return {**row, "who": "owner"} if row.get("who") == OWNER else row
+
+
+def lately(home: Path, limit: int = 200) -> list[dict]:
+    """What said() gives, with the owner always called "owner"."""
+    return [_plain(row) for row in said(home, limit)]
+
+
 def said(home: Path, limit: int = 200) -> list[dict]:
-    """The last `limit` things said, oldest first."""
+    """The last `limit` things said, oldest first, word for word as recorded. The Claudia app in Fleet Apps reads this one,
+    and it knows the owner by the word in OWNER."""
     path = said_path(home)
     try:
         with path.open("rb") as fh:
@@ -124,14 +144,7 @@ def said(home: Path, limit: int = 200) -> list[dict]:
             raw = fh.read().decode("utf-8", "replace")
     except OSError:
         return []
-    rows = []
-    for line in raw.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and isinstance(row.get("text"), str):
-            rows.append(row)
+    rows = [row for row in map(_row, raw.splitlines()) if row]
     return rows[-limit:]
 
 
@@ -156,15 +169,7 @@ def everything(home: Path, most: int = 8_000_000) -> list[dict]:
             raw = fh.read().decode("utf-8", "replace")
     except OSError:
         return []
-    out = []
-    for line in raw.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and isinstance(row.get("text"), str) and row.get("who") in ("owner", "claudia"):
-            out.append(row)
-    return out
+    return [_plain(row) for row in map(_row, raw.splitlines()) if row and row.get("who") in (OWNER, "owner", "claudia")]
 
 
 # ---------------------------------------------------------------------------- the app's side

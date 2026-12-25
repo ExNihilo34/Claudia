@@ -1,179 +1,138 @@
-CLAUDIA 4.76.0 - USER GUIDE (plain language)
+CLAUDIA 4.76.1 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
   Setup steps are in README.md. Everything in the window is also available in Discord (#claudia).
   The agents named below (Zapp, Meowth, Morpheus, NineS, Key) are the original owner's fleet.
 
-WHAT CHANGED FROM CLAUDIA 2
-  Claudia 2 lived only in Discord and only knew about changes she made herself. Triumvirate, the program
-  that builds agents with three AI models, was a separate program she called.
-  Claudia 3 is one program with three jobs:
-    1. Control panel: the Claudia app on this PC shows every agent live.
-    2. Supervisor: she notices when an agent goes quiet and when anything about an agent changes, no matter
-       who or what changed it.
-    3. Builder: Triumvirate is now inside her.
-  You still decide, case by case, what you run through Claudia. Nothing forces a change to go through her.
+IN ONE MINUTE
+  Claudia looks after your agents. She notices when one goes quiet or changes, asks you before anything is built or switched on,
+  keeps to your money limits, and can stop Zapp and Meowth in an emergency.
+    start_claudia.bat        runs Claudia. Leave its window open, or let her start with Windows (Tools).
+    claudia_app.bat          opens her window. Closing it does not stop her.
+    claudia_app.bat --demo   the same window with a made-up fleet, to try every button. Nothing in it is real.
+  In the window: what needs you stands on top of the first page. Ctrl+J goes from one to the next. Ctrl+K finds anything.
 
-THE WINDOW (new in 4.0.0)
-  Open it with claudia_app.bat. Closing it does not stop Claudia: start_claudia.bat runs her, the window shows
-  her. To try every button safely, run  claudia_app.bat --demo : a made-up fleet in a temporary folder.
+THE PAGES
+  Fleet      What needs you, then every agent. Pick one for its numbers, its last week, its errors and its buttons.
+             A shape and a colour say how it is: green disc running, amber triangle worth a look, red square in trouble,
+             empty ring off on purpose, half disc waiting for you.
+  Ask        Talk to Claudia. Plain questions use her monthly allowance and show their price; buttons and commands are free.
+  Proposals  Ideas for changes: waiting for you, on their way, finished.
+  Builder    Make a new agent or a better version of one, in a conversation.
+  History    Today, the week, the month, all changes, backups, and the room on the disk.
+  Spending   What the AI models cost, and what the money bought.
+  Logs       What keeps going wrong, counted; and any agent's log with a search. Keys are always hidden.
+  Tools      Start, pause and restart Claudia, checks, start with Windows, folders.
+  Settings   Limits, times, looks, keys and the iPhone, in plain words, with a search.
 
-  Fleet      What needs you, most urgent first, then every agent. Pick an agent to see its numbers, its last
-             error, its recent changes and its buttons (request a change, restart, open its log or folder).
-             Status is a shape and a colour: green disc running, amber triangle worth a look, red square in
-             trouble, empty ring off on purpose, half disc waiting for you.
-  Ask        The conversation. Plain questions use Claudia's monthly allowance; commands with ! are free.
-  Proposals  What waits for you, what is on its way, what is finished. Each one shows how far it is, what it
-             should bring, its risk, and only the buttons that make sense now. Approve, Switch on and Reject
-             ask once more and say what will happen and what it may cost. "What it changes" shows every
-             file and setting a finished build would change, with anything worth a second look on top.
-  Builder    Plan a new agent or improve one in a conversation. You see the plan fill in and the price before
-             you say yes. "Practice" costs nothing. Plans, Builds and Lessons are the tabs beside it.
-  History    Every change to every agent, wherever it was made, and every version Claudia switched on, with
-             "Go back to" the version before.
-  Spending   What the models cost: her own answers per day, builds per week, and each model against its limit.
-  Logs       Any agent's log, with a search and "problems only". Anything that looks like a key is hidden.
-  Tools      Start, pause and restart Claudia, check her setup, start with Windows, open her folders.
-  Settings   Limits, models, reminders and keys, in plain words. A change is tested before it is saved and the
-             old settings are zipped first (backups\Claudia\settings). Restart Claudia to use new settings.
+KEYS
+  Ctrl+K anywhere, anything            Ctrl+J the next thing that needs you     Ctrl+1 to Ctrl+9 the pages
+  Ctrl+N request a change              Ctrl+F search this page                  Ctrl+M the small window
+  Ctrl+Shift+S emergency stop          Ctrl+Z take back a rejection             Ctrl+S save settings
+  Ctrl++ and Ctrl+- text size          F5 read again                            F1 this list
+  Every chart can be walked with Tab and the arrow keys. A screen reader says the same words.
 
-  Keyboard: Ctrl+K goes anywhere and finds what happened, Ctrl+1 to Ctrl+9 the pages, Ctrl+N request a change, Ctrl+F search,
-  Ctrl+Shift+S emergency stop, Ctrl++ and Ctrl+- text size, F5 read again, F1 shows this list.
-  If Claudia is not running the buttons are grey and say why. A click she does not pick up within 25 seconds is
-  taken back, so nothing happens later by surprise.
-
-EMERGENCY STOP
-  The red button on the Fleet page stops both (Ctrl+Shift+S from any page); Zapp and Meowth each have their own.
-  You get one question ("Stop now?") and then it is done.
+EMERGENCY STOP (Zapp and Meowth)
+  The red button on the Fleet page stops both; each has its own as well. One question ("Stop now?") and it is done.
   It uses each agent's own off switch. Nothing is sold. Orders already at the broker stay as they are.
-  Claudia cannot undo it. To switch back on:
+  Beside the button stands whether it would work right now ("Stop is ready"). Point at it for the reason.
+  Afterwards Claudia looks whether they really stopped. If one did not, or if she cannot tell, she says so loudly.
+  She cannot undo it. To switch back on:
     Zapp:   open the Zapp app, press Start LIVE, type LIVE.
     Meowth: press "Lift the halt" in the Meowth window, or type !unhalt in #meowth.
-  Beside the button stands whether it would work right now ("Stop is ready"). Point at it for the reason (new in 4.62.0).
-  In Discord: !estop zapp   !estop meowth   !estop all   (only you; works even when Claudia is frozen).
-  If Claudia cannot set a stop she says so in capital letters and tells you to use the agent's own app.
+  The buttons work even while Claudia is not running. In Discord: !estop zapp, !estop meowth, !estop all.
 
-DISCORD (#claudia)
-  !fleet            the whole fleet in one message
-  !fleet zapp       one agent in full detail
-  !changes          recent changes, and where each was made
-  !changes meowth   changes to one agent
-  !problems         what keeps going wrong: the same problem, counted over 7 days (new in 4.15.0)
-  !today            when each agent should work today, when it really did, and what is next (new in 4.25.0)
-  !week [1-4]       the last week in one message, or an earlier one
-  !month            the last 30 days, agent by agent, and what stands out
-  !backups [agent]  the kept versions, and whether each one still opens
-  !backup <agent>   pack an agent's running version now; !backup all does it for every agent that has none of it
-  !find <words>     everything that holds these words: versions, ideas, what was said, notes
-  !note <agent> ..  what Claudia should keep in mind about an agent (- takes it away)
-  !builds           the builder: spend this week and recent builds
-  !meeting          the agents' meeting room: who is there and today's talk (also: !meeting plans,
-                    !meeting memory). Read-only.
-  !diff <id>        what a finished build changes, before you switch it on (new in 4.1.0)
-  !whatsnew [1-5]   what changed in Claudia herself lately, in plain words (new in 4.33.0)
-  !estop ...        see above
-  !help             everything else (queue, approve, evolve, deploy, rollback, freeze ...)
-  Claudia also posts by herself when: an agent stops answering or comes back; a stop or halt is set or
-  lifted; an agent starts running a different version; a change made outside her is noticed.
+WHAT NEEDS YOU, AND WHAT CAN WAIT
+  "Later...", or a right click on a line, puts it off for an hour, until this evening, until tomorrow morning or for a week.
+  It is back at once when it becomes another problem or a more urgent one.
+  A line on top counts what changed since you last pressed "Got it"; "Show me" lists it.
+  When something new needs you while the window is not in front, Windows shows a message; click it to go there.
+  Settings, "This window": messages on or off, and whether the window keeps watching beside the clock after you close it.
+  The small window (Ctrl+M) stays on top of whatever you work in, as a list or as a strip along the edge of a wide screen.
+  Drag it anywhere. A click on an agent opens it, and a question typed into it is answered right there.
 
-SINCE YOU LAST LOOKED (new in 4.2.0)
-  A line on top of the Fleet page counts what changed since you last pressed "Got it": new versions, proposals
-  that moved and other changes. "Show me" lists them; open one to go to it.
-  Above it, after Claudia herself is updated, a line says what is new about her in plain words (new in 4.33.0).
-  When something new needs you while the window is not in front, Windows shows a notification; click it to go there.
-  Settings, This window: switch notifications off, or let Claudia's window keep watching from the tray (the small
-  icons by the clock) after you close it. Right-click her mark there to open the window, stop Zapp and Meowth, or quit.
+QUIET HOURS, AND THE WEEK IN ONE MESSAGE
+  Settings, "Quiet hours": at night Claudia collects her messages and sends one in the morning. An agent with real money going
+  down, or a switch that went wrong, is still said at once. If you write to her, she answers.
+  Settings, "The week in one message": the page "The week", sent to #claudia by herself at a time you choose. Off until then.
 
-THE SMALL WINDOW (new in 4.58.0)
-  Ctrl+M, or "Small window" on the Fleet page: every agent at a glance, on top of whatever you work in. "As a strip" lays it
-  along the edge of a wide screen. Drag it anywhere; it stays there and is back the next time. A click on an agent opens it.
-  Type a question into it and press Enter: the answer comes up right there (new in 4.64.0). Esc clears it.
+ONE AGENT
+  Its page shows the last 7 days as a bar; "30 days" shows the month, a cell for each day. Click a day, or use the arrow keys,
+  and it says what that day was like. "What happened?" shows each time it was down, with what came before it.
+  "Add a note..." is for what Claudia should keep in mind, such as "Nothing new for Key before January". The note goes along with
+  every answer, every idea and every build for that agent. It is a wish, not a lock.
+  "Restart" watches until the agent gives a sign of life, and says so, or says that it did not come back.
+  "Help file..." puts everything about its trouble on one page to paste into a chat with Claude. Keys and addresses are taken out,
+  you read it first, and nothing is sent from the window.
+  An agent that was moved to another computer is shown in grey ("on the Mac mini"). Claudia never starts it here.
 
-SAVED, BUT NOT IN FORCE YET (new in 4.76.0)
-  Claudia reads most settings only when she starts. If you save a new limit while she runs, Settings says what she still uses, for
-  example "One build: $8.00, not $5.00", with "Restart Claudia" beside it, until that was done. Quiet hours, the weekly message and
-  "Build cosmetic changes without asking" hold at once.
+DECIDING ABOUT A CHANGE
+  Ideas come from the agents' chat (#break-room), from Claudia, or from you: "Request a change" (Ctrl+N), in plain words.
+  Each one shows how far it is, what it should bring, its risk, how long a build usually takes and what it usually costs.
+    Approve          has it built, within your limits. If this week's limits have no room, it waits and starts by itself later.
+    What it changes  every file and setting the finished version would change, anything worth a second look on top.
+    Switch on        makes it the running version. The old one is zipped first, and Claudia goes back by herself if the new one
+                     gives no sign of life.
+    Go back          History, "All changes" or "Backups", or on the agent's page while a new version is young.
+  Risk: tier 0 looks and wording, tier 1 behaviour, tier 2 money or orders. Tier 3, limits and keys, is never built. Everything waits
+  for you, unless you allowed tier 0 in Settings. What Claudia may never touch is in config\locked.toml.
 
-THIRTY DAYS OF ONE AGENT (new in 4.75.0)
-  Fleet, one agent: "30 days" beside "Last 7 days" shows one cell for each day of the last month. Click a day, or walk with the arrow
-  keys, and it says what that day was like. "Beside the others" shows the month of all agents in History.
+DID IT HELP?
+  Seven days after a change Claudia compares the agent's own numbers from before and after, and shows them as a chart. She says
+  "better" or "worse" only when there are enough readings, when luck cannot explain it, and when it does not hang on one odd day or
+  on an outage elsewhere. Otherwise she says that she cannot tell, and why. Only a real "worse" leads to a warning (or, for the
+  smallest tier 0 changes, to an automatic step back). If a change could never be measured, its card says so before you decide.
+  A fix you asked for from "What keeps going wrong" is followed by counting the same problem again.
 
-BACK TO OLDER SETTINGS (new in 4.74.0)
-  Settings, "Older settings...": how they were before each change made in the window, and what is different from now. Choosing one
-  puts it into the form; you read it, change what you like and save, or discard. Keys are never copied, so they stay as they are.
+BUILDING AN AGENT
+  Builder, "Now": write what it should do, choose a new agent or a better version of one you have, and talk it through. You see
+  the plan fill in and the price before you say yes. "Practice" costs nothing. Drop a file or folder on the conversation to attach it.
+  The result is always a NEW folder with its own version number. Nothing that runs is changed until you switch it on.
+  "Builds" shows each step in plain words, with what it cost and how long it took. "Lessons" is what the builder has learned.
+  "Workshop" lists agents that are not finished: whether each one runs, what it says, and which of eight steps are missing. "Let the
+  builder finish it" starts a conversation with the missing steps written down.
 
-THE TOUR (new in 4.73.0)
-  After a big update, or with Ctrl+K and "What Claudia can do": "Show me one by one" walks through what is worth seeing, each on
-  its own page, with a few words under it. Next, Back, End; you can use the page while the tour stands there.
+  Which models build:
+    Claude models only          the default; needs only the Anthropic key
+    Claude, OpenAI and Gemini   needs all three keys
+  Change the default in Settings, or choose for one proposal with "Choose models...". Claudia never changes this by herself. If a key
+  is missing, the build is refused before any money is spent.
 
-WHAT IT CAN COST AT MOST (new in 4.72.0)
-  Settings, "Money limits": under the limits stands what they allow together in one month at the very most, and it moves while you
-  change them. She also says when two limits do not fit together, so that no build could ever start. Spending says the same number.
+  When a build stops halfway, nothing is lost and nothing is tried again by itself. You choose:
+    Resume build     with the budget that is left           (!resume <id>)
+    Add budget       within your monthly limit for it       (!topup <id> <usd>)
+    Package          a cleaned-up copy to take to somebody  (!package <id>); it is never sent anywhere
 
-THE WEEK COMES TO YOU (new in 4.71.0)
-  Settings, "The week in one message": Sunday at 6 PM, Monday at 8 AM, Friday at 5 PM or Saturday at 9 AM. She then sends the page
-  "The week" to #claudia by herself, once a week. Off until you choose. If the PC was off at that time, it comes up to 36 hours later.
+ASKING CLAUDIA
+  She answers from the agents' own files and says which. Her answers name what they are about, with a button that leads there.
+  Up arrow brings back your last message. Ctrl+F looks through everything said here, in Discord and from the iPhone.
+  Her words can come from Oracle, your own AI server, for free: Settings, "Who writes Claudia's words". If Oracle does not answer she
+  says so. She never uses a paid model instead.
 
-WHERE A BUILD'S MONEY AND TIME WENT (new in 4.70.0)
-  Builder, "Builds": each build shows its steps in plain words, with what each cost and how long it took, and under them what the
-  second model found and whether the tests passed at the first try.
+LOOKING BACK
+  Today        when each agent should have run, when it did, and what comes next
+  The week     what got better or worse, on one page, back to four weeks ago
+  The month    every agent, day by day, and the habits only a month shows, such as down at the same hour
+  All changes  every change to every agent, wherever it was made
+  Backups      every kept version and whether its zip really opens. "Back up all" packs what has no good backup.
+  Disk         what takes the room. Claudia only counts. She never deletes an agent's files.
+  Ctrl+K and any words find versions, ideas, what was said and your notes. No AI model is used for this.
 
-WHEN SOMETHING IS WRONG WITH CLAUDIA HERSELF (new in 4.69.0)
-  Tools, "Help file about her...": her last errors in full, her settings (keys only as there or not there), this computer and how
-  the agents are, on one page to paste into a chat with Claude. You read it first, and nothing is sent from the window. If the
-  window itself trips over something, it says so and offers the same page. Without the window:  python -m claudia helpfile Claudia
+MONEY
+  Your limits are in Settings, "Money limits": one build, all builds in 7 days, her own answers in a month, extra budget in a month,
+  and builds per agent in 7 days. Under them stands what they allow together in one month at the very most.
+  Claudia stops when a limit is reached. Spending shows what was used, step by step, and what it bought, including whether the
+  second pair of eyes is worth its price. Builds you start yourself in the Builder have their own limit each time.
 
-WHAT YOU ARE ABOUT TO CHANGE (new in 4.68.0)
-  Settings: under each changed setting stands what it was, with "Put it back" for that one alone. The bar at the bottom says the
-  old and the new value before you save, and stands out when a money limit goes up. A key is never shown, only that it is new.
-
-EVERY AGENT WITH A GOOD BACKUP (new in 4.67.0)
-  History, "Backups": what runs now and has no good backup stands on top, with one button that packs them all. The agents keep
-  running, keys are left out, and each zip is opened again to see that it is good.
-
-IS THE SECOND PAIR OF EYES WORTH IT? (new in 4.66.0)
-  Spending, at the bottom: what the model that looks for mistakes found in each build, and what that step cost. Claudia says
-  when a cheaper model may do, after six builds without a serious find. The models are yours to choose.
-
-THE MONTH (new in 4.63.0)
-  History, "The month": every agent, day by day, for 30 days. Pick a day to read what happened and who else was down. On top
-  stands what only a month shows: down at the same hour, more often than before, or ever since one version. In Discord: !month.
-  A habit also comes to you by itself, once, with where to look: the agents that went down with it, or the one that starts at
-  that hour (new in 4.65.0).
-
-BEFORE YOU SAY YES (new in 4.61.0)
-  A proposal shows under its steps how long a build usually takes and whether you decide again before it is switched on, and in
-  a sentence what builds cost lately. When this week's limits have no room, an approved build waits and starts by itself on the
-  day it says; Reject takes it back. The limits are yours: Settings, "Money limits".
-
-FIND WHAT HAPPENED (new in 4.60.0)
-  Ctrl+K, then any words: every version of every agent, every idea and how it ended, everything you and Claudia said, and your
-  notes, newest first. Enter opens it where it stands. In Discord: !find <words>. Nothing is sent to an AI model for this.
-
-YOUR NOTES ABOUT AN AGENT (new in 4.57.0)
-  Fleet page, "Add a note…": what Claudia should keep in mind, such as "Nothing new for Key before January". The note goes along
-  with every answer, every idea she scores and every change she builds for that agent, and you see it when you decide. It is a
-  wish, not a lock: limits, locked settings and approvals work as before. In Discord: !note Key <words>, !note Key - takes it away.
-
-WHAT TAKES THE ROOM ON THE DISK (new in 4.56.0)
-  History, "Disk": each agent's versions, backups, logs and records by size. Old versions that do not run any more are listed
-  with whether a good backup of them exists. Claudia only counts and never deletes. Command line: python -m claudia room
-
-ON A WIDE SCREEN (new in 4.55.0)
-  Fleet page: the newest lines of an agent's log stand under it, without a click. A click on them opens the whole log.
-
-WHAT CAN WAIT (new in 4.54.0)
-  Fleet page, "Later…" beside "Needs you", or a right click on one line: put it off for an hour, until this evening, until
-  tomorrow morning or for a week. It is back at once when it becomes another problem or a more urgent one.
-
-IS THIS COMPUTER READY? (new in 4.53.0)
-  Tools, "Check this computer": Python and its parts, room on the disk, whether Claudia comes back after a restart and starts
-  with Windows, Tailscale, the iPhone line, the screens, and the messages by the clock. What needs a look stands on top. "Show a
-  test message" proves that Windows lets her messages through. It changes nothing.
-
-LOOKING FOR SOMETHING SAID EARLIER (new in 4.52.0)
-  Ask Claudia, Ctrl+F: any words in any order, through everything said here, in Discord and from the iPhone. Esc goes back.
+SETTINGS
+  Before you save, each changed setting says what it was, with "Put it back". A higher money limit is pointed out.
+  Every save keeps a zip of the old settings. "Older settings..." shows what was different then and puts it into the form.
+  Claudia reads most settings when she starts. Until she was restarted, the page says what she still uses, for example "One build:
+  $8.00, not $5.00", with "Restart Claudia" beside it. Quiet hours and the weekly message hold at once.
+  If the settings file is damaged, the page says so and offers the last copy that works.
+  Looks: dark, light, or as Windows has it; both also in high contrast. Text from 90 to 175 %.
+  Keys are shown only as set or not set, and are never copied into a backup.
 
 YOUR IPHONE
   Settings, "iPhone": switch it on and choose "Connect an iPhone". On the phone, switch Tailscale on, open the Claudia app and
@@ -181,95 +140,59 @@ YOUR IPHONE
   The phone shows your agents, talks to Claudia, takes your decisions, restarts agents and can stop Zapp and Meowth. It cannot
   change settings, money limits or keys, and cannot start or restart Zapp or Meowth.
   It works while Claudia is running, and only for your own Tailscale devices. "Remove" shuts a lost phone out at once.
-  If Windows asks whether Python may be reached, allow it for private networks.
+  If the phone cannot get through, the page has a button that lets it through the Windows firewall. That rule is called "Claudia
+  iPhone"; delete it there if you no longer want it.
 
-BUILDING OR IMPROVING AN AGENT
-  Builder page, "Plan a new agent" or "Improve an agent". You describe what you want,
-  Claude, Gemini and ChatGPT advise, you see a cost estimate, and only then does a build start.
-  The result is always a NEW versioned folder (for example NineS_v1.5.0). Nothing running is changed until
-  you switch it on.
-  Or "Request a change" (Proposals page, any agent, or Ctrl+N): pick the agent, describe the change in plain words, press Send.
-  Claudia files it, builds it with a hard cost cap, and the proposal moves along on the Proposals page. (Same as typing
-  !evolve <agent>: <what to change> in Discord.)
+WHEN SOMETHING IS WRONG
+  Buttons are grey             Claudia is not running, and the page says why. Tools, "Start Claudia", or start_claudia.bat. A click she
+                               did not pick up within 25 seconds is taken back, so nothing happens later by surprise.
+  Claudia behaves oddly        Tools, "Restart Claudia". She first tries whether she can start again. Only one Claudia runs at a time.
+  Is it this computer?         Tools, "Check this computer". It changes nothing. "Show a test message" proves that messages get through.
+  Is it her setup?             Tools, "Check Claudia": missing keys, wrong ids, agents that do not answer.
+  You need help                Tools, "Help file about her...": her errors, settings and this computer on one page, without keys.
+                               Without the window:  python -m claudia helpfile Claudia
+  Claudia paused herself       Her own record was damaged and she took the last good copy. Look at what she says, then "Resume work" in Tools.
+  Discord is away              Everything in the window goes on. She needs the Discord token to start, but not a connection.
 
-THE WORKSHOP (new in 4.5.0)
-  Builder page, tab Workshop: every agent that has no app of its own yet, found by itself in the fleet folder.
-  For each one you see whether it runs, what it reports, the newest lines of its log, and eight steps from a folder
-  with code to a finished agent. "Let the builder finish it" starts a conversation with the missing steps written down.
-  Start runs the agent's own start script; Stop writes the stop file the agent named. "Take out" only hides it here.
-  An agent can describe itself in a small file, shell.json, the same one the older desktop apps read.
+AGENTS ON A SCHEDULE
+  Some agents run only at set times. Claudia reads them from _schedules\agent_schedule.toml in the fleet folder (an example is in
+  tests\unit\agent_schedule.toml). Off by its schedule is grey and calm. Quiet inside its hours is red. A whole window missed is one
+  red message, and one green when the agent really runs again. Agents that are not in the file are expected to run all the time.
+  For 6 minutes after Claudia starts, or after the PC wakes from a long sleep, she posts no red, so that the agents can report in.
 
-WORKING WITHOUT DISCORD (new in 3.1.0)
-  Everything you could type in #claudia has a button in the window, and the Ask Claudia page shows
-  the conversation and lets you type a question. Claudia must be running for the buttons to work; a click
-  made while she is off is never run late. Discord still works exactly as before.
+DISCORD (#claudia)
+  !fleet            the whole fleet in one message             !fleet zapp     one agent in full detail
+  !changes [agent]  recent changes, and where each was made    !problems       what keeps going wrong
+  !today            who should run today, and who did          !month          the last 30 days, and what stands out
+  !week [1-4]       the last week, or an earlier one           !builds         the builder: spend this week and recent builds
+  !queue            proposals that wait                        !why <id>       why a proposal has its risk
+  !approve <id>     !reject <id>     !edit <id> <new text>     !diff <id>      what a finished build changes
+  !evolve <agent>: <what to change>                            a request of your own
+      add --anthropic-only or --tri-provider to choose the models for it; !mode <id> anthropic_only|tri_provider does it later
+  !deploy <id>      switch a finished build on                 !rollback <agent>   go back to the version before
+  !backups [agent]  the kept versions, and whether they open   !backup <agent>|all  pack the running version now
+  !find <words>     versions, ideas, what was said, notes      !note <agent> <words>  your note (- takes it away)
+  !restart <agent>  not for Zapp and Meowth                    !estop zapp|meowth|all
+  !freeze, !unfreeze  pause new work, and go on                !settings       her settings
+  !whatsnew [1-5]   what changed in Claudia lately             !meeting        the agents' meeting room
+  !help             all of them
+  Claudia writes by herself when an agent stops answering or comes back, a stop is set or lifted, an agent starts running a
+  different version, or something was changed outside her. Without Discord, every one of these has a button in the window.
 
-THE MEETING ROOM (new in 3.2.0)
-  #meeting_room is where your agents talk things over: Zapp, Meowth, Morpheus, NineS, Key and now Claudia.
-  Claudia brings the fleet's health (who is running, which version) and a release manager's caution.
-  She can talk, give advice, make plans with the others and write ideas up for you (they land in
-  C:\AI Agent\fleet\partners\proposals, and she tells you in #claudia). She has no settings the room can
-  change, and nothing said in the room can approve, build, deploy, restart, roll back or stop anything.
-  She says nothing while she is frozen or has a STOP file. Her talk counts against her monthly model cap and
-  the agents' shared daily chat budget, so it can never run up a bill.
-  For it to show in Discord, Claudia's bot must be allowed to see and post in #meeting_room (otherwise her
-  lines appear in #claudia). To keep her out: add CLAUDIA_MEETING_ROOM=0 to her .env file and
-  restart her. The room's own off switch (Zapp's window, or !partner off in #zapp) stops every agent.
-
-CHOOSING WHICH AI MODELS BUILD A CHANGE (new in 3.3.0)
-  A build runs in one of two modes:
-    anthropic_only  every stage runs on Claude models (the default; needs only ANTHROPIC_API_KEY)
-    tri_provider    Claude, OpenAI and Gemini share the work (needs all three keys)
-  Choose per request:   !evolve <agent>: <request> --anthropic-only   (or --tri-provider)
-  Change one proposal:  !mode <id> anthropic_only|tri_provider   (or the selector on its approval card)
-  Change the default:   !settings evolve.provider_mode anthropic_only|tri_provider
-  Claudia never switches mode by herself. If a key for the chosen mode is missing, the build is refused
-  before any money is spent and she names the missing key.
-  !edit <id> <new text> rewrites a proposal that is not yet approved; she triages it again.
-
-WHEN A BUILD STOPS HALFWAY (new in 3.3.0)
-  A build that fails, needs you, or runs out of budget is kept, not thrown away. Claudia opens a thread
-  with three choices:
-    !topup <id> <usd>   add budget (at most twice the cap, and within the monthly allowance)
-    !package <id>       put a cleaned-up bundle of the run in escalations\<id>\ for you to take to an
-                        assistant yourself; she never sends it anywhere
-    !resume <id>        carry on in the same mode with the budget that is left
-  Nothing is retried automatically. She reminds you at most once per reminder interval.
-
-AGENTS ON A SCHEDULE (new in 3.3.1)
-  Some agents run only at set times. Claudia reads those times from _schedules\agent_schedule.toml in the
-  fleet folder (an example is in tests\unit\agent_schedule.toml).
-  - Off by its schedule: grey and calm, for example "Off by schedule until 9:00 PM". Not an alert.
-  - Quiet inside its window: red as before, plus when it should be on until.
-  - A whole window missed: one red alert, not repeated, and one green when the agent really runs again.
-  - An agent that Windows starts every N minutes gets its own limit before Claudia worries.
-  - For 6 minutes after Claudia starts (or after the PC wakes from a long sleep) she posts no red, so the
-    agents can report in.
-  - Agents with no entry in the file, and every agent when the file is missing, are watched as before.
-    If the file has a mistake, claudia doctor and !fleet say so.
-
-DID THE CHANGE HELP? (rebuilt in 3.4.0)
-  Seven days after a change ships, Claudia compares the agent's own numbers from the week before with the
-  week after. She only says "better" or "worse" when all of this is true:
-    - the agent really logs the number the proposal named (she never substitutes a different one);
-    - there are at least 5 readings before and 5 after;
-    - the typical value moved by more than ordinary day-to-day luck would explain;
-    - the result does not hang on one unusual day (a holiday, an outage somewhere else).
-  Otherwise she says "not measurable", "insufficient data" or "no clear change" and tells you why in one
-  sentence. Only a real "worse" leads to a heads-up (or, for the smallest Tier 0 changes, an automatic undo).
-  If a proposed change could never be measured, its approval card says so before you decide.
+THE MEETING ROOM
+  In #meeting_room your agents talk things over. Claudia brings the fleet's health and a careful eye on new versions. She can
+  talk, advise and write ideas up for you. Nothing said there can approve, build, switch on, restart or stop anything.
+  Her talk counts against her monthly allowance and the agents' shared daily chat budget.
+  To keep her out: Settings, Discord, "Take part in the agents' meeting room".
 
 WHERE THINGS ARE
-  Settings and keys:  config\  and  .env  in Claudia's folder
+  Settings and keys:  config\claudia.toml  and  .env  in Claudia's folder
   Your agents:        config\agents.toml  (start from config\agents.example.toml)
   Builder settings:   config\triumvirate.toml  (models, weekly caps)
-  Logs and state:     logs\, state.json, memory\, proposals\  (created while she runs)
+  Logs and state:     logs\, state.json, memory\, proposals\, notes\  (created while she runs)
   Backups:            a "backups" folder next to Claudia's folder, unless config\claudia.toml says otherwise
-
-GOING BACK
-  A deploy Claudia made to one of your agents: !rollback <agent> in #claudia (she also rolls back by
-  herself when the new version sends no heartbeat). Every deploy keeps a zipped backup first.
+  What changed:       CHANGELOG.md, or "What's new" in the window
 
 WHAT CLAUDIA CANNOT DO (on purpose)
-  Trade, approve an order, start or restart Zapp's or Meowth's trading, lift a halt, change a risk limit,
+  Trade, approve an order, start or restart Zapp's or Meowth's trading, lift a halt, change a risk limit, delete an agent's files,
   or change her own code or the builder's code through an automated job.

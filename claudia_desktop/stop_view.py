@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QWidget
 from claudia import emergency, fleet
 
 from .theme import T
-from .widgets import Flow, Pane, Sheet, Status, button, label, row, set_tone
+from .widgets import Flow, Pane, Sheet, Status, button, label, reveal, row, set_tone
 
 TONE = {emergency.WAITING: "busy", emergency.STOPPED: "good", emergency.IGNORED: "bad", emergency.UNKNOWN: "bad", emergency.AGAIN: "warn"}
 
@@ -41,7 +41,7 @@ class StopSheet(Sheet):
             go.addWidget(button(f"Open {name}'s folder", lambda _=False, n=name: self.app.open_path(self.homes.get(n))))
             if sys.platform == "win32":
                 go.addWidget(button("Open Task Manager", lambda: os.startfile("taskmgr.exe"), tip="Details, then the numbers named above"))
-            by_hand.setVisible(not ok)
+            reveal(by_hand, not ok)
             p.lay.addWidget(by_hand)
             self.by_hand[name] = by_hand
             self.body.addWidget(p)

@@ -146,6 +146,7 @@ class ProposalsPage(Page):
         wide = event.size().width() >= T.px(1700)                 # on a wide screen what came before stands beside it
         self.sides.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
         self.sides.setSpacing(T.px(40 if wide else 14))
+        self.sides.setStretch(0, 3 if wide else 0)              # below each other the room that is left goes to the end, not between them
 
     # ------------------------------------------------------------------ drawing
     def show_snapshot(self, s: Snapshot) -> None:

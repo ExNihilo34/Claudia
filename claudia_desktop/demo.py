@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -17,6 +18,8 @@ import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from claudia import files
 
 PACKAGE_ROOT = Path(__file__).resolve().parent.parent
 MARK = ".claudia_demo"
@@ -206,6 +209,20 @@ def _daily_log(name: str, until: datetime) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _stay_inside(config: Path) -> None:
+    """The settings are a copy of the real ones, and those may name the real folders for backups, builds and memory. Here they are the
+    demo's own, or its backups would land between the real ones."""
+    for name, folders in (("claudia.toml", {"backups_dir": "", "triumvirate_runs_dir": ""}),
+                          ("triumvirate.toml", {"output_root": "..", "guides_dir": "../Guides", "runs_dir": "../Triumvirate_runs", "memory_dir": "memory"})):
+        try:
+            text = files.text(config / name)
+        except (OSError, ValueError):
+            continue
+        for key, folder in folders.items():
+            text = re.sub(rf"(?m)^[ \t]*{key}[ \t]*=[^\r\n]*", f'{key} = "{folder}"' if folder else "", text)
+        (config / name).write_text(text, encoding="utf-8", newline="")
+
+
 def build(root: Path, now: datetime | None = None) -> Path:
     """Write the pretend fleet into `root` (an empty or new folder). Returns Claudia's home inside it."""
     root = Path(root)
@@ -217,6 +234,7 @@ def build(root: Path, now: datetime | None = None) -> Path:
     from claudia import __version__
     home = root / "Claudia"
     shutil.copytree(PACKAGE_ROOT / "config", home / "config", dirs_exist_ok=True)
+    _stay_inside(home / "config")
     for d in ("logs", "memory", "evolve", "proposals/queue", "inbox/done"):
         (home / d).mkdir(parents=True, exist_ok=True)
     reg = []

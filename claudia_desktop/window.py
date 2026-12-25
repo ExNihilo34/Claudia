@@ -30,7 +30,7 @@ from .pages.tools import ToolsPage
 from .settings_files import GROUPS
 from .theme import T
 from .tour_view import TourBar
-from .widgets import Item, LogoMark, NavButton, RowList, Sheet, Status, button, column, label, row
+from .widgets import Item, LogoMark, NavButton, RowList, Sheet, Status, button, column, label, reveal, row
 from .tray import Tray
 from .worker import Worker
 
@@ -645,7 +645,7 @@ class Window(QMainWindow):
             n = who.currentText().lower()
             mine = (self.snap.card(who.currentText()) or {}).get("note", "")
             kept.setText(f"Your note about {who.currentText()} goes along: {mine}" if mine else "")
-            kept.setVisible(bool(mine))
+            reveal(kept, bool(mine))
             note.setText("Anything that touches money or orders asks you again before it is switched on." if n in core.OWN_APP_ONLY else
                          "Small changes are switched on when their tests pass. Risky ones ask you first.")
         who.currentIndexChanged.connect(explain)

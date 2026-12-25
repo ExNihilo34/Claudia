@@ -123,7 +123,7 @@ class AskPage(Page):
 
     def _mine(self) -> str:
         """The owner's last message, to edit and send again. Empty when there is none yet."""
-        rows = [r for r in inbox.said(self.app.home, 40) if r.get("who") == "owner"]
+        rows = [r for r in inbox.lately(self.app.home, 40) if r.get("who") == "owner"]
         return str(rows[-1]["text"]) if rows else ""
 
     def show_snapshot(self, s: Snapshot) -> None:
@@ -211,7 +211,7 @@ class AskPage(Page):
     def refresh(self) -> None:
         if self.found:
             return self._show_found()
-        rows = [r for r in inbox.said(self.app.home, SHOWN) if r.get("who") in ("owner", "claudia")]
+        rows = [r for r in inbox.lately(self.app.home, SHOWN) if r.get("who") in ("owner", "claudia")]
         shown = {r.get("req") for r in rows}
         extra = [r for r in self.app.desk.requests if r.open and r.rid not in shown]
         failed = [r for r in self.app.desk.requests if r.state == "taken_back"]

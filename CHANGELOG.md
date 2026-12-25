@@ -1,5 +1,26 @@
 # Claudia changelog (code folder)
 
+- v4.76.1-public.1 | 2026-12-25 | The final review: no new features, only what a last read-through and new checks found. Package version: 4.76.1.
+  - Settings could not be saved on Windows when claudia.toml has Windows line ends ("Claudia could not start with that ... Nothing was
+    saved"). Found by running the tests with the Windows version of Python.
+  - On Windows some notices showed up for a moment as small windows of their own, and the Fleet page stood still for up to 3 seconds
+    while they did. Found by opening the real window on a stand-in for Windows. A part of a page now waits until it has its place.
+  - In a tall window, Fleet and Proposals had an empty space between an agent (or an idea) and what happened to it before.
+  - She remembered the name of every file she ever wrote, for as long as she ran (about 1.5 MB more memory a day). Now the last 200.
+  - One agent whose shell.json holds an impossible file name emptied the whole Workshop list. Now only that entry is left out.
+  - A damaged note about what is in use (logs/in_use.json) could stop the Settings page from drawing.
+  - A backup zip with a name that begins with a slash is refused on Windows too.
+  - The owner's name in logs/said.jsonl can be set by an edition of Claudia (claudia/inbox.py, OWNER); the new window reads any of them, and
+    the older Claudia app in Fleet Apps gets the record as it was written.
+  - The demo and the tests used the real backups folder when the settings beside the code named one. They now stay in their own folder.
+  - The window's tests find the fonts of Windows, so they also say something about Windows.
+  - A new USER_GUIDE.txt in one order, from the first start to what she cannot do; README.md with pictures and current facts.
+  - The least versions of the AI packages in requirements.txt are the same as in pyproject.toml.
+  - claudia/safety.py, claudia/workshop.py, claudia/inuse.py, claudia/vault.py, claudia/inbox.py, claudia/one.py,
+    claudia/phone.py, claudia_desktop/demo.py, claudia_desktop/settings_files.py, claudia_desktop/pages/ask.py, claudia_desktop/pages/settings.py,
+    claudia_desktop/pages/fleet.py, claudia_desktop/pages/proposals.py, claudia_desktop/widgets.py, claudia_desktop/window.py,
+    claudia_desktop/stop_view.py, claudia_desktop/phone_view.py, USER_GUIDE.txt, README.md, requirements.txt, docs/images.
+
 - v4.76.0-public.1 | 2026-12-24 | A saved setting that does not hold yet is said. Package version: 4.76.0.
   - Claudia reads most of her settings only when she starts. A limit that was changed stood in the file while she still used the old one,
     and nothing said so once the page was closed. Now Settings says it until she was restarted: "One build: $8.00, not $5.00".

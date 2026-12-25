@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 
@@ -59,8 +60,8 @@ def test_down_now_none_known_and_elsewhere(tmp_path):
     assert empty.headline() == "There is no record of today yet" and empty.tone() == "muted" and empty.next == []
 
 
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="only where the time zone can be changed")
 def test_the_day_the_clock_changes_is_not_24_hours_long(tmp_path, monkeypatch):
-    import time
     monkeypatch.setenv("TZ", "America/Los_Angeles")
     time.tzset()
     try:

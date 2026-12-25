@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if os.name == "nt":                             # without a screen Qt does not look for the fonts of Windows by itself
+    os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Fonts"))
 pytest.importorskip("PySide6", reason="the window needs PySide6-Essentials")
 
 from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
-from PySide6.QtWidgets import QApplication, QDialog  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QWidget  # noqa: E402
 
 from claudia_desktop import demo, theme  # noqa: E402
 from claudia_desktop.window import Window  # noqa: E402
@@ -24,6 +27,23 @@ def _own_environment():
     yield
     os.environ.clear()
     os.environ.update(before)
+
+
+@pytest.fixture(autouse=True)
+def _no_stray_windows(monkeypatch):
+    """A part that is shown before it has its place in a page flashes up on the screen as a window of its own (and costs a second)."""
+    seen, real = [], QWidget.setVisible
+
+    def watch(self, on):
+        if on and self.parentWidget() is None and not isinstance(self, (QDialog, QMenu)):
+            caller = sys._getframe(1)
+            if "claudia_desktop" in caller.f_code.co_filename:
+                seen.append(f"{type(self).__name__} in {os.path.basename(caller.f_code.co_filename)}:{caller.f_lineno}")
+        return real(self, on)
+
+    monkeypatch.setattr(QWidget, "setVisible", watch)
+    yield
+    assert not seen
 
 
 @pytest.fixture(scope="session")
