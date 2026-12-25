@@ -311,6 +311,7 @@ UPDATE_SUMMARIES = {
     "4.37.0": "today's hour-by-hour picture can now also be explored with the keyboard",
     "4.38.0": "Up arrow in Ask Claudia now brings back your last message",
     "4.39.0": "Ctrl+J now takes you straight to the next thing that needs you, from any page",
+    "4.40.0": "you can now drag a folder straight onto a conversation with the builder to attach it",
 }
 
 

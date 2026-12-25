@@ -367,3 +367,45 @@ def test_ctrl_j_with_nothing_waiting_says_so(window, monkeypatch):
     monkeypatch.setattr(core, "attention", lambda s: [])
     window.next_need()
     assert "Nothing needs you" in window.toast_box.text.text()
+
+
+def test_dropping_a_folder_attaches_it_to_the_conversation(window, answer, tmp_path, monkeypatch):
+    from PySide6.QtCore import QMimeData, QPoint, QUrl
+    from PySide6.QtGui import QDragEnterEvent, QDropEvent
+    window.go("builder")
+    page = window.pages["builder"]
+    until(lambda: page.manager is not None)
+    answer(yes=True)
+    page.plan()
+    until(lambda: page.view.session)
+    view = page.view
+    folder = tmp_path / "MyAgent"
+    folder.mkdir()
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(folder))])
+    from PySide6.QtCore import Qt as _Qt0
+    enter = QDragEnterEvent(QPoint(5, 5), _Qt0.DropAction.CopyAction, mime, _Qt0.MouseButton.LeftButton, _Qt0.KeyboardModifier.NoModifier)
+    view.dragEnterEvent(enter)
+    assert view.drop_hint.isVisible()
+    view.dragLeaveEvent(enter)
+    assert not view.drop_hint.isVisible()
+    said = []
+    monkeypatch.setattr(view.session, "answer", lambda text: said.append(text) or True)
+    from PySide6.QtCore import Qt as _Qt
+    drop = QDropEvent(QPoint(5, 5), _Qt.DropAction.CopyAction, mime, _Qt.MouseButton.LeftButton, _Qt.KeyboardModifier.NoModifier)
+    view.dropEvent(drop)
+    assert said == [f"/attach {folder}"]
+
+
+def test_dropping_without_a_conversation_does_nothing(window):
+    from PySide6.QtCore import QMimeData, QPoint, QUrl
+    from PySide6.QtGui import QDragEnterEvent
+    from PySide6.QtCore import Qt as _Qt
+    window.go("builder")
+    view = window.pages["builder"].view
+    assert view.session is None
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile("/tmp")])
+    enter = QDragEnterEvent(QPoint(5, 5), _Qt.DropAction.CopyAction, mime, _Qt.MouseButton.LeftButton, _Qt.KeyboardModifier.NoModifier)
+    view.dragEnterEvent(enter)
+    assert not view.drop_hint.isVisible()

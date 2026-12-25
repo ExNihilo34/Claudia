@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 41: 4.40.0, drag and drop (2026-12-25)
+
+**Improvement.** Attaching a folder meant opening a picker and finding it a second time, even though it was already in
+view in Explorer. **Design.** A dashed outline over the conversation, the same accent colour used for anything
+active. **Checks (PASS).** tests/desktop/test_window.py.
+
 ## Run 40: 4.39.0, straight to what needs attention (2026-12-25)
 
 **Improvement.** The list of things needing the owner already existed on Fleet; reaching the next one meant finding

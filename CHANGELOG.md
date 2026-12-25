@@ -1,5 +1,10 @@
 # Claudia changelog (code folder)
 
+- v4.40.0-public.1 | 2026-12-24 | Drop a folder or a file onto a conversation with the builder to attach it. Package version: 4.40.0.
+  - The same as the "Attach a folder" button, for a folder or file already sitting on the desktop or in Explorer. A clear
+    outline says where to let go; nothing happens if there is no conversation open yet.
+  - claudia_desktop/pages/builder.py SessionView.dragEnterEvent/dropEvent, tests/desktop/test_window.py.
+
 - v4.39.0-public.1 | 2026-12-24 | Ctrl+J goes straight to the next thing that needs you, from anywhere in the window. Package version: 4.39.0.
   - The most urgent one first; again for the next one, and once past the last it comes back to the first. It opens the
     right page and says in words what it is.

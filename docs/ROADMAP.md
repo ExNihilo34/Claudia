@@ -65,6 +65,7 @@ with private details removed. A public edition is named after the private versio
 | 4.37.0-public.1 | 2026-12-24 | Today's hour-by-hour bars answer the keyboard too, finishing the set started with a build's steps. | 1 new: today's bar stops at every start, stop and new version in order, each with its own words. |
 | 4.38.0-public.1 | 2026-12-24 | Up arrow in Ask Claudia brings back your last message, and a button asks what is new about her. | 3 new: Up arrow fills an empty box with the last message, it leaves a box alone that already has words in it, the new button is offered. |
 | 4.39.0-public.1 | 2026-12-24 | Ctrl+J jumps straight to the next thing that needs you, from any page. | 2 new: Ctrl+J visits each thing in order and wraps back to the first; with nothing waiting it says so. |
+| 4.40.0-public.1 | 2026-12-24 | A folder or file can be dragged straight onto a conversation with the builder, instead of finding it again in a dialog. | 2 new: dropping a folder attaches it and says so to the conversation, dropping with nothing open yet does nothing. |
 
 ## Next candidates (best first; re-ranked every week)
 

@@ -82,13 +82,15 @@ class Card(Pane):
 
 
 class SessionView(QWidget):
-    """One conversation or build, live."""
+    """One conversation or build, live. A folder or file dragged from anywhere onto it is attached, the same as the
+    "Attach a folder" button."""
 
     def __init__(self, page: "BuilderPage"):
         super().__init__()
         self.page, self.app = page, page.app
         self.session = None
         self.seq = 0
+        self.setAcceptDrops(True)
         lay = column(self, 10)
         self.shape = Status("busy", 14)
         self.name = label("", "head")
@@ -135,6 +137,11 @@ class SessionView(QWidget):
         self.mid.addWidget(talk_pane, 3)
         self.mid.addWidget(self.side, 2)
         lay.addLayout(self.mid, 1)
+        self.drop_hint = label("Drop a folder or a file to attach it", "head")
+        self.drop_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.drop_hint.setParent(talk_pane)
+        self.drop_hint.hide()
+        self.talk_pane = talk_pane
         self.typed = ""
 
     def resizeEvent(self, event) -> None:  # noqa: N802
@@ -142,6 +149,27 @@ class SessionView(QWidget):
         wide = event.size().width() >= T.px(820)
         self.side.setVisible(wide or self.side_stack.currentIndex() == 1)
         self.mid.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
+        self.drop_hint.setGeometry(self.talk_pane.rect().adjusted(4, 4, -4, -4))
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
+        if self.session is not None and any(u.isLocalFile() for u in urls):
+            event.acceptProposedAction()
+            self.drop_hint.setGeometry(self.talk_pane.rect().adjusted(4, 4, -4, -4))
+            self.drop_hint.setStyleSheet(f"background: {T.c['select']}; border: 2px dashed {T.c['accent']}; border-radius: {T.px(8)}px;")
+            self.drop_hint.show()
+            self.drop_hint.raise_()
+
+    def dragLeaveEvent(self, event) -> None:  # noqa: N802
+        self.drop_hint.hide()
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        self.drop_hint.hide()
+        paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+        for p in paths:
+            self._send(f"/attach {p}")
+        if paths:
+            event.acceptProposedAction()
 
     def _menu(self) -> None:
         m = QMenu(self)
