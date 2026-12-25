@@ -1,5 +1,15 @@
 # Claudia changelog (code folder)
 
+- v4.14.0-public.1 | 2026-12-24 | A new version is watched for its first days, whoever switched it on. Package version: 4.14.0.
+  - Until now a new version was watched for a quarter of an hour. Claudia now compares its first four days with the week
+    before: problems in the log that are new, outages of that agent alone, and far more problems a day than before.
+  - It works for versions switched on outside Claudia too, because she notes when an agent starts to run another one.
+  - When something is worse, the Fleet page says exactly what, with "Go back to <version>…" beside it, and Discord says
+    it once. When nothing is worse, one calm line says so. She never goes back by herself.
+  - A problem that existed before is not blamed on the new version, nor an outage of the whole PC. A log that does not
+    reach back far enough is said to be too short, instead of calling everything in it new.
+  - claudia/aftercare.py, tests/unit/test_v4140_aftercare.py, tests/desktop/test_aftercare_banner.py.
+
 - v4.13.0-public.1 | 2026-12-24 | When an agent went down, Claudia says what came before it. Package version: 4.13.0.
   - "What happened?" on the Fleet page lists every outage of the last 7 days with a suspect: other agents that went down
     at the same moment (then it was the PC), a version switched on the day before, the last problem in the log, or a

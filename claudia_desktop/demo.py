@@ -60,6 +60,7 @@ def _uptime(home: Path, now: datetime) -> None:
         on = now - timedelta(days=d) + timedelta(hours=3)
         say("Key", "up", on)
         say("Key", "rest", on + timedelta(minutes=30))
+    rows += [{"ts": _iso(start), "agent": "Key", "version": "2.2.0"}, {"ts": _iso(now - timedelta(days=3)), "agent": "Key", "version": "2.3.0"}]
     rows = [r for r in rows if not _iso(dark) < r["ts"] < _iso(light)]
     rows.append({"ts": _iso(light), "watch": "on", "last": _iso(dark)})
     rows += [{"ts": _iso(light), "agent": n, "is": "rest" if n == "Key" else "up"} for n in ("Zapp", "Meowth", "Morpheus", "Scout", "NineS", "Key")]
@@ -278,6 +279,11 @@ def build(root: Path, now: datetime | None = None) -> Path:
             old = 5 if age is None else age
             _w(root / h / "logs" / f"{name.lower()}.log", _daily_log(name, local - timedelta(seconds=old)))
             os.utime(root / h / "logs" / f"{name.lower()}.log", (now.timestamp() - old,) * 2)
+    # a problem Key only has since 2.3.0
+    _w(root / "Key" / "logs" / "key.log.1", "".join(f"{local - timedelta(hours=h):%Y-%m-%d %H:%M:%S} {line}\n" for h, line in (
+        (190, "INFO key.main: planned the week"), (166, "INFO key.main: read the pantry list"), (67, "INFO key.main: planned the week"),
+        (66, "ERROR key.snacks: could not read the list of recent snacks"), (43, "ERROR key.snacks: could not read the list of recent snacks"),
+        (42, "INFO key.main: planned the week"), (21, "ERROR key.snacks: could not read the list of recent snacks"))))
     # two agents that are still being made
     scout = root / "Scout"
     _j(scout / "shell.json", {"name": "Scout", "role": "Finds weekend flight deals from nearby airports", "status": "data/status.json",

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import builds, changes, emergency, fleet, inbox, telemetry, uptime
+from claudia import aftercare, builds, changes, emergency, fleet, inbox, telemetry, uptime
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -150,6 +150,7 @@ class Snapshot:
     purposes: list[tuple[str, float]] = field(default_factory=list)  # this month, largest first
     free_calls: int = 0                                     # this month, written by the owner's own Oracle
     writer: str = "claude"                                  # who writes Claudia's words: "claude" or "oracle"
+    care: dict[str, aftercare.Care] = field(default_factory=dict)       # agents in the first days of a new version
     uptime: dict[str, list] = field(default_factory=dict)   # agent name -> what it did over the last 7 days
     problems: list[str] = field(default_factory=list)       # files that could not be read, in plain words
 
@@ -259,6 +260,7 @@ class Reader:
         agents = part("the fleet", lambda: fleet.discover(root, home / "config" / "agents.toml", now=now), [])
         s.cards = part("the agents' figures", lambda: telemetry.cards(agents, root, now=now), [])
         s.uptime = part("the record of who ran when", lambda: uptime.recent(home / "logs", now), {})
+        s.care = part("the first days of new versions", lambda: self._care(agents, s, now), {})
         s.problems += part("the schedule", lambda: fleet.schedule_problem_lines(fleet.last_schedule), [])
         s.changes = part("the change history", lambda: self._changes(agents), [])
         shown = [c for c in s.changes if c.kind not in ("deploy", "measurement")]
@@ -280,6 +282,14 @@ class Reader:
         s.evolve_week_usd = part("this week's build spend", lambda: sum(
             float(e.get("cost") or 0) for e in (history if isinstance(history, list) else []) if isinstance(e, dict) and (parse_ts(e.get("ts")) or since) > since), 0.0)
         return s
+
+    def _care(self, agents, s: Snapshot, now: datetime) -> dict[str, aftercare.Care]:
+        logs, slot = self.home / "logs", int(now.timestamp() // 300)
+        young = aftercare.due(self.cached("switches", [logs / uptime.FILE], lambda: uptime.switches(logs, now)), now)
+        for k in [k for k in self._cache if k.startswith("care:") and not k.endswith(f":{slot}")]:
+            del self._cache[k]
+        return {a.name: self.cached(f"care:{a.name}:{young[a.name][2]}:{slot}", [], lambda a=a: aftercare.check(
+            a.name, young[a.name], aftercare.folders_for(a.home, a.code, young[a.name][1]), s.uptime, now)) for a in agents if a.name in young}
 
     def _changes(self, agents) -> list[changes.Change]:
         paths = [self.home / "evolve" / "deploys.json", self.root / "fleet" / "partners" / "changes.jsonl", self.root]
@@ -345,6 +355,10 @@ def attention(s: Snapshot) -> list[Attention]:
         for alert in c["alerts"]:
             urgent = c["tone"] == "bad"
             out.append(Attention("agent", c["name"], c["name"], alert, "bad" if urgent else "warn"))
+        care = s.care.get(c["name"])
+        if care and care.worry:
+            out.append(Attention("agent", c["name"], f"{c['name']}: a look at {care.new}", care.words(datetime.fromtimestamp(s.at, timezone.utc)), "warn"))
+            continue
         falls = [x for x in s.uptime.get(c["name"], []) if x.kind == uptime.DOWN]
         if len(falls) >= OFTEN and not c["alerts"]:
             out.append(Attention("agent", c["name"], c["name"], f"Runs now, but went down {len(falls)} times in 7 days. Its page says what came before.", "warn"))

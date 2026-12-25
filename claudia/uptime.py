@@ -74,6 +74,8 @@ class Recorder:
         self.path, self.alive, self.guard = Path(logs) / FILE, Path(logs) / ALIVE, guard
         self.seen: dict[str, str] = {}
         self.last: datetime | None = None
+        self.versions: dict[str, str] | None = None
+        self.told: set[tuple[str, str]] = set()          # (agent, version) whose first days were already remarked on
 
     def _write(self, path: Path, text: str, add: bool = False) -> None:
         if self.guard is not None:
@@ -83,7 +85,7 @@ class Recorder:
         with path.open("a" if add else "w", encoding="utf-8", newline="") as fh:
             fh.write(text)
 
-    def note(self, states: dict[str, str], now: datetime) -> None:
+    def note(self, states: dict[str, str], now: datetime, versions: dict[str, str] | None = None) -> None:
         """states: agent -> up, rest or down. An agent that is left out keeps what was last known. Never raises."""
         try:
             lines = []
@@ -100,12 +102,35 @@ class Recorder:
                 if self.seen.get(agent) != kind:
                     lines.append({"ts": now.isoformat(), "agent": agent, "is": kind})
                     self.seen[agent] = kind
+            if self.versions is None:
+                self.versions = {}
+                for r in _rows(self.path):
+                    if isinstance(r.get("agent"), str):
+                        if r.get("version"):
+                            self.versions[r["agent"]] = str(r["version"])
+                        if r.get("told"):
+                            self.told.add((r["agent"], str(r["told"])))
+            for agent, version in (versions or {}).items():
+                if version and self.versions.get(agent) != version:
+                    lines.append({"ts": now.isoformat(), "agent": agent, "version": version})
+                    self.versions[agent] = version
             if lines:
                 self._write(self.path, "".join(json.dumps(x) + "\n" for x in lines), add=True)
             self._write(self.alive, json.dumps({"ts": now.isoformat()}))
             self.last = now
         except Exception:  # noqa: BLE001 - a full disk must not stop the watch
             log.exception("uptime: could not write the record")
+
+    def tell(self, agent: str, version: str, now: datetime) -> bool:
+        """True the first time for this version, also over restarts."""
+        if (agent, version) in self.told:
+            return False
+        self.told.add((agent, version))
+        try:
+            self._write(self.path, json.dumps({"ts": now.isoformat(), "agent": agent, "told": version}) + "\n", add=True)
+        except Exception:  # noqa: BLE001
+            log.exception("uptime: could not write the record")
+        return True
 
     def _trim(self, now: datetime) -> None:
         if not self.path.is_file() or self.path.stat().st_size < MAX_BYTES:
@@ -145,6 +170,19 @@ def spans(logs: Path, now: datetime, days: int = DAYS) -> dict[str, list[Span]]:
                 at = when
             kind = what
         out[agent] = got
+    return out
+
+
+def switches(logs: Path, now: datetime) -> dict[str, list[tuple[datetime, str, str]]]:
+    """For every agent: when it began to run another version, (time, old, new), oldest first."""
+    out: dict[str, list[tuple[datetime, str, str]]] = {}
+    last: dict[str, str] = {}
+    for r in sorted((r for r in _rows(Path(logs) / FILE) if r["at"] <= now), key=lambda r: r["at"]):
+        agent, version = r.get("agent"), r.get("version")
+        if isinstance(agent, str) and isinstance(version, str) and version:
+            if agent in last and last[agent] != version:
+                out.setdefault(agent, []).append((r["at"], last[agent], version))
+            last[agent] = version
     return out
 
 

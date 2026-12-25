@@ -39,6 +39,7 @@ with private details removed. A public edition is named after the private versio
 | 4.11.0-public.1 | 2026-12-24 | The last 7 days of every agent as a strip on the Fleet page, with outages, planned rest and hours without a record. | 13 new tests, among them: a down agent is not blamed for hours Claudia was off, and a one-minute outage can still be seen. |
 | 4.12.0-public.1 | 2026-12-24 | What the builds cost per step and per finished version; adopted model choices now survive the provider mode. | 9 new tests, among them: finished, unfinished and the rest add up to the total, and an adopted model never brings another vendor into a Claude-only build. |
 | 4.13.0-public.1 | 2026-12-24 | What came before every outage, what several of them have in common, and a request for a fix that is already written. | 11 new tests, among them: a traceback is named by its last line, keys in the log stay hidden, and outages around midnight count as the same time of day. |
+| 4.14.0-public.1 | 2026-12-24 | The first four days of a new version are compared with the week before, with the way back beside the reason. | 10 new tests, among them: an old problem is not blamed on the new version, and Claudia says it once even over restarts. |
 
 ## Next candidates (best first; re-ranked every week)
 

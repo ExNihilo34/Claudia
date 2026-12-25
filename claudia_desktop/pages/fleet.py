@@ -67,6 +67,8 @@ class FleetPage(Page):
             self.main.addWidget(w)
         self.why = button("What happened?", self.show_outages, "quiet", "The outages of the last 7 days, each with what came before it")
         self.main.addWidget(self.why, 0, Qt.AlignmentFlag.AlignLeft)
+        self.care = Banner("", "info", "Go back…", self.go_back)
+        self.main.addWidget(self.care)
         self.alerts = QVBoxLayout()
         self.alerts.setSpacing(T.px(6))
         self.main.addLayout(self.alerts)
@@ -140,7 +142,7 @@ class FleetPage(Page):
         busy = any(r.open and r.text.lower() == f"!restart {c['name']}".lower() for r in self.app.desk.requests)
         recent = [x for x in s.changes if x.agent == c["name"] and x.kind != "undocumented"][:6]
         sig = (repr({k: v for k, v in c.items() if k != "heartbeat"}), s.claudia.ready, busy, tuple(x.key for x in recent),
-               tuple((x.kind, x.start) for x in s.uptime.get(c["name"], [])[1:]), int(s.at // 600))
+               tuple((x.kind, x.start) for x in s.uptime.get(c["name"], [])[1:]), int(s.at // 600), repr(s.care.get(c["name"])))
         self.shape.set(STATE_TONE.get(c["tone"], "muted"))
         self.name.setText(c["name"])
         self.state.setText(f"{c['version']}, {c['state']}" + (f", last heartbeat {c['heartbeat']}" if c["heartbeat"] else ""))
@@ -148,6 +150,11 @@ class FleetPage(Page):
             return
         self._drawn = sig
         self._show_week(s.uptime.get(c["name"], []))
+        care = s.care.get(c["name"])
+        self.care.show_text(care.words(datetime.now(timezone.utc)) if care else "", "warn" if care and care.worry else "good")
+        self._back = care.old if care and care.worry and any(d["agent"] == c["name"] and d.get("old_version") == care.old and d.get("new_version") == care.new for d in s.deploys) else ""
+        self.care.action.setVisible(bool(self._back) and s.claudia.ready)
+        self.care.action.setText(f"Go back to {self._back}…")
         self.headline.setText(_plain(c["headline"]))
         self.headline.setVisible(bool(c["headline"]))
         focused = self.focusWidget().accessibleName() if self.focusWidget() and self.buttons.isAncestorOf(self.focusWidget()) else ""
@@ -214,6 +221,11 @@ class FleetPage(Page):
         return out
 
     # ------------------------------------------------------------------ doing
+    def go_back(self) -> None:
+        name, old = self.agent, self._back
+        if old and confirm(self, f"Go back to {name} {old}?", f"{name} restarts on {old}. The newer version stays on disk, so you can switch it on again.", "Go back"):
+            self.app.send(f"!rollback {name} {old}", f"{name} back to {old}")
+
     def show_outages(self) -> None:
         c = self.app.snap.card(self.agent)
         if not c:

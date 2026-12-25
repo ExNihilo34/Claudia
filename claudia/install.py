@@ -285,6 +285,7 @@ UPDATE_SUMMARIES = {
     "4.11.0": "a 7-day picture of when each agent ran, rested or went down",
     "4.12.0": "what the builds cost per step and per finished version",
     "4.13.0": "what came before every outage, and a ready-written request to fix it",
+    "4.14.0": "the first days of a new version are watched, with the way back beside the reason",
 }
 
 

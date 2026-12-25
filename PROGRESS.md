@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 15: 4.14.0, the first days of a new version (2026-12-24)
+
+**Improvement.** Trouble that starts hours after a switch was not noticed as such before. **Design.** One line on the
+Fleet page with the way back beside it. **Checks (PASS).** tests/unit/test_v4140_aftercare.py,
+tests/desktop/test_aftercare_banner.py; the window reads the demo fleet in 13 ms (median of 30).
+
 ## Run 14: 4.13.0, what came before an outage (2026-12-24)
 
 **Improvement.** Before, finding out why an agent stopped meant reading its log by hand. **Design.** One dialog from the

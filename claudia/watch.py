@@ -46,6 +46,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from claudia import aftercare
 from claudia import agent_schedule as S
 from claudia import changes as changes_mod
 from claudia import fleet, outages, uptime
@@ -175,6 +176,18 @@ class FleetWatch:
             return ""
         return f"\nThe last problem in its log: {found[0].trouble}" if found and found[0].trouble else ""
 
+    def _aftercare(self, agents: list[fleet.AgentLive], home: Path, now: datetime, say: Any) -> None:
+        """4.14.0: once per version, when its first days are worse than the week before."""
+        by_name = {a.name: a for a in agents}
+        for name, switch in aftercare.due(uptime.switches(home / "logs", now), now).items():
+            a, (_, old, new) = by_name.get(name), switch
+            if a is None or (name, new) in self.record.told:
+                continue
+            care = aftercare.check(name, switch, aftercare.folders_for(a.home, a.code, old), uptime.recent(home / "logs", now), now)
+            if care.worry and self.record.tell(name, new, now):
+                way = "its own app decides about versions, so go back there." if a.is_trader else f"to go back: !rollback {name.lower()} {old}"
+                say(f"🟡 {name} {care.words(now)} I changed nothing; {way}", f"care-{name}-{new}")
+
     def tick(self, ctx: Any, now: datetime) -> list[str]:
         """One pass. Returns the messages it posted (also sent through ctx.say)."""
         said: list[str] = []
@@ -235,10 +248,14 @@ class FleetWatch:
 
         if self.record is None:
             self.record = uptime.Recorder(home / "logs", getattr(ctx, "guard", None))
-        self.record.note(doing, now)
+        self.record.note(doing, now, {a.name: a.version for a in agents if a.running and a.version and a.name.lower() != "claudia"})
 
         if self.last_changes is None or now - self.last_changes >= CHANGES_EVERY:
             self.last_changes = now
+            try:
+                self._aftercare(agents, home, now, say)
+            except Exception:  # noqa: BLE001
+                log.exception("the look at new versions failed")
             try:
                 all_changes = changes_mod.collect(agents, home.parent, home,
                                                   backups_dir=getattr(ctx.settings, "backups_dir", None))
