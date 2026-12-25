@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 29: 4.28.0, logs read once (2026-12-24)
+
+**Improvement.** Measured on a pretend fleet of 21 agents, one log of 200,000 lines, 3 repeats after the first: !problems
+median 2,588 to 30 ms, !week 2,614 to 279 ms. **Design.** The day of a log as a bar, F3 to the next trouble.
+**Checks (PASS).** tests/unit/test_v4280_logbook.py (same result as reading everything), tests/desktop/test_log_day.py.
+
 ## Run 28: 4.27.0, did the emergency stop work? (2026-12-24)
 
 **Defect.** The code that could tell was never called; a stop that Zapp ignored looked like one that worked.

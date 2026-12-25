@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.28.0-public.1 | 2026-12-24 | Logs are read once, and the way to the trouble in them is one click. Package version: 4.28.0.
+  - Every question about a log ("what keeps going wrong", the week, the help file) read all of it again. Now a log is read
+    once and then only what was added. On a pretend fleet of 21 agents with a log of 200,000 lines: !problems 2.6 s to 0.03 s,
+    !week 2.6 s to 0.28 s (medians of 3 after the first).
+  - Logs page: the last 24 hours of a log as a bar, a column for every half hour with an error or a warning. A click, or
+    F3 and Shift+F3, goes to those lines, also far back in a long log, with the lines before them in sight.
+  - Defect: hiding keys looked at every variable of the computer for every line of a log. It is as strict as before and
+    looks again only when they change.
+  - Defect: asking for another place in a log while the first was still being read was forgotten.
+  - claudia/logbook.py, tests/unit/test_v4280_logbook.py, tests/desktop/test_log_day.py.
+
 - v4.27.0-public.1 | 2026-12-24 | Did it really stop? Package version: 4.27.0.
   - Before, an emergency stop ended with "sent". Whether the agent obeyed, nobody looked. Now somebody does.
   - In the window a sheet shows each agent and is renewed every second: stopping, stopped, or in red "has NOT stopped", with

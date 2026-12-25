@@ -7,15 +7,16 @@ from datetime import timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QTextCharFormat, QTextCursor
+from PySide6.QtGui import QKeySequence, QShortcut, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QCheckBox, QComboBox, QLineEdit, QPlainTextEdit, QStackedWidget, QTabBar, QTextEdit, QWidget
 
 from claudia import followup, problems
 from claudia.fleet import utcnow
+from claudia.outside import when_of
 
-from ..core import MOVING, STATUS_WORDS, WAITING, Snapshot, local, log_lines
+from ..core import MOVING, STATUS_WORDS, WAITING, Snapshot, local, log_lines, log_troubles
 from ..theme import T
-from ..widgets import Bars, Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, button, column, label, restyle, row, stacked
+from ..widgets import Bars, Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, Troubles, button, column, label, restyle, row, stacked
 from . import Page
 
 NAMES = ("*.log", "logs/*.log", "data/*.log", "logs/*.txt", "data/logs/*.log")
@@ -56,14 +57,14 @@ class LogsPage(Page):
         self.parts.addWidget(self._problems())
         self.rows: list[tuple[str, str]] = []
         self._stamp: tuple | None = None
-        self._want = "Claudia"
+        self._want, self._fresh = "Claudia", False
         self.agent = QComboBox()
         self.agent.setAccessibleName("Agent")
         self.agent.currentIndexChanged.connect(lambda _: self._files())
         self.file = QComboBox()
         self.file.setAccessibleName("Log file")
         self.file.setMinimumContentsLength(14)
-        self.file.currentIndexChanged.connect(lambda _: self._load(True))
+        self.file.currentIndexChanged.connect(lambda _: self._go(None))
         self.level = QComboBox()
         self.level.setAccessibleName("Which lines")
         for v, w in LEVELS:
@@ -83,6 +84,21 @@ class LogsPage(Page):
         line.setStretch(1, 2)
         pane.lay.addLayout(line)
         pane.lay.addWidget(self.search)
+        self.since = None                                 # reading from this moment on; None is the end of the log
+        self.day_words = label("", "muted", wrap=False)
+        self.prev = button("Earlier trouble", lambda: self._step(-1), "quiet", "Shift+F3")
+        self.next = button("Later trouble", lambda: self._step(1), "quiet", "F3")
+        self.end = button("Back to the newest line", lambda: self._go(None), "quiet")
+        self.end.hide()
+        self.day = Troubles()
+        self.day.chosen.connect(self._go)
+        self.day_box = QWidget()
+        lay = column(self.day_box, 2)
+        lay.addLayout(row(self.day_words, None, self.end, self.prev, self.next))
+        lay.addWidget(self.day)
+        pane.lay.addWidget(self.day_box)
+        for keys, by in (("F3", 1), ("Shift+F3", -1)):
+            QShortcut(QKeySequence(keys), self, lambda by=by: self._step(by) if self.tabs.currentIndex() == 1 else None)
         self.text = QPlainTextEdit()
         self.text.setReadOnly(True)
         self.text.setAccessibleName("Log text")
@@ -251,7 +267,7 @@ class LogsPage(Page):
         for f in files:
             self.file.addItem(f.name, str(f))
         self.file.blockSignals(False)
-        self._load(True)
+        self._go(None)
 
     def _load(self, force: bool) -> None:
         path = self.file.currentData()
@@ -269,11 +285,38 @@ class LogsPage(Page):
             return
         self._stamp = stamp
 
-        def done(rows):
-            if self.file.currentData() == path:
-                self.rows = rows
+        since = self.since
+
+        def done(got):
+            if self.file.currentData() == path and self.since != since:         # another place was asked for meanwhile
+                self._load(True)
+            elif self.file.currentData() == path:
+                self.rows, parts = got
+                self.day.set(parts)
+                some = any(a or b for _, a, b in parts)
+                self.day_words.setText(self.day.words())
+                self.day.setVisible(some)
+                self.prev.setVisible(some)
+                self.next.setVisible(some)
                 self._draw()
-        self.app.worker.run("log:" + path, lambda: log_lines(Path(path)), done, lambda e: self.count.setText(f"Could not read it: {e}"))
+        self.app.worker.run("log:" + path, lambda: (log_lines(Path(path), since=since), log_troubles(Path(path), utcnow())), done, lambda e: self.count.setText(f"Could not read it: {e}"))
+
+    def _step(self, by: int) -> None:
+        """To the next half hour that has a trouble, from wherever the bar stands."""
+        if self.day.step(by):
+            self._go(self.day.parts[self.day.now][0])
+        else:
+            self.app.say("No more in that direction.")
+
+    def _go(self, when) -> None:
+        self.since = when
+        self.end.setVisible(when is not None)
+        self.follow.setVisible(when is None)
+        if when is None:
+            self.day.now = -1
+            self.day.update()
+        self._fresh = True
+        self._load(True)
 
     def shown(self) -> list[tuple[str, str]]:
         want, q = self.level.currentData(), self.search.text().strip().lower()
@@ -299,6 +342,17 @@ class LogsPage(Page):
             marks.append(sel)
         self.text.setExtraSelections(marks)
         n = len(self.rows)
+        if self.since is not None:
+            self.count.setText(f"{len(rows):,} of {n:,} lines from {local(self.since, '%A, {time}')} on")
+            first = next((i for i, r in enumerate(rows) if r[0] != "INFO" and (t := when_of(r[1])) and t >= self.since), 0)
+            if self._fresh:                                # put the first trouble a few lines below the top, and the cursor on it
+                cur = QTextCursor(self.text.document().findBlockByNumber(first))
+                self.text.setTextCursor(cur)
+                self.text.verticalScrollBar().setValue(max(0, first - 3))
+                self._fresh = False
+            else:
+                bar.setValue(at)
+            return
         self.count.setText(f"{len(rows):,} of the last {n:,} lines" if rows or n else "The log is empty.")
         bar.setValue(bar.maximum() if self.follow.isChecked() else at)
 

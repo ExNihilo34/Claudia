@@ -299,6 +299,7 @@ UPDATE_SUMMARIES = {
     "4.25.0": "History opens on today, hour by hour, with what comes next",
     "4.26.0": "two high contrast looks that follow the setting of Windows",
     "4.27.0": "after an emergency stop Claudia checks that the agent really stopped",
+    "4.28.0": "a log is read once, and its last day is a bar that leads to the lines with trouble",
 }
 
 

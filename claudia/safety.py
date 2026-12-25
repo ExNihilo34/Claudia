@@ -63,10 +63,27 @@ def redact(text: str) -> str:
             out = pat.sub(lambda m: m.group(1) + "[REDACTED]", out)
         else:
             out = pat.sub("[REDACTED]", out)
-    for name, value in os.environ.items():
-        if value and len(value) >= 12 and any(k in name.upper() for k in ("KEY", "TOKEN", "SECRET")):
-            out = out.replace(value, "[REDACTED]")
+    for value in _own_keys():
+        out = out.replace(value, "[REDACTED]")
     return out
+
+
+_env_seen: tuple[dict, list[str]] | None = None
+
+
+def _own_keys() -> list[str]:
+    """The keys in this program's own environment. 4.28.0: looked for again only when the environment has changed; a log has
+    thousands of lines and each one comes through here."""
+    global _env_seen
+    raw = getattr(os.environ, "_data", None)          # the plain dictionary behind os.environ: comparing it costs almost nothing
+    seen = _env_seen
+    if seen is not None and raw is not None and seen[0] == raw:
+        return seen[1]
+    kept = dict(raw) if raw is not None else {}
+    keys = [v for n, v in os.environ.items() if v and len(v) >= 12 and any(k in n.upper() for k in ("KEY", "TOKEN", "SECRET"))]
+    if raw is not None:
+        _env_seen = (kept, keys)
+    return keys
 
 
 def is_secret_file(path: Path) -> bool:

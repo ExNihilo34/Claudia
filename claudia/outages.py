@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
+from functools import lru_cache
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -48,6 +49,7 @@ class Outage:
     cause: str = ""
 
 
+@lru_cache(maxsize=20_000)
 def alike(text: str) -> str:
     """The same problem with other numbers, names and paths is the same problem."""
     t = re.sub(r"'[^']*'|\"[^\"]*\"|[A-Za-z]:\\\S+|/\S+", "x", text.lower())

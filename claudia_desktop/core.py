@@ -590,15 +590,40 @@ def is_stopped(card: dict) -> bool:
     return any(str(a).startswith(("HALTED", "STOP requested", "STOPPED")) for a in list(card.get("alerts", [])) + list(card.get("flags", [])))
 
 
-def log_lines(path: Path, limit: int = 1500) -> list[tuple[str, str]]:
-    """(level, line) of a log's end, with anything that looks like a key hidden."""
-    from claudia.safety import redact
+_hidden: dict[str, tuple[list, dict[str, str]]] = {}
+
+
+def log_lines(path: Path, limit: int = 1500, since: datetime | None = None) -> list[tuple[str, str]]:
+    """(level, line) of a log's end, or from a moment on, with anything that looks like a key hidden. A line that was
+    looked through a moment ago is not looked through again, unless the keys of this computer have changed."""
+    from claudia import logbook, safety
     out, level = [], "INFO"
-    for line in telemetry.tail_lines(path, limit, 600_000):
+    keys = list(safety._own_keys())
+    was = _hidden.get(str(path))
+    done = was[1] if was is not None and was[0] == keys else {}
+    now: dict[str, str] = {}
+    for line in telemetry.tail_lines(path, limit, 600_000) if since is None else logbook.lines_from(path, since, limit=limit):
         m = re.search(r"\b(DEBUG|INFO|WARNING|ERROR|CRITICAL)\b", line[:60])
         level = m.group(1) if m else level
-        out.append((level, redact(line)))
+        now[line] = clean = done.get(line) or now.get(line) or safety.redact(line)
+        out.append((level, clean))
+    _hidden.clear()                                  # only the log on the screen
+    _hidden[str(path)] = (keys, now)
     return out
+
+
+def log_troubles(path: Path, now: datetime, hours: int = 24, parts: int = 48) -> list[tuple[datetime, int, int]]:
+    """(from when, errors, warnings) for each half hour of the last day, oldest first."""
+    from claudia import logbook
+    step = timedelta(hours=hours) / parts
+    here = now.astimezone().replace(minute=30 if now.astimezone().minute >= 30 else 0, second=0, microsecond=0).astimezone(timezone.utc)
+    start = here - step * (parts - 1)
+    got = [[start + step * i, 0, 0] for i in range(parts)]
+    for when, bad, _ in logbook.read(path).events:
+        i = int((when - start) / step) if when >= start else -1
+        if 0 <= i < parts:
+            got[i][1 if bad else 2] += 1
+    return [tuple(g) for g in got]
 
 
 def ui_state_path(home: Path) -> Path:

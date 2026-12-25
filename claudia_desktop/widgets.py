@@ -916,6 +916,123 @@ class Lane(QWidget):
                 p.drawText(QPointF(min(max(1.0, x - wide / 2), self.width() - wide), self.height() - fm.descent()), name)
 
 
+class Troubles(QWidget):
+    """The last day of one log: a column for every half hour with an error or a warning. A click, or the arrow keys and Enter,
+    goes to that place in the log."""
+
+    chosen = Signal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.parts: list[tuple] = []
+        self.now = -1                      # the column the keyboard is on
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFixedHeight(T.px(44) + QFontMetrics(T.font(12)).height())
+
+    def set(self, parts: list[tuple]) -> None:
+        if parts == self.parts:
+            return
+        self.parts = parts
+        self.now = min(self.now, len(parts) - 1)
+        self._say()
+        self.update()
+
+    def words(self) -> str:
+        e, w = sum(p[1] for p in self.parts), sum(p[2] for p in self.parts)
+        if not e and not w:
+            return "No error and no warning in the last 24 hours"
+        return " and ".join(x for x in (f"{e:,} error{'s' if e != 1 else ''}" if e else "", f"{w:,} warning{'s' if w != 1 else ''}" if w else "") if x) + " in the last 24 hours"
+
+    def part_words(self, i: int) -> str:
+        when, e, w = self.parts[i]
+        at = when.astimezone()
+        return f"{at:%a} {at:%I:%M %p}: ".replace(" 0", " ") + (", ".join(x for x in (f"{e} error{'s' if e != 1 else ''}" if e else "", f"{w} warning{'s' if w != 1 else ''}" if w else "") if x) or "nothing")
+
+    def _say(self) -> None:
+        self.setAccessibleName(self.words() + (f". {self.part_words(self.now)}. Enter goes there." if self.now >= 0 else ". Arrow keys go from one to the next."))
+
+    def step(self, by: int) -> bool:
+        """To the next or last half hour with a trouble in it."""
+        n = len(self.parts)
+        i = (self.now if self.now >= 0 else (n if by < 0 else -1)) + by
+        while 0 <= i < n and not (self.parts[i][1] or self.parts[i][2]):
+            i += by
+        if not 0 <= i < n:
+            return False
+        self.now = i
+        self._say()
+        self.update()
+        return True
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            self.step(-1 if event.key() == Qt.Key.Key_Left else 1)
+        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space) and self.now >= 0:
+            self.chosen.emit(self.parts[self.now][0])
+        else:
+            super().keyPressEvent(event)
+
+    def _at(self, x: float) -> int:
+        """The column under the pointer, or the nearest one with something in it, two columns away at most."""
+        if not self.parts:
+            return -1
+        i = min(len(self.parts) - 1, max(0, int(x / max(1, self.width()) * len(self.parts))))
+        near = [k for k in (i, i - 1, i + 1, i - 2, i + 2) if 0 <= k < len(self.parts) and (self.parts[k][1] or self.parts[k][2])]
+        return near[0] if near else i
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        i = self._at(event.position().x())
+        some = i >= 0 and (self.parts[i][1] or self.parts[i][2])
+        self.setToolTip(self.part_words(i) + (". Click to go there" if some else "") if i >= 0 else "")
+        self.setCursor(Qt.CursorShape.PointingHandCursor if some else Qt.CursorShape.ArrowCursor)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        i = self._at(event.position().x())
+        if event.button() == Qt.MouseButton.LeftButton and i >= 0:
+            self.now = i
+            self._say()
+            self.update()
+            self.chosen.emit(self.parts[i][0])
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        f = T.font(12)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        n = len(self.parts)
+        if not n:
+            return
+        base, tall, wide = T.px(36), T.px(30), self.width() / n
+        most = max(max(a + b for _, a, b in self.parts), 1)
+        p.setPen(QPen(T.colour("control"), 1))
+        p.drawLine(QPointF(0, base + .5), QPointF(self.width(), base + .5))
+        for i, (when, bad, warn) in enumerate(self.parts):
+            x, w = i * wide + 1, max(2.0, wide - 2)
+            if bad or warn:
+                h = max(float(T.px(6)), tall * ((bad + warn) / most) ** .5)          # one error beside a hundred is still seen
+                part = h * bad / (bad + warn)
+                part = max(part, T.px(4)) if bad else 0
+                p.fillRect(QRectF(x, base - h, w, h), T.colour("warn"))
+                if bad:
+                    p.fillRect(QRectF(x, base - part, w, part), T.colour("bad"))
+            if i == self.now:
+                p.setPen(QPen(T.colour("focus"), max(2, T.px(2))))
+                p.drawRect(QRectF(x - 1, 2, w + 1, base - 2))
+            at = when.astimezone()
+            if at.minute == 0 and at.hour % 6 == 0:
+                p.setPen(QPen(T.colour("control"), 1))
+                p.drawLine(QPointF(x, base), QPointF(x, base + T.px(4)))
+                p.setPen(T.colour("muted"))
+                name = DayBar.clock(at.hour)
+                if x + fm.horizontalAdvance(name) < self.width():
+                    p.drawText(QPointF(x, base + T.px(5) + fm.ascent()), name)
+        if self.hasFocus():
+            p.setPen(QPen(T.colour("focus"), 2))
+            p.drawRoundedRect(QRectF(1, 1, self.width() - 2, self.height() - 2), T.px(4), T.px(4))
+
+
 class DayBar(QWidget):
     """One day from midnight to midnight: the quiet hours, when the break room is read, and now."""
 

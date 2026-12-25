@@ -127,6 +127,18 @@ def estop(agent: str, home: Path, *, by: str = "Claudia", reason: str = "", now:
     return EstopResult(key, True, path, message=f"{head} {WHAT_IT_DOES[key]} {HOW_TO_UNDO[key]}")
 
 
+def confirmed(agent: str, home: Path, heartbeat_age_s: float | None, running: bool) -> str:
+    """One plain line on whether a stop has taken effect yet. Kept for programs that use it; `follow` below knows more."""
+    key = (agent or "").strip().lower()
+    if key == "meowth":
+        return "Meowth: halted (nothing goes to the broker)." if is_stopped(key, home) else "Meowth: not halted."
+    if key == "zapp":
+        if is_stopped(key, home):
+            return "Zapp: stop requested, waiting for Zapp to pick it up."
+        return "Zapp: still running." if running else "Zapp: stopped (no fresh heartbeat)."
+    return ""
+
+
 # ------------------------------------------------------------------------------------------ did it stop? (4.27.0)
 # How long a stop may take. Zapp looks at its switch every few seconds; its supervisor ends it after 90 s if it hangs, and
 # gives it 20 s more to go. After that something is wrong and only the owner can deal with it.

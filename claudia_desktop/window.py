@@ -279,7 +279,7 @@ class Window(QMainWindow):
     def shortcuts(self) -> None:
         from .widgets import Facts
         s = Sheet(self, "Keyboard shortcuts", ok="Close", cancel="")
-        s.body.addWidget(Facts([("Go anywhere", "Ctrl+K"), ("Pages", "Ctrl+1 to Ctrl+9"), ("Search this page", "Ctrl+F"), ("Request a change", "Ctrl+N"),
+        s.body.addWidget(Facts([("Go anywhere", "Ctrl+K"), ("Pages", "Ctrl+1 to Ctrl+9"), ("Search this page", "Ctrl+F"), ("Next and last trouble in a log", "F3, Shift+F3"), ("Request a change", "Ctrl+N"),
                                 ("Emergency stop", "Ctrl+Shift+S"), ("Take back a rejection", "Ctrl+Z"), ("Read everything again", "F5"), ("Larger, smaller, normal text", "Ctrl++  Ctrl+-  Ctrl+0"),
                                 ("Save settings", "Ctrl+S"), ("Back to the list, in a small window", "Esc"), ("This list", "F1")]))
         s.exec()
