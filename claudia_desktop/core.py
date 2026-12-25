@@ -652,6 +652,11 @@ class Request:
         return self.state in ("sent", "working", "late")
 
 
+def readable(text: str) -> str:
+    """Discord's bold and code marks, without the marks."""
+    return re.sub(r"```\w*\n?|\*\*|(?<!\w)`|`(?!\w)", "", str(text)).strip()
+
+
 class Desk:
     """Sends one request at a time per wording, so a double click cannot run something twice."""
 
@@ -705,6 +710,11 @@ class Desk:
     def busy(self) -> bool:
         return any(r.open for r in self.requests)
 
+    def how(self, r: Request) -> str:
+        """How far one open request is."""
+        s = int(max(0.0, self.clock() - r.sent))
+        return "Sent, not picked up yet" if r.state == "sent" else f"Claudia is on it, {f'{s} s' if s < 90 else f'{s // 60} min'}"
+
     def doing(self, again: dict[str, restarts.Seen] | None = None) -> tuple[str, str] | None:
         """What Claudia was asked for and has not answered yet: (what, how far it is). The one that waits longest, first.
         Then the restarts that nobody knows the end of yet."""
@@ -715,10 +725,8 @@ class Desk:
                 return None
             x = coming[0]
             return f"Restart {x.agent}", f"Waiting for its first sign of life, {x.seconds} s" + (f". {len(coming) - 1} more after it" if len(coming) > 1 else "")
-        r, s = going[0], int(max(0.0, self.clock() - going[0].sent))
-        since = f"{s} s" if s < 90 else f"{s // 60} min"
-        how = "Sent, not picked up yet" if r.state == "sent" else f"Claudia is on it, {since}"
-        return r.title.split("\n")[0], how + (f". {len(going) - 1} more after it" if len(going) > 1 else "")
+        r = going[0]
+        return r.title.split("\n")[0], self.how(r) + (f". {len(going) - 1} more after it" if len(going) > 1 else "")
 
 
 # --------------------------------------------------------------------------------------- emergency stop

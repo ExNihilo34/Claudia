@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QPlainTextEdit, QS
 from claudia import inbox, saying
 from claudia.fleet import parse_ts
 
-from ..core import OWN_APP_ONLY, Request, Snapshot, cents, clock, money
+from ..core import OWN_APP_ONLY, Request, Snapshot, cents, clock, money, readable
 from ..theme import T
 from ..widgets import Banner, Flow, Pane, Scroll, button, clear, column, label, row
 from . import Page
@@ -32,7 +32,7 @@ class Bubble(QFrame):
         lay.setSpacing(T.px(3))
         self.who = label(("You" if mine else "Claudia") + (f", {when}" if when else ""), "label", tone)
         text, _, source = str(text).partition("\nSource: ")
-        self.text = label(_readable(text), select=True)
+        self.text = label(readable(text), select=True)
         self.text.setAccessibleName(f"{'You' if mine else 'Claudia'}: {text}")
         if typed and typed != text:
             self.text.setToolTip(typed)                  # the command behind the words, for who wants to type it
@@ -40,18 +40,12 @@ class Bubble(QFrame):
         lay.addWidget(self.text)
         if source:                                       # where an answer came from: there to check, quieter than the answer
             lay.addSpacing(T.px(2))
-            lay.addWidget(label(f"From {_readable(source)}", "label", select=True))
+            lay.addWidget(label(f"From {readable(source)}", "label", select=True))
         # as wide as its longest line, up to a comfortable reading width; longer lines wrap
         fm = self.text.fontMetrics()
         need = max([fm.horizontalAdvance(x) for x in self.text.text().splitlines()] + [self.who.fontMetrics().horizontalAdvance(self.who.text())]) + T.px(30)
         self.setMaximumWidth(min(need, T.px(760)))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-
-
-def _readable(text: str) -> str:
-    """Discord's bold and code marks, without the marks."""
-    import re
-    return re.sub(r"```\w*\n?|\*\*|(?<!\w)`|`(?!\w)", "", str(text)).strip()
 
 
 class AskPage(Page):

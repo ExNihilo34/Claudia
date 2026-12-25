@@ -2,26 +2,30 @@
 
 It shows what the Fleet page shows, from the same look at the files, so it costs nothing extra. It stands as a list, or as a strip for the
 edge of a wide screen. A click on an agent opens it in the big window; the emergency stop asks there first, as always.
+Since 4.64.0 a question can be asked right here, and the answer stands under it.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QFontMetrics, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import QAbstractButton, QBoxLayout, QHBoxLayout, QSizePolicy, QWidget
+from PySide6.QtWidgets import QAbstractButton, QBoxLayout, QHBoxLayout, QLineEdit, QSizePolicy, QVBoxLayout, QWidget
+
+from claudia import saying
 
 from . import icons
-from .core import Snapshot
+from .core import Request, Snapshot, readable
 from .pages.fleet import STATE_TONE, restarting, state_words
 from .theme import T
-from .widgets import LogoMark, button, clear, label
+from .widgets import LogoMark, Status, button, clear, label
 
 if TYPE_CHECKING:
     from .window import Window
 
 URGENT = {"bad": 0, "warn": 1}
+LONG = 700                 # an answer longer than this is read in the big window
 
 
 class AgentButton(QAbstractButton):
@@ -105,8 +109,16 @@ class Mini(QWidget):
         self.strip = bool(self.kept.get("strip"))
         self.agents: dict[str, AgentButton] = {}
         self.names: list[str] = []
-        self.box = QBoxLayout(QBoxLayout.Direction.LeftToRight if self.strip else QBoxLayout.Direction.TopToBottom, self)
-        self.box.setContentsMargins(T.px(8), T.px(6), T.px(8), T.px(6 if self.strip else 8))
+        self.asked: Request | None = None
+        self._drawn: Request | None = None             # the answer that stands there
+        self._told: tuple | None = None
+        self.up = 0                                    # how far it moved up so that an answer stays on the screen
+        whole = QVBoxLayout(self)
+        whole.setContentsMargins(T.px(8), T.px(6), T.px(8), T.px(6 if self.strip else 8))
+        whole.setSpacing(T.px(6))
+        self.box = QBoxLayout(QBoxLayout.Direction.LeftToRight if self.strip else QBoxLayout.Direction.TopToBottom)
+        whole.addLayout(self.box)
+        self._answer_box(whole)
         self.box.setSpacing(T.px(4))
         top = QHBoxLayout()
         top.setSpacing(T.px(6))
@@ -124,7 +136,8 @@ class Mini(QWidget):
             self.box.addLayout(top)
             self.box.addLayout(self.rows)
             self.box.addWidget(self.empty)
-            for w in (self.stop, self.open_, self.turn, self.bye):
+            self.line.setFixedWidth(T.px(200))
+            for w in (self.line, self.stop, self.open_, self.turn, self.bye):
                 self.box.addWidget(w)
         else:
             top.addStretch(1)
@@ -133,6 +146,7 @@ class Mini(QWidget):
             self.box.addLayout(top)
             self.box.addLayout(self.rows)
             self.box.addWidget(self.empty)
+            self.box.addWidget(self.line)
             low = QHBoxLayout()
             low.addWidget(self.stop, 1)
             low.addWidget(self.turn)
@@ -166,14 +180,137 @@ class Mini(QWidget):
         self.empty.setVisible(not cards)
         self.empty.setText("No agents yet" if s.at else "Reading…")
         self.stop.setVisible(any(c.get("can_estop") for c in cards))
+        ready = s.claudia.ready or not s.at
+        self.line.setEnabled(ready)
+        self.line.setPlaceholderText("Ask Claudia…" if ready else "Claudia is not running")
+        self.line.setToolTip(("Answered by Oracle, your own AI server, free" if s.writer == "oracle" else "A question uses Claudia's monthly allowance; words that start with ! are free") if ready else s.claudia.reason)
+        self.tick(fit=False)
         self.fit()
+
+    # ------------------------------------------------------------------ a question, and its answer
+    def _answer_box(self, whole: QVBoxLayout) -> None:
+        self.line = QLineEdit()
+        self.line.setAccessibleName("Ask Claudia")
+        self.line.setMaxLength(1500)
+        self.line.returnPressed.connect(self._ask)
+        self.line.installEventFilter(self)
+        self.answer = QWidget()
+        lay = QVBoxLayout(self.answer)
+        lay.setContentsMargins(T.px(4), T.px(2), T.px(4), 0)
+        lay.setSpacing(T.px(4))
+        top = QHBoxLayout()
+        top.setSpacing(T.px(8))
+        self.shape, self.how = Status("busy", 11), label("", "muted")
+        top.addWidget(self.shape)
+        top.addWidget(self.how, 1)
+        self.more = button("Read it all", self._read, "quiet", "The whole conversation, in the big window")
+        self.done = button("Clear", self._clear, "quiet", "Esc does the same")
+        top.addWidget(self.more)
+        top.addWidget(self.done)
+        lay.addLayout(top)
+        self.words = label("", select=True)
+        lay.addWidget(self.words)
+        self.answer.hide()
+        whole.addWidget(self.answer)
+
+    def _ask(self) -> None:
+        text = self.line.text().strip()
+        if not text:
+            return
+        if self.asked and self.asked.open:
+            self.how.setText("One question at a time: this one is not answered yet")
+            return
+        r = self.app.send(text, text, quiet=True)
+        if r is None:                                      # nothing was sent: the words stay, and the reason stands under them
+            self._tell("warn", "Not sent", self.app.toast_box.text.text())
+            return
+        self.asked = r
+        self.line.clear()
+        self.tick()
+
+    def tick(self, fit: bool = True) -> None:
+        """Called several times a second while something is open; it draws only what changed."""
+        r = self.asked
+        if r is None:
+            return
+        if r.open:
+            self._tell("busy", f"{self.app.desk.how(r)}…", saying.in_words(r.text, self.app.snap.proposals), fit)
+            return
+        if self._drawn is r and self.answer.isVisibleTo(self):
+            return
+        self._drawn = r
+        text = readable(saying.with_names(r.reply, self.app.snap.proposals)).partition("\nSource: ")[0].strip() or "Done."
+        short = text if len(text) <= LONG else text[:LONG].rsplit(" ", 1)[0] + "…"
+        self._tell({"answered": "good", "refused": "warn"}.get(r.state, "bad"), {"answered": "Answered", "refused": "Not done"}.get(r.state, "Not delivered"), short, fit)
+        self.more.setText("Read it all" if short != text else "Conversation")
+
+    def _tell(self, tone: str, how: str, words: str, fit: bool = True) -> None:
+        now = (tone, how, words)
+        if now == self._told and self.answer.isVisibleTo(self):
+            return
+        new = not self.answer.isVisibleTo(self) or words != self.words.text() or not self._told or tone != self._told[0]
+        self._told = now
+        self.shape.set(tone)
+        self.how.setText(how)
+        self.words.setText(words)
+        self.words.setAccessibleName(f"{how}. {words}")
+        self.more.setVisible(tone != "busy" and self.asked is not None)
+        self.answer.show()
+        if new and fit:
+            self.fit()
+            if tone != "busy":
+                self.app.say(f"{how}. {words}")
+
+    def _clear(self) -> None:
+        self.asked = self._told = self._drawn = None
+        self.answer.hide()
+        self.fit()
+        self.line.setFocus()
+
+    def _read(self) -> None:
+        self.app.tray.open()
+        self.app.go("ask")
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if obj is self.line and event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+            if self.line.text():
+                self.line.clear()
+                return True
+            if self.answer.isVisible():
+                self._clear()
+                return True
+        return super().eventFilter(obj, event)
 
     def fit(self) -> None:
         self.box.invalidate()
         self.box.activate()
         self.layout().activate()
-        w = self.sizeHint().width()
-        self.setFixedSize(max(w, T.px(230)) if not self.strip else w, self.sizeHint().height())
+        asks = self.answer.isVisibleTo(self)
+        self.answer.setVisible(False)                      # the agents say how wide it is; an answer takes the width it finds
+        self.layout().activate()
+        if self.strip:                                      # the agents and the stop come first on a narrow screen
+            self.line.show()
+            self.line.setVisible(self.sizeHint().width() <= (self.screen() or QGuiApplication.primaryScreen()).availableGeometry().width())
+            self.layout().activate()
+        w, h = self.sizeHint().width(), self.sizeHint().height()
+        if not self.strip:
+            w = max(w, T.px(300 if asks else 230))
+        if asks:
+            self.answer.setVisible(True)
+            h += self.layout().spacing() + self.answer.layout().totalHeightForWidth(w - T.px(16)) + T.px(4)
+        self.setFixedSize(w, h)
+        self._inside()
+
+    def _inside(self) -> None:
+        """At the lower edge of the screen it makes room upwards, and goes back when the answer is cleared."""
+        if not self.isVisible():
+            return
+        area = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        y = self.y() + self.up
+        want = min(y, max(area.top(), area.bottom() - self.height() + 1)) if self.answer.isVisibleTo(self) else y
+        self.up = y - want
+        if want != self.y():
+            self.move(self.x(), want)
 
     # ------------------------------------------------------------------ where it stands
     def place(self) -> None:
@@ -188,7 +325,7 @@ class Mini(QWidget):
         self.move(area.right() - self.width() - T.px(16), area.top() + T.px(16))
 
     def remember(self, on: bool) -> None:
-        self.app.ui["mini"] = {"on": on, "strip": self.strip, "x": self.x(), "y": self.y()}
+        self.app.ui["mini"] = {"on": on, "strip": self.strip, "x": self.x(), "y": self.y() + self.up}
         self.app._remember()
 
     def keyPressEvent(self, event) -> None:  # noqa: N802

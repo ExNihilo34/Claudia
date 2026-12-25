@@ -1,4 +1,4 @@
-CLAUDIA 4.63.0 - USER GUIDE (plain language)
+CLAUDIA 4.64.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -88,6 +88,7 @@ SINCE YOU LAST LOOKED (new in 4.2.0)
 THE SMALL WINDOW (new in 4.58.0)
   Ctrl+M, or "Small window" on the Fleet page: every agent at a glance, on top of whatever you work in. "As a strip" lays it
   along the edge of a wide screen. Drag it anywhere; it stays there and is back the next time. A click on an agent opens it.
+  Type a question into it and press Enter: the answer comes up right there (new in 4.64.0). Esc clears it.
 
 THE MONTH (new in 4.63.0)
   History, "The month": every agent, day by day, for 30 days. Pick a day to read what happened and who else was down. On top

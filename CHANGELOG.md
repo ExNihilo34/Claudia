@@ -1,5 +1,13 @@
 # Claudia changelog (code folder)
 
+- v4.64.0-public.1 | 2026-12-24 | Ask from the small window. Package version: 4.64.0.
+  - The small window (Ctrl+M) has a line to type in. Enter sends the question, and the answer comes up under it, while you go on
+    working in something else. "Conversation" opens the whole talk in the big window, Esc clears the answer.
+  - How far Claudia is stands there while you wait. When something cannot be sent, the reason stands there and your words stay.
+  - At the lower edge of the screen the small window makes room upwards and goes back to its place afterwards.
+  - The strip takes the line only where the screen is wide enough for it; the agents and the emergency stop come first.
+  - claudia_desktop/mini.py, claudia_desktop/core.py, claudia_desktop/pages/ask.py, claudia_desktop/window.py.
+
 - v4.63.0-public.1 | 2026-12-24 | The month: every agent, day by day, and the habits only a month shows. Package version: 4.63.0.
   - History has a new tab, "The month": one row for each agent and one cell for each of the last 30 days. A red block hangs below
     the line on a day it was down, a diamond marks a new version. Pick a day with the mouse or the arrow keys to read what

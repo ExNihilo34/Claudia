@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 65: 4.64.0, ask from the small window (2026-12-24)
+
+**Seen.** The small window showed that something was wrong, but every question about it needed the big one. **Design.** One line
+under the agents; the answer opens below and never covers the emergency stop. **Improvement.** A question costs one line and no
+change of window. **Checks (PASS).** 7 new tests; the older ones for the small window; looked at in dark at 100 % and in light at
+130 %, as a list and as a strip.
+
 ## Run 64: 4.63.0, the month (2026-12-24)
 
 **Seen.** The week shows a bad night, but nothing showed a habit, though 35 days of records lie there. **Design.** One picture:

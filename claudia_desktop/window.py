@@ -501,6 +501,9 @@ class Window(QMainWindow):
             old.deleteLater()
         if again or (old is None if on is None else on):
             self.mini = Mini(self)
+            if again and old:
+                self.mini.asked = old.asked                     # a list or a strip, the answer stays
+                self.mini.tick()
             self.mini.place()
             self.mini.show()
             self.mini.remember(True)
@@ -523,6 +526,8 @@ class Window(QMainWindow):
             return
         changed = self.desk.poll()
         self._show_doing()
+        if self.mini:
+            self.mini.tick()
         if any(x.state == core.restarts.WAITING for x in self.snap.restarts.values()) and time.time() - self.snap.at > 1.5:
             self.refresh()                                      # somebody is waiting for exactly this
         for r in changed:
