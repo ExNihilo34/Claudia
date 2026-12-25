@@ -92,7 +92,7 @@ def test_the_port_that_a_phone_knows_is_not_changed_but_told(home):
     while again.server is None and time.monotonic() < end:
         again.look()
         time.sleep(0.02)
-    assert again.server and again.last == port, "back on the same port as soon as it is free"
+    assert again.server and again.last == port, f"back on the same port as soon as it is free, but: {again.why}"
     again.stop()
 
 

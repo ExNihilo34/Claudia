@@ -49,11 +49,12 @@ from typing import Any
 from claudia import aftercare
 from claudia import agent_schedule as S
 from claudia import changes as changes_mod
-from claudia import fleet, outages, uptime
+from claudia import fleet, month, outages, uptime
 
 log = logging.getLogger(__name__)
 
 CHANGES_EVERY = timedelta(minutes=10)
+HABITS_EVERY = timedelta(hours=6)
 MAX_LINES = 8
 QUIET_AFTER_START = timedelta(minutes=6)     # 3.3.1: no red in the first 6 minutes of watching
 ASLEEP_AFTER = timedelta(minutes=10)         # 3.3.1: a longer gap between passes = the PC slept; start over
@@ -95,6 +96,7 @@ class FleetWatch:
         self.last_pass_at: datetime | None = None
         self.gap: tuple | None = None                  # fix round 1 (C4): (last pass before, first pass after) the
         self.gap_end_at: datetime | None = None        # latest gap of more than 5 minutes, local; and its end, aware
+        self.last_habits: datetime | None = None
         self.record: uptime.Recorder | None = None     # 4.11.0: what each agent did, kept for the Fleet page
 
     def _clock(self, now: datetime) -> datetime:
@@ -189,6 +191,17 @@ class FleetWatch:
                 way = "its own app decides about versions, so go back there." if a.is_trader else f"to go back: !rollback {name.lower()} {old}"
                 say(f"🟡 {name} {care.words(now)} I changed nothing; {way}", f"care-{name}-{new}")
 
+    def _habits(self, agents: list[fleet.AgentLive], home: Path, now: datetime, say: Any) -> None:
+        """4.65.0: what only a month shows, told once: down at the same hour, or ever since one version."""
+        if self.last_habits is not None and now - self.last_habits < HABITS_EVERY:
+            return
+        self.last_habits = now
+        here = [a for a in agents if a.moved is None]
+        for name, n in month.habits(month.look(here, home / "logs", now, fleet.last_schedule)).items():
+            told = n.key.startswith("since:") and (name, n.key[6:]) in self.record.told          # its first days were already spoken of
+            if not told and self.record.tell(name, n.key, now):
+                say(f"🟡 {name} {n.text}." + (f" {n.hint}" if n.hint else "") + " !month shows the days.", f"habit-{name}-{n.key}")
+
     def tick(self, ctx: Any, now: datetime) -> list[str]:
         """One pass. Returns the messages it posted (also sent through ctx.say)."""
         said: list[str] = []
@@ -270,6 +283,10 @@ class FleetWatch:
                 self._aftercare(agents, home, now, say)
             except Exception:  # noqa: BLE001
                 log.exception("the look at new versions failed")
+            try:
+                self._habits(agents, home, now, say)
+            except Exception:  # noqa: BLE001
+                log.exception("the look at the month failed")
             try:
                 all_changes = changes_mod.collect(agents, home.parent, home,
                                                   backups_dir=getattr(ctx.settings, "backups_dir", None))

@@ -66,7 +66,7 @@ class MonthPanel(QWidget):
         self.when.setText(f"{a:%B} {a.day} to {b:%B} {b.day}")
         self.shape.set(m.tone())
         self.head.setText(m.headline())
-        noted = [(n.agent, n.tone, n.text) for n in m.notes]
+        noted = [(n.agent, n.tone, n.words()) for n in m.notes]
         if noted != self._noted:
             self._noted = noted
             clear(self.notes)
@@ -74,7 +74,7 @@ class MonthPanel(QWidget):
                 mid = Qt.AlignmentFlag.AlignVCenter
                 self.notes.addWidget(Status(tone, 12), i, 0, mid | Qt.AlignmentFlag.AlignHCenter)
                 self.notes.addWidget(button(agent, lambda n=agent: self.app.go("fleet", n), "quiet", tip=f"Open {agent}"), i, 1, mid | Qt.AlignmentFlag.AlignLeft)
-                self.notes.addWidget(label(f"{text[:1].upper()}{text[1:]}.", select=True), i, 2, mid)
+                self.notes.addWidget(label(text, select=True), i, 2, mid)
         names = [r.name for r in m.rows]
         if names != list(self.rows):                   # rows are only rebuilt when the agents change, so the focus stays
             clear(self.grid)

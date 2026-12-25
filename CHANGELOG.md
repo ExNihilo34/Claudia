@@ -1,5 +1,13 @@
 # Claudia changelog (code folder)
 
+- v4.65.0-public.1 | 2026-12-24 | A habit comes to you by itself. Package version: 4.65.0.
+  - When an agent goes down at the same time of day again and again, or ever since one version was switched on, Claudia says so
+    without being asked: once in Discord, and under "Needs you" and on the agent's page until it is over.
+  - She says where to look: agents that went down together point at the computer (an update, a backup, sleep), and an agent that
+    starts at that hour is named with its time.
+  - Found by counting in the record of who ran when. No AI model, no cost, nothing is changed.
+  - claudia/month.py, claudia/watch.py, claudia_desktop/core.py, claudia_desktop/pages/fleet.py.
+
 - v4.64.0-public.1 | 2026-12-24 | Ask from the small window. Package version: 4.64.0.
   - The small window (Ctrl+M) has a line to type in. Enter sends the question, and the answer comes up under it, while you go on
     working in something else. "Conversation" opens the whole talk in the big window, Esc clears the answer.

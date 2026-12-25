@@ -155,6 +155,8 @@ class FleetPage(Page):
         self.main.addWidget(self.why, 0, Qt.AlignmentFlag.AlignLeft)
         self.care = Banner("", "info", "Go back…", self.go_back)
         self.main.addWidget(self.care)
+        self.habit = Banner("", "warn", "See the month", lambda: self.app.go("history", "month"))
+        self.main.addWidget(self.habit)
         self.alerts = QVBoxLayout()
         self.alerts.setSpacing(T.px(6))
         self.main.addLayout(self.alerts)
@@ -291,7 +293,7 @@ class FleetPage(Page):
         busy = restarting(s, c["name"]) or any(r.open and r.text.lower() == f"!restart {c['name']}".lower() for r in self.app.desk.requests)
         recent = [x for x in s.changes if x.agent == c["name"] and x.kind != "undocumented"][:6]
         sig = (repr({k: v for k, v in c.items() if k != "heartbeat"}), s.claudia.ready, busy, tuple(x.key for x in recent),
-               tuple((x.kind, x.start) for x in s.uptime.get(c["name"], [])[1:]), int(s.at // 600), repr(s.care.get(c["name"])))
+               tuple((x.kind, x.start) for x in s.uptime.get(c["name"], [])[1:]), int(s.at // 600), repr(s.care.get(c["name"])), repr(s.habits.get(c["name"])))
         self.shape.set("busy" if busy else STATE_TONE.get(c["tone"], "muted"))
         self.name.setText(c["name"])
         self.again.show_text("" if again is None else f"{again.words} {again.seconds} s so far." if again.state == restarts.WAITING else again.words,
@@ -302,6 +304,8 @@ class FleetPage(Page):
             return
         self._drawn = sig
         self._show_week([] if c["state"] == "elsewhere" else s.uptime.get(c["name"], []))
+        habit = s.habits.get(c["name"])
+        self.habit.show_text(habit.words() if habit else "", "warn")
         care = s.care.get(c["name"])
         self.care.show_text(care.words(datetime.now(timezone.utc)) if care else "", "warn" if care and care.worry else "good")
         self._back = care.old if care and care.worry and any(d["agent"] == c["name"] and d.get("old_version") == care.old and d.get("new_version") == care.new for d in s.deploys) else ""

@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
+from . import agent_schedule as S
 from . import uptime
 from .fleet import utcnow
 
@@ -19,6 +20,7 @@ DAYS, LATELY = 30, 10
 FEW = 3                                 # fewer times down than this is no habit
 SEEN = timedelta(days=5)                # less than this seen before is no "before"
 HOURS = 2                               # a habit fits into this many hours of the day
+TOGETHER = timedelta(minutes=10)        # two agents that go down this close to each other went down together
 
 
 @dataclass
@@ -89,6 +91,11 @@ class Note:
     agent: str
     tone: str                            # good, warn
     text: str
+    key: str = ""                        # hour:3, since:2.10.0, often, better: stays the same while the habit does
+    hint: str = ""                       # where to look, when the records say so
+
+    def words(self) -> str:
+        return f"{self.text[:1].upper()}{self.text[1:]}." + (f" {self.hint}" if self.hint else "")
 
 
 @dataclass
@@ -121,7 +128,7 @@ class Month:
             bad = max((d for d in r.days if d.downs), key=lambda d: d.down, default=None)
             lines.append(f"**{r.name}**: {r.words()[:1].lower()}{r.words()[1:]}" + (f" (on {min(99.9, share):.1f}% of the time it should be; worst day {bad.date:%B} {bad.date.day})" if bad and share is not None else ""))
         if self.notes:
-            lines += ["", "**What stands out**", *(f"- {n.agent} {n.text}" for n in self.notes)]
+            lines += ["", "**What stands out**", *(f"- {n.agent} {n.text}." + (f" {n.hint}" if n.hint else "") for n in self.notes)]
         out = "\n".join(lines)
         return out if len(out) <= limit else out[:limit - 2].rsplit("\n", 1)[0] + "\n…"
 
@@ -174,19 +181,51 @@ def _row(name: str, state: str, spans: list, moves: list, now: datetime) -> Row:
     return row
 
 
+def _hour(h: int) -> str:
+    return f"{(h % 24) % 12 or 12} {'AM' if h % 24 < 12 else 'PM'}"
+
+
 def _same_hour(row: Row) -> Note | None:
     """Most of its times down began within the same two hours of the day, on different days."""
     if len(row.downs) < FEW:
         return None
     at = [(s.start.astimezone(), s.start.astimezone().hour + s.start.astimezone().minute / 60) for s in row.downs]
-    best = max(range(24), key=lambda h: len({w.date() for w, x in at if (x - h) % 24 < HOURS}))
+    def fits(h: int) -> tuple[int, float]:              # the most days, then the hours that have them in the middle
+        there = [(x - h) % 24 for _, x in at if (x - h) % 24 < HOURS]
+        return len({w.date() for w, x in at if (x - h) % 24 < HOURS}), -abs(sum(there) / len(there) - HOURS / 2) if there else 0.0
+    best = max(range(24), key=fits)
     hits = [w for w, x in at if (x - best) % 24 < HOURS]
     if len({w.date() for w in hits}) < FEW or len(hits) < 0.7 * len(at):
         return None
-    name = lambda h: f"{(h % 24) % 12 or 12} {'AM' if h % 24 < 12 else 'PM'}"  # noqa: E731
     many = "all" if len(hits) == len(at) else str(len(hits))
-    return Note(row.name, "warn", f"goes down at the same time of day: {many} of its {len(at)} times began between {name(best)} and {name(best + HOURS)}. "
-                                  "Look at what runs on the computer then")
+    return Note(row.name, "warn", f"goes down at the same time of day: {many} of its {len(at)} times began between {_hour(best)} and {_hour(best + HOURS)}", f"hour:{best}")
+
+
+def _where(row: Row, note: Note, rows: list[Row], schedule: Any, now: datetime) -> str:
+    """What else happens at that hour: agents that fall over together, or an agent whose day begins then."""
+    begin = int(note.key.partition(":")[2])
+    hits = [s.start for s in row.downs if (s.start.astimezone().hour + s.start.astimezone().minute / 60 - begin) % 24 < HOURS]
+    with_it = []
+    for other in rows:
+        near = sum(any(abs(s.start - at) <= TOGETHER for s in other.downs) for at in hits) if other is not row else 0
+        if near >= 2 and near >= 0.6 * len(hits):
+            with_it.append(other.name)
+    if with_it:
+        return f"{_names(with_it)} went down with it, so look at the computer (an update, a backup, sleep), not at the agent."
+    starts = []
+    for other in rows if schedule is not None else ():
+        plan = schedule.plan_for(other.name)
+        if other is row or plan is None or plan.kind not in ("window", "runs_at"):
+            continue
+        local = now.astimezone().replace(tzinfo=None)
+        at = next((a for a, _ in S._windows_around(plan, local) if (a.hour + a.minute / 60 - begin + 0.25) % 24 < HOURS + 0.25), None)
+        if at is not None:
+            starts.append(f"{other.name} starts at {f'{at:%I:%M %p}'.lstrip('0')}")
+    return f"{_names(starts)}, and may be in its way." if starts else "Look at what else runs on the computer then."
+
+
+def _names(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _since(row: Row, now: datetime) -> Note | None:
@@ -197,7 +236,7 @@ def _since(row: Row, now: datetime) -> Note | None:
     for when, _old, new in [m for d in row.days for m in d.marks][::-1]:
         after = [s for s in row.downs if s.start >= when]
         if len(after) >= FEW and len(after) == len(row.downs) and seen(begin, when) >= SEEN:
-            return Note(row.name, "warn", f"was never down before {new}, and {times(len(after))} since it was switched on")
+            return Note(row.name, "warn", f"was never down before {new}, and {times(len(after))} since it was switched on", f"since:{new}")
     cut = row.days[-LATELY].start
     late = [s for s in row.downs if s.start >= cut]
     old = [s for s in row.downs if s.start < cut]
@@ -205,13 +244,13 @@ def _since(row: Row, now: datetime) -> Note | None:
     if seen_old < SEEN or seen_late < SEEN:
         return None
     if len(late) >= FEW and len(late) / (seen_late / timedelta(days=1)) >= 2 * len(old) / (seen_old / timedelta(days=1)):
-        return Note(row.name, "warn", f"is down more often than it was: {times(len(late))} in the last {LATELY} days, " + (f"{times(len(old))} in the {DAYS - LATELY} before" if old else f"never in the {DAYS - LATELY} before"))
+        return Note(row.name, "warn", f"is down more often than it was: {times(len(late))} in the last {LATELY} days, " + (f"{times(len(old))} in the {DAYS - LATELY} before" if old else f"never in the {DAYS - LATELY} before"), "often")
     if len(old) >= FEW and not late:
-        return Note(row.name, "good", f"has not been down in the last {LATELY} days, after {times(len(old))} in the {DAYS - LATELY} before")
+        return Note(row.name, "good", f"has not been down in the last {LATELY} days, after {times(len(old))} in the {DAYS - LATELY} before", "better")
     return None
 
 
-def look(agents: Iterable[Any], logs: Path, now: datetime | None = None) -> Month:
+def look(agents: Iterable[Any], logs: Path, now: datetime | None = None, schedule: Any = None) -> Month:
     """agents need .name and .state (what fleet.discover gives). Claudia herself has no record: she is the one who looks."""
     now = now or utcnow()
     spans, moves = uptime.spans(logs, now, DAYS), uptime.switches(logs, now)
@@ -221,7 +260,11 @@ def look(agents: Iterable[Any], logs: Path, now: datetime | None = None) -> Mont
             continue
         row = _row(a.name, str(getattr(a, "state", "")), spans.get(a.name, []), moves.get(a.name, []), now)
         out.rows.append(row)
-        out.notes += [n for n in (_since(row, now), _same_hour(row)) if n]
+        lately = _since(row, now)
+        out.notes += [n for n in (lately, None if lately and lately.key == "better" else _same_hour(row)) if n]
+    for n in out.notes:
+        if n.key.startswith("hour:"):
+            n.hint = _where(next(r for r in out.rows if r.name == n.agent), n, out.rows, schedule, now)
     out.notes.sort(key=lambda n: n.tone != "warn")
     return out
 
@@ -229,4 +272,12 @@ def look(agents: Iterable[Any], logs: Path, now: datetime | None = None) -> Mont
 def of_home(home: Path, now: datetime | None = None, agents: Iterable[Any] | None = None) -> Month:
     from . import fleet
     home = Path(home)
-    return look(fleet.discover(home.parent, home / "config" / "agents.toml", now=now) if agents is None else agents, home / "logs", now)
+    if agents is None:
+        agents = fleet.discover(home.parent, home / "config" / "agents.toml", now=now)
+    return look(agents, home / "logs", now, fleet.load_schedule(home.parent))
+
+
+def habits(m: Month) -> dict[str, Note]:
+    """What is worth telling the owner without being asked: the same hour every time, or ever since one version. The rest is
+    said where the owner looks, because "more often" is already said by the count of the week."""
+    return {n.agent: n for n in reversed(m.notes) if n.tone == "warn" and n.key.startswith(("hour:", "since:"))}

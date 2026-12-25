@@ -90,6 +90,7 @@ with private details removed. A public edition is named after the private versio
 | 4.62.0-public.1 | 2026-12-24 | Whether the emergency stop would work is looked at all the time and stands beside the red button. Only by reading. | 11 new: ready, in doubt, blocked, a full disk, a moved agent, nothing written, the alarm on the page and the phone, the question before a stop. |
 | 4.63.0-public.1 | 2026-12-24 | History shows the last 30 days of every agent, day by day, and names habits: the same hour, more often than before, since one version. | 18 new: no trouble, over midnight, the same hour, one bad night is no habit, since one version, more or less often, nobody looked before, the clock change, picking a day, two damaged records. |
 | 4.64.0-public.1 | 2026-12-24 | A question can be asked in the small window, and its answer stands under it, without opening the big one. | 7 new: a question and its answer, the strip keeps it, what is not sent and why, a long answer, the lower edge of the screen, Claudia not running, one question at a time. |
+| 4.65.0-public.1 | 2026-12-24 | Claudia tells a habit without being asked, once, and says where to look: the computer, or the agent that starts at that hour. | 7 new: agents that fall over together, an agent that starts then, what is not told, told once also after a restart, a version already spoken of, the page and the way to the month. |
 
 ## Next candidates (best first; re-ranked every week)
 

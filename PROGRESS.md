@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 66: 4.65.0, a habit comes to you (2026-12-24)
+
+**Seen.** The month shows a habit only to who opens it. **Design.** A line under "Needs you", the same words on the agent's page
+with a way to the month. **Improvement.** The words say where to look, from what the records of the other agents and the
+schedule already hold. **Checks (PASS).** 7 new tests, one of them that it is told once, also after a restart; looked at in dark
+and in light at 115 %.
+
 ## Run 65: 4.64.0, ask from the small window (2026-12-24)
 
 **Seen.** The small window showed that something was wrong, but every question about it needed the big one. **Design.** One line

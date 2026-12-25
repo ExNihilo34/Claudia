@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import aftercare, builds, changes, emergency, files, find, fleet, inbox, limits, link, one, ownernote, quiet, restarts, telemetry, uptime, vault
+from claudia import aftercare, builds, changes, emergency, files, find, fleet, inbox, limits, link, month, one, ownernote, quiet, restarts, telemetry, uptime, vault
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -173,6 +173,7 @@ class Snapshot:
     purposes: list[tuple[str, float]] = field(default_factory=list)  # this month, largest first
     free_calls: int = 0                                     # this month, written by the owner's own Oracle
     writer: str = "claude"                                  # who writes Claudia's words: "claude" or "oracle"
+    habits: dict[str, month.Note] = field(default_factory=dict)         # what only a month shows about an agent
     care: dict[str, aftercare.Care] = field(default_factory=dict)       # agents in the first days of a new version
     restarts: dict[str, restarts.Seen] = field(default_factory=dict)    # agent name -> how its last restart went, while that is news
     uptime: dict[str, list] = field(default_factory=dict)   # agent name -> what it did over the last 7 days
@@ -289,6 +290,7 @@ class Reader:
             c["note"] = noted.get(c["name"], "")
         s.uptime = part("the record of who ran when", lambda: uptime.recent(home / "logs", now), {})
         s.care = part("the first days of new versions", lambda: self._care(agents, s, now), {})
+        s.habits = part("the last 30 days", lambda: self._habits(agents, now), {})
         s.restarts = part("the record of restarts", lambda: self._restarts(agents, now), {})
         s.problems += part("the schedule", lambda: fleet.schedule_problem_lines(fleet.last_schedule), [])
         s.changes = part("the change history", lambda: self._changes(agents), [])
@@ -321,6 +323,14 @@ class Reader:
             del self._cache[k]
         return {a.name: self.cached(f"care:{a.name}:{young[a.name][2]}:{slot}", [], lambda a=a: aftercare.check(
             a.name, young[a.name], aftercare.folders_for(a.home, a.code, young[a.name][1]), s.uptime, now)) for a in agents if a.name in young}
+
+    def _habits(self, agents, now: datetime) -> dict[str, month.Note]:
+        """Looked at again when the record changes, or after an hour."""
+        logs, slot = self.home / "logs", f"habits:{int(now.timestamp() // 3600)}"
+        for k in [k for k in self._cache if k.startswith("habits:") and k != slot]:
+            del self._cache[k]
+        here = [a for a in agents if a.moved is None]
+        return self.cached(slot, [logs / uptime.FILE], lambda: month.habits(month.look(here, logs, now, fleet.last_schedule)))
 
     def _restarts(self, agents, now: datetime) -> dict[str, restarts.Seen]:
         rows, by_name = restarts.read(self.home), {a.name.lower(): a for a in agents}
@@ -445,6 +455,10 @@ def attention(s: Snapshot) -> list[Attention]:
         care = s.care.get(c["name"])
         if care and care.worry:
             out.append(Attention("agent", c["name"], f"{c['name']}: a look at {care.new}", care.words(datetime.fromtimestamp(s.at, timezone.utc)), "warn"))
+            continue
+        habit = s.habits.get(c["name"])
+        if habit:
+            out.append(Attention("agent", c["name"], f"{c['name']}: a habit", habit.words(), "warn"))
             continue
         falls = [x for x in s.uptime.get(c["name"], []) if x.kind == uptime.DOWN]
         if len(falls) >= OFTEN and not c["alerts"]:

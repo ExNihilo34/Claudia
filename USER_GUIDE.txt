@@ -1,4 +1,4 @@
-CLAUDIA 4.64.0 - USER GUIDE (plain language)
+CLAUDIA 4.65.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -93,6 +93,8 @@ THE SMALL WINDOW (new in 4.58.0)
 THE MONTH (new in 4.63.0)
   History, "The month": every agent, day by day, for 30 days. Pick a day to read what happened and who else was down. On top
   stands what only a month shows: down at the same hour, more often than before, or ever since one version. In Discord: !month.
+  A habit also comes to you by itself, once, with where to look: the agents that went down with it, or the one that starts at
+  that hour (new in 4.65.0).
 
 BEFORE YOU SAY YES (new in 4.61.0)
   A proposal shows under its steps how long a build usually takes and whether you decide again before it is switched on, and in
