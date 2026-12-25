@@ -2,6 +2,14 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 53: 4.52.0, answers that lead somewhere (2026-12-24)
+
+**Seen** in the conversation: "A restart usually brings it back" ended there; the owner had to find the page and the button.
+**Design.** The next steps stand as buttons under the newest answer only (claudia/saying.py leads); an overview gets the one page
+that shows it. A quiet search field in the heading. **Improvement.** The search reads the whole record in the background.
+**Checks (PASS).** 21 new tests; looked at in dark 100 % and light 130 %. A port test that failed under load now uses ports the
+system never hands out by itself.
+
 ## Run 52: 4.51.0, the Builder's first page (2026-12-24)
 
 **Seen** by looking at every page at 1920 x 1080: the Builder's first tab was empty nine times out of ten. **Design.** One

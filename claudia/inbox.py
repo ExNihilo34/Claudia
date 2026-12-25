@@ -135,6 +135,33 @@ def said(home: Path, limit: int = 200) -> list[dict]:
     return rows[-limit:]
 
 
+def search(home: Path, words: str, *, shown: Any = None, limit: int = 120, most: int = 8_000_000) -> tuple[list[dict], int]:
+    """Everything said that holds all of `words`, in any order and case: (the newest `limit`, oldest first; how many there are).
+    shown(row) gives the text as the owner sees it; without it the words are looked for in the text as it was typed."""
+    want = str(words or "").lower().split()
+    if not want:
+        return [], 0
+    try:
+        with said_path(home).open("rb") as fh:
+            size = fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, size - most))
+            raw = fh.read().decode("utf-8", "replace")
+    except OSError:
+        return [], 0
+    out = []
+    for line in raw.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict) or "text" not in row or row.get("who") not in ("owner", "claudia"):
+            continue
+        text = f"{row['text']}\n{shown(row) if shown else ''}".lower()
+        if all(w in text for w in want):
+            out.append(row)
+    return out[-limit:], len(out)
+
+
 # ---------------------------------------------------------------------------- the app's side
 def submit(home: Path, text: str, *, source: str = "app", now: datetime | None = None, tail: str | None = None) -> str:
     """Drop one request for the running Claudia. Returns its id, which ends in `tail` if one is given."""

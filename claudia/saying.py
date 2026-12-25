@@ -41,6 +41,38 @@ def in_words(text: str, proposals: Iterable[dict] = ()) -> str:
     return ABOUT[name].format(rest) if name in ABOUT and "\n" not in rest else text
 
 
+PAGES = {"fleet": ("fleet", ""), "queue": ("proposals", ""), "usage": ("spending", ""), "spend": ("spending", ""), "budgets": ("spending", ""), "changes": ("history", ""),
+         "problems": ("logs", ""), "today": ("history", "today"), "week": ("history", "week"), "backups": ("history", "backups"), "builds": ("builder", "")}
+OPEN = {"fleet": "Open the Fleet page", "proposals": "Open Proposals", "spending": "Open Spending", "history": "Open History", "logs": "Open Logs", "builder": "Open the Builder"}
+
+
+def leads(asked: str, answer: str, cards: Iterable[dict] = (), proposals: Iterable[dict] = (), *, own_app: Iterable[str] = (), most: int = 3) -> list[tuple[str, str, str]]:
+    """Where an answer leads: [(what, key, words)], what = "restart", "page:<name>". The page a question belongs to comes first,
+    then an agent in trouble with its restart, then the proposals and agents that the answer names. own_app: agents that are
+    never restarted from here."""
+    out: list[tuple[str, str, str]] = []
+    command, _, rest = str(asked or "").strip().partition(" ")
+    if command.startswith("!") and not rest.strip():
+        page, key = PAGES.get(command[1:].lower(), ("", ""))
+        if page:
+            out.append((f"page:{page}", key, OPEN[page]))
+            return out                                  # an overview names everybody; a button for each would be noise
+    said = f"{answer}\n{asked}"
+    known = {str(p.get("id")): p for p in proposals}
+    ids = [x for x in dict.fromkeys(PID.findall(said)) if x in known]
+    named = [c for c in cards if c.get("name") and c["name"] != "Claudia" and re.search(rf"(?<!\w){re.escape(str(c['name']))}(?!\w)", said)]
+    named.sort(key=lambda c: said.index(str(c["name"])))
+    if len(named) > most:
+        return [("page:fleet", "", OPEN["fleet"])]
+    no = {x.lower() for x in own_app}
+    for c in named:
+        if c.get("tone") == "bad" and c.get("state") != "elsewhere" and c["name"].lower() not in no:
+            out.append(("restart", c["name"], f"Restart {c['name']}…"))
+    out += [("page:proposals", x, f"Open the proposal for {known[x].get('target_agent') or '?'}") for x in ids]
+    out += [("page:fleet", c["name"], f"Open {c['name']}") for c in named]
+    return out[:most]
+
+
 def _about(p: dict) -> str:
     return f"{p.get('target_agent') or '?'}: {_short(p.get('change') or p.get('problem') or p.get('id'))}"
 

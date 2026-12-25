@@ -77,6 +77,7 @@ with private details removed. A public edition is named after the private versio
 | 4.49.0-public.1 | 2026-12-24 | A wide screen is used: settings and tools in columns, a proposal beside its history, names near their values. | 13 new: how many columns fit, even columns in reading order, hidden panes, names near values at three widths, the two pages at 3440 and 1100 pixels, today and yesterday. |
 | 4.50.0-public.1 | 2026-12-24 | After a step over many versions, nine things worth seeing with a button to each, instead of a list of fifty. Ctrl+K finds single settings. | 6 new: every highlight leads to a page that exists, only what is new since then, the way to the full list, a few versions stay a list, and a setting found from Ctrl+K. |
 | 4.51.0-public.1 | 2026-12-24 | The Builder opens with a question and with what is lying there (stopped, planned, running, finished) instead of an empty page. | 6 new: only the latest try of a version counts, a build that died with the computer, what to do next for each, a build Claudia runs by herself, and a conversation that opens with what was written. |
+| 4.52.0-public.1 | 2026-12-24 | The newest answer has its next steps under it (restart, agent, proposal, page), and the whole conversation can be searched with Ctrl+F. | 21 new: which button an answer gets, never a restart for the trading agents or one on another computer, part of a word is no agent, the search and its way back, and the real buttons. |
 
 ## Next candidates (best first; re-ranked every week)
 

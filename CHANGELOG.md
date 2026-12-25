@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.52.0-public.1 | 2026-12-24 | Answers that lead somewhere, and a search through everything that was said. Package version: 4.52.0.
+  - Under Claudia's newest answer stand the next steps it is about: "Restart NineS…" when an agent she names is in
+    trouble, "Open NineS", "Open the proposal for Key", or the page with the whole picture. Zapp and Meowth are never
+    restarted from here, as before. A restart still asks first.
+  - Ask Claudia has a search field (Ctrl+F). It looks through the whole record, also what was said in Discord or from the
+    iPhone, by any words in any order. Esc goes back.
+  - claudia/saying.py, claudia/inbox.py, claudia_desktop/pages/ask.py, tests/unit/test_v4520_leads.py,
+    tests/desktop/test_search_the_talk.py, tests/unit/test_v4470_port.py.
+
 - v4.51.0-public.1 | 2026-12-24 | The Builder's first page asks what to build. Package version: 4.51.0.
   - The Builder used to say "Nothing is being built" on an empty page. Now you write what you want in a sentence, choose
     a new agent or a better version of one you have, and start talking. The first message is already sent for you.
