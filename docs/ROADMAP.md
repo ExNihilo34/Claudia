@@ -34,6 +34,7 @@ with private details removed. A public edition is named after the private versio
 | 4.6.0-public.1 | 2026-12-24 | Damaged records no longer blank a page; a rejection can be undone for six seconds. | 14 new tests; random damage to 3 files at a time, 178 rounds without an error (13 different errors before). |
 | 4.7.0-public.1 | 2026-12-24 | Keys in settings files no longer reach a model, a log or a message; the Builder says what stays on this computer. | Eight ways to write a key: 6 or 7 got through each of the three filters before, none now. Builder suite passes, with the stand-alone builder's new tests. |
 | 4.8.0-public.1 | 2026-12-24 | Oracle, the owner's own AI server, can write Claudia's words: free, private, no paid fallback. Off until chosen. | 36 new tests against a stand-in server: 10 kinds of failure, unsafe addresses, a redirect, no paid model asked. |
+| 4.9.0-public.1 | 2026-12-24 | New ideas are shown, scored and sorted with how similar ideas ended. | 16 new tests; 600 proposals indexed and sorted well under a second. |
 
 ## Next candidates (best first; re-ranked every week)
 
@@ -41,7 +42,5 @@ with private details removed. A public edition is named after the private versio
    example a timeout line) whose minutes are left out of the comparison.
 2. **One fleet scan a minute.** The watch pass, `!fleet`, the meeting desk and the answers each walk the
    agents' folders separately; share one snapshot.
-3. **Lessons from results.** Feed "better / worse / no clear change" back into Triage's scoring, so
-   proposals of a kind that has not helped before rank lower.
-4. **Builder cost.** Route build stages to cheaper models where past runs show the review stages never
+3. **Builder cost.** Route build stages to cheaper models where past runs show the review stages never
    changed the outcome.

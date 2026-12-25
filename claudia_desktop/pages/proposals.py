@@ -7,6 +7,8 @@ from datetime import timedelta
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QButtonGroup, QLineEdit, QVBoxLayout, QWidget
 
+from claudia import experience
+
 from ..core import (FINISHED, MODE_WORDS, MOVING, STATUS_TONE, STATUS_WORDS, TIER_WORDS, WAITING, Action, Snapshot, actions, local, money)
 from ..theme import T
 from ..widgets import (Banner, BeforeAfter, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Status, Steps, ask_choice, ask_money, ask_text, button,
@@ -42,6 +44,7 @@ class ProposalsPage(Page):
         self.pid = ""
         self.which = "waiting"
         self._drawn: tuple | None = None
+        self._known: tuple | None = None
         self.ask = button("Request a change…", lambda: self.app.request_change(), "primary", "Describe a change and Claudia builds it  Ctrl+N")
         self.head.addWidget(self.ask, 0, Qt.AlignmentFlag.AlignTop)
 
@@ -69,7 +72,10 @@ class ProposalsPage(Page):
         self.none = Empty("Nothing is waiting for you", "Ideas from the agents and your own requests show up here when they need a decision.", icon="proposals")
         self.left = stacked(self.list, self.none)
         left = Pane(10, 12)
-        left.lay.addWidget(self.search)
+        self.best = button("", self._order, "quiet")
+        line = row(self.search, self.best)
+        line.setStretch(0, 1)
+        left.lay.addLayout(line)
         left.lay.addWidget(chips)
         left.lay.addWidget(self.left, 1)
 
@@ -98,6 +104,11 @@ class ProposalsPage(Page):
             lay.addWidget(w)
         self.facts = Facts()
         lay.addWidget(self.facts)
+        self.past_head = label("Ideas like this one, before", "head")
+        lay.addWidget(self.past_head)
+        self.past = QVBoxLayout()
+        self.past.setSpacing(T.px(8))
+        lay.addLayout(self.past)
         lay.addWidget(label("What happened so far", "head"))
         self.history = Facts()
         lay.addWidget(self.history)
@@ -125,7 +136,12 @@ class ProposalsPage(Page):
         states = next(x[2] for x in FILTERS if x[0] == self.which)
         q = self.search.text().strip().lower()
         rows = []
-        for p in self.app.snap.proposals:
+        best = self.app.ui.get("proposals") == "best"
+        self.best.setText("Best first" if best else "Newest first")
+        self.best.setToolTip("Sorted by what each may bring for the work it takes, and how such ideas went before. Click for newest first." if best else
+                             "Sorted by date. Click for the most worthwhile first.")
+        everything = self.app.snap.proposals
+        for p in sorted(everything, key=self._book().worth, reverse=True) if best else everything:
             if states and p.get("status") not in states:
                 continue
             if q and q not in " ".join(str(p.get(k, "")) for k in ("id", "target_agent", "change", "problem", "author", "status")).lower():
@@ -146,6 +162,34 @@ class ProposalsPage(Page):
         if self.pid:
             self.list.pick(self.pid, quiet=True)
 
+    def _order(self) -> None:
+        self.app.keep(proposals="new" if self.app.ui.get("proposals") == "best" else "best")
+        self._list()
+        self.app.say(f"Sorted: {self.best.text().lower()}")
+
+    def _past(self, found: list) -> None:
+        """How ideas like this one ended, each one click away."""
+        clear(self.past)
+        self.past_head.setVisible(bool(found))
+        for x in found:
+            tone = experience.TONE[x.outcome]
+            words = label(f"{experience.WORDS[x.outcome]}{', ' + x.detail if x.detail else ''}", "", "" if tone == "muted" else tone)
+            look = button("Open", lambda pid=x.pid: self.open_item(pid), "quiet", "Open that proposal", f"Open the earlier proposal: {x.change[:80]}")
+            head = row(Status(tone, 12), words, label(local(x.when, "%b %d"), "muted", wrap=False), look, gap=7)
+            head.setStretch(1, 1)
+            box = QWidget()
+            col = column(box, 0)
+            col.addLayout(head)
+            col.addWidget(label(f"{x.agent}: {x.change}", "muted", select=True))
+            self.past.addWidget(box)
+
+    def _book(self) -> experience.Experience:
+        """The ideas that ended, kept until the proposals change."""
+        now = self.app.snap.proposals
+        if self._known is None or self._known[0] is not now:
+            self._known = (now, experience.Experience(now))
+        return self._known[1]
+
     def _filter(self, key: str) -> None:
         self.which = key
         self.chip[key].setChecked(True)
@@ -159,7 +203,8 @@ class ProposalsPage(Page):
             return
         going = [r for r in self.app.desk.requests if r.open and self.pid in r.text]
         held = bool(self.app.held and self.pid in self.app.held[0])
-        sig = (held, repr(p), s.claudia.ready, s.claudia.reason if not s.claudia.ready else "", len(going))
+        past = self._book().alike(p)
+        sig = (held, repr(p), repr(past), s.claudia.ready, s.claudia.reason if not s.claudia.ready else "", len(going))
         if sig == self._drawn:
             return
         focused = self.focusWidget().accessibleName() if self.focusWidget() and self.buttons.isAncestorOf(self.focusWidget()) else ""
@@ -205,10 +250,12 @@ class ProposalsPage(Page):
         self.facts.show_pairs([
             ("Why", p.get("problem") or ""), ("What it should bring", p.get("expected_gain") or ""),
             ("Risk", TIER_WORDS.get(tier, "Not scored yet") + (f". {str(p.get('tier_reason'))[:1].upper()}{str(p.get('tier_reason'))[1:]}." if p.get("tier_reason") else "")),
+            ("Worth it?", f"Gain {p['impact']} of 5, work {p['effort']} of 5" if tier is not None and p.get("impact") and p.get("effort") else ""),
             ("Models", MODE_WORDS.get(p.get("provider_mode"), str(p.get("provider_mode") or ""))),
             ("Measured by", _metric(p)), ("Result", _result(p.get("measurement"))),
             ("Spent on the build", (money(run["cost"]) if run and run.get("cost") is not None else "") + (f" of {money(float(p['original_cap']) + float(p.get('topped_up') or 0))}" if run and p.get("original_cap") else "")),
             ("Files it touches", ", ".join(map(str, p.get("touched_paths") or []))), ("Number", p["id"])])
+        self._past(past)
         self.history.show_pairs([(local(h.get("ts")), STATUS_WORDS.get(h.get("to"), str(h.get("to") or "")) + (f": {h['note']}" if h.get("note") else ""))
                                  for h in reversed(p.get("history") or []) if isinstance(h, dict)] or [(local(p.get("created_at")), "Written down")])
 

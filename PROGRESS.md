@@ -2,6 +2,11 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 10: 4.9.0, learning from results (2026-12-24)
+
+**Improvement.** The end of every earlier idea is looked up by its wording and used in scoring and sorting. **Design.**
+A track record on each proposal; Best first. **Checks (PASS).** tests/unit/test_v490_experience.py, tests/desktop.
+
 ## Run 9: 4.8.0, Oracle as the writer (2026-12-24)
 
 **Improvement.** Claudia's own words can come from the owner's Oracle server at $0, with no paid fallback. **Design.**

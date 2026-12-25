@@ -15,14 +15,14 @@ def test_snapshot_reads_the_whole_fleet_and_says_what_needs_the_owner(home, engi
     kinds = [(a.target, a.tone) for a in core.attention(s)]
     assert kinds[0][1] == "bad" and any(t == "accent" for _, t in kinds)
     assert [t for _, t in kinds] == sorted((t for _, t in kinds), key=["bad", "accent", "warn"].index)
-    assert s.month_usd > 0 and len(s.proposals) == 7
+    assert s.month_usd > 0 and len(s.proposals) == 8
 
 
 def test_one_unreadable_file_does_not_blank_the_window(home):
     (home / "evolve" / "deploys.json").write_text("{not json", encoding="utf-8")
     next((home / "proposals" / "queue").glob("*.json")).write_text("", encoding="utf-8")
     s = core.Reader(home).read()
-    assert s.cards and len(s.proposals) == 6
+    assert s.cards and len(s.proposals) == 7
 
 
 def test_a_quiet_or_old_claudia_gets_nothing_and_says_why(home):

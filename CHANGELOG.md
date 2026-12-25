@@ -1,5 +1,15 @@
 # Claudia changelog (code folder)
 
+- v4.9.0-public.1 | 2026-12-24 | New ideas are judged with what happened to ideas like them. Package version: 4.9.0.
+  - New on a proposal: "Ideas like this one, before". It shows how similar ones ended (it helped, no clear difference,
+    made things worse, taken back, you said no), with the readings, one click away.
+  - The scoring of new ideas now sees the same records, so a kind of change that did not help before scores lower.
+    Nothing is ever dropped because of it, and no extra question is sent to a model.
+  - Proposals can be sorted "Best first": what an idea may bring for the work it takes, tempered by how such ideas
+    went. The window remembers the choice.
+  - The gain and the work Claudia scored are now shown ("Worth it?").
+  - claudia/experience.py, tests/unit/test_v490_experience.py.
+
 - v4.8.0-public.1 | 2026-12-24 | Oracle, your own AI server, can write Claudia's words. Package version: 4.8.0.
   - New, off until you choose it: Settings, "Who writes Claudia's words". With Oracle, her answers, reading the break
     room, scoring ideas and the meeting room cost nothing and stay on your own computers. The builder is separate.

@@ -299,3 +299,21 @@ def test_closing_sends_what_was_held(window, home):
     press(window.pages["proposals"], "Reject")
     window.close()
     until(lambda: any(r["text"] == f"!reject {p['id']}" for r in inbox.said(home)))
+
+
+def test_ideas_like_this_one_are_one_click_away_and_can_lead_the_list(window):
+    page = window.pages["proposals"]
+    p = next(p for p in window.snap.proposals if p["change"].startswith("Shorten the daily summary to five"))
+    window.go("proposals", p["id"])
+    settle()
+    assert not page.past_head.isHidden() and any("It helped, typically 8.4 before, 7.3 after" in t for t in _words(page))
+    press(page, "Open")
+    settle()
+    assert window.snap.proposal(page.pid)["change"] == "Shorten the daily summary to eight lines."
+    page._filter("waiting")
+    press(page, "Newest first")
+    settle()
+    assert page.best.text() == "Best first" and window.ui["proposals"] == "best"
+    assert page.list.model().index(0, 0).data().startswith("NineS")
+    press(page, "Best first")
+    assert page.best.text() == "Newest first"

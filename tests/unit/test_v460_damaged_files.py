@@ -67,6 +67,6 @@ def test_the_window_names_the_damaged_file(tmp_path):
     s = reader.read()
     said = " ".join(a.detail for a in core.attention(s) if a.kind == "file")
     assert one.name in said and "cannot be shown" in said and two.name in said and "what can be read" in said
-    assert len(s.proposals) == 6
+    assert len(s.proposals) == 7
     one.write_text(keep, encoding="utf-8")
-    assert len(reader.read().proposals) == 7
+    assert len(reader.read().proposals) == 8

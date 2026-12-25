@@ -280,6 +280,7 @@ UPDATE_SUMMARIES = {
     "4.6.0": "a rejection can be undone for a few seconds, and a damaged record no longer empties a page",
     "4.7.0": "keys kept in settings files are recognised in every common form and stay on this computer",
     "4.8.0": "Oracle, your own free AI server, can write her answers if you choose it in Settings",
+    "4.9.0": "proposals show how similar ideas went before, and can be sorted with the best first",
 }
 
 
