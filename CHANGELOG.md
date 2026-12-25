@@ -1,5 +1,11 @@
 # Claudia changelog (code folder)
 
+- v4.39.0-public.1 | 2026-12-24 | Ctrl+J goes straight to the next thing that needs you, from anywhere in the window. Package version: 4.39.0.
+  - The most urgent one first; again for the next one, and once past the last it comes back to the first. It opens the
+    right page and says in words what it is.
+  - Nothing waiting: it says so instead of doing nothing.
+  - Listed with the others under F1. claudia_desktop/window.py next_need, tests/desktop/test_window.py.
+
 - v4.38.0-public.1 | 2026-12-24 | Ask Claudia remembers the last thing you typed, and offers what is new about her. Package version: 4.38.0.
   - Up arrow in an empty box brings back your last message, ready to change and send again, the way a chat usually works.
     It leaves a box you have already started typing in alone.

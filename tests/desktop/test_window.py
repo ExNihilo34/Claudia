@@ -347,3 +347,23 @@ def test_up_arrow_with_words_already_typed_does_nothing_special(window):
 def test_a_button_offers_what_is_new(window):
     from claudia_desktop.pages.ask import QUICK
     assert any(cmd == "!whatsnew" for _, cmd in QUICK)
+
+
+def test_ctrl_j_goes_to_the_next_thing_that_needs_the_owner_and_wraps(window):
+    from claudia_desktop import core
+    needs = core.attention(window.snap)
+    assert len(needs) >= 2, "the demo fleet should have more than one thing to see here"
+    window.next_need()
+    first = window.toast_box.text.text()
+    assert needs[0].title in first
+    for _ in range(len(needs) - 1):
+        window.next_need()
+    window.next_need()                                  # past the last one: back to the first
+    assert needs[0].title in window.toast_box.text.text()
+
+
+def test_ctrl_j_with_nothing_waiting_says_so(window, monkeypatch):
+    from claudia_desktop import core
+    monkeypatch.setattr(core, "attention", lambda s: [])
+    window.next_need()
+    assert "Nothing needs you" in window.toast_box.text.text()

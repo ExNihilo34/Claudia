@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 40: 4.39.0, straight to what needs attention (2026-12-25)
+
+**Improvement.** The list of things needing the owner already existed on Fleet; reaching the next one meant finding
+that page and reading the list again. **Design.** Nothing new to look at: it reuses the same list, in the same order,
+and the same page each item already opens. **Checks (PASS).** tests/desktop/test_window.py.
+
 ## Run 39: 4.38.0, Ask Claudia remembers the last message (2026-12-25)
 
 **Improvement.** Rephrasing a question a second time meant typing it again from nothing. Up arrow now does what most

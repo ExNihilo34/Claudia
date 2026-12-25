@@ -304,10 +304,23 @@ class Window(QMainWindow):
         key("Ctrl+Shift+S", lambda: self.pages["fleet"].stop_all())
         key("Ctrl+S", lambda: self.pages["settings"].save() if self.current == "settings" else None)
         key("Ctrl+Z", self.undo)
+        key("Ctrl+J", self.next_need)
         key("F1", self.shortcuts)
         for seq, step in (("Ctrl++", 1), ("Ctrl+=", 1), ("Ctrl+-", -1)):
             key(seq, lambda step=step: self._zoom(step))
         key("Ctrl+0", lambda: self.set_look(size=100))
+
+    def next_need(self) -> None:
+        """Ctrl+J: straight to the most urgent thing, from anywhere. Again for the one after it."""
+        needs = core.attention(self.snap)
+        if not needs:
+            self.toast("Nothing needs you right now.", "good")
+            return
+        self._need_i = (getattr(self, "_need_i", -1) + 1) % len(needs)
+        a = needs[self._need_i]
+        page = {"proposal": "proposals", "agent": "fleet", "claudia": "fleet", "file": "fleet"}.get(a.kind, "fleet")
+        self.go(page, a.target)
+        self.toast(f"{a.title}: {a.detail}"[:200], a.tone)
 
     def _zoom(self, step: int) -> None:
         i = theme.SIZES.index(T.size) + step
@@ -318,6 +331,7 @@ class Window(QMainWindow):
         from .widgets import Facts
         s = Sheet(self, "Keyboard shortcuts", ok="Close", cancel="")
         s.body.addWidget(Facts([("Go anywhere", "Ctrl+K"), ("Pages", "Ctrl+1 to Ctrl+9"), ("Search this page", "Ctrl+F"), ("Next and last trouble in a log", "F3, Shift+F3"), ("Request a change", "Ctrl+N"),
+                                ("The next thing that needs you", "Ctrl+J"),
                                 ("Emergency stop", "Ctrl+Shift+S"), ("Take back a rejection", "Ctrl+Z"), ("Read everything again", "F5"), ("Larger, smaller, normal text", "Ctrl++  Ctrl+-  Ctrl+0"),
                                 ("Save settings", "Ctrl+S"), ("Back to the list, in a small window", "Esc"), ("This list", "F1")]))
         s.exec()
