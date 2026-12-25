@@ -98,6 +98,7 @@ with private details removed. A public edition is named after the private versio
 | 4.70.0-public.1 | 2026-12-24 | Each build shows step by step what it cost, how long it took and what came out, in plain words. | 6 new: the order of the work, repeated steps, a build that stood still, damaged records, what came out, no empty chart. |
 | 4.71.0-public.1 | 2026-12-24 | The week in one message, by itself, at a time the owner chooses; off until then. | 10 new: when it is due, late but not too late, nonsense in the settings, the end of summer time, once also over restarts, tried again after a fault, older settings, the way from the page to the choice. |
 | 4.72.0-public.1 | 2026-12-24 | What all money limits allow together in one month, live while they are changed; limits that exclude each other are named. | 12 new: the sum, Oracle writes for free, limits that do not fit, five weeks really are the most, live in Settings, the same number on Spending. |
+| 4.73.0-public.1 | 2026-12-24 | A tour through the window after a big update, one thing after the other on the page where it lives. | 4 new: from the first to the last with the keyboard, back and a new look in the middle, begun from the list, an answer for a page drawn anew. |
 
 ## Next candidates (best first; re-ranked every week)
 

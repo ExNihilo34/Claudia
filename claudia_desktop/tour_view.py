@@ -34,10 +34,11 @@ class TourSheet(Sheet):
     def __init__(self, parent: QWidget, seen: list[highlights.Highlight], versions: int = 0):
         super().__init__(parent, f"Welcome to Claudia {__version__}" if versions else "What Claudia can do",
                          f"{versions} versions came since you last looked. This is what is worth seeing first." if versions else "The things most worth knowing. Each button goes there.",
-                         "Got it", cancel="")
+                         "Show me one by one", cancel="Not now")
         self.comfort = 860
         self.gone_to: highlights.Highlight | None = None
         self.wants_all = False
+        self.seen = list(seen)
         body = QWidget()
         lay = Columns(10, 330, 2)
         body.setLayout(lay)
@@ -63,6 +64,12 @@ class TourSheet(Sheet):
         p.lay.addLayout(line)
         return p
 
+    def chosen(self, accepted: bool) -> int | None:
+        """Which one to begin with: the card whose button was used, else the first; None when the owner wants none of it."""
+        if self.wants_all or not accepted:
+            return None
+        return self.seen.index(self.gone_to) if self.gone_to else 0
+
     def _go(self, h: highlights.Highlight) -> None:
         self.gone_to = h
         self.accept()
@@ -70,3 +77,57 @@ class TourSheet(Sheet):
     def _all(self) -> None:
         self.wants_all = True
         self.accept()
+
+
+class TourBar(QWidget):
+    """Under the page it talks about: one thing after the other, each on the page where it lives. 4.73.0."""
+
+    def __init__(self, app):
+        super().__init__()
+        self.app, self.seen, self.at = app, [], 0
+        self.icon = _Icon("fleet")
+        self.title = label("", "head")
+        self.text = label("")
+        self.count = label("", "label", wrap=False)
+        self.back = button("Back", lambda: self.show_at(self.at - 1))
+        self.next = button("Next", lambda: self.show_at(self.at + 1) if self.at + 1 < len(self.seen) else self.end(), "primary")
+        self.over = button("End", self.end, "quiet", "Ends the tour. Ctrl+K, \"tour\" starts it again.")
+        lay = column(self)
+        lay.setContentsMargins(T.px(22), 0, T.px(18), T.px(14))
+        pane = Pane(4, 12)
+        line = row(self.icon, self.title, self.count, self.back, self.next, self.over, gap=10)
+        line.setStretch(1, 1)
+        pane.lay.addLayout(line)
+        pane.lay.addWidget(self.text)
+        lay.addWidget(pane)
+        self.hide()
+
+    def begin(self, seen: list[highlights.Highlight], at: int = 0, go: bool = True) -> None:
+        self.seen = list(seen)
+        self.show_at(at, go)
+
+    def show_at(self, at: int, go: bool = True) -> None:
+        if not self.seen:
+            return
+        self.at = min(max(0, at), len(self.seen) - 1)
+        h, last = self.seen[self.at], self.at + 1 == len(self.seen)
+        self.icon.name = h.icon
+        self.icon.update()
+        self.title.setText(h.title)
+        self.text.setText(h.text)
+        self.count.setText(f"{self.at + 1} of {len(self.seen)}")
+        self.back.setEnabled(self.at > 0)
+        self.next.setText("Done" if last else "Next")
+        self.setAccessibleName(f"Tour, {self.count.text()}: {h.title}")
+        self.show()
+        if go and h.page:
+            self.app.go(h.page, h.item)
+        self.next.setFocus()
+        self.app.say(f"{h.title}. {h.text}")
+
+    def end(self) -> None:
+        self.seen = []
+        self.hide()
+        page = self.app.pages.get(self.app.current)
+        if page:
+            page.setFocus()

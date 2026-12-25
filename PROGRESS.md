@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 74: 4.73.0, a tour that walks with you (2026-12-24)
+
+**Seen**: whoever comes from 3.4.1 gets a list of 13 things, and after the first "Show me" the list is gone. **Design.** A bar under the
+page, so the thing itself stays in sight. **Improvement.** From one page and a closed list to a walk through all 13. **Repair.** Found by the tour's own test: a page redrawn while it was
+reading stayed empty. **Checks (PASS).**
+4 new tests, all 13 stops by keyboard; looked at in dark and in light at 130 %.
+
 ## Run 73: 4.72.0, what it can cost at most (2026-12-24)
 
 **Seen**: five limits in dollars per build, per week and per month, and nobody can add them up in the head. **Design.** One number and

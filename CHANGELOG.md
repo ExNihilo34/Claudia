@@ -1,5 +1,13 @@
 # Claudia changelog (code folder)
 
+- v4.73.0-public.1 | 2026-12-24 | A tour that walks with you. Package version: 4.73.0.
+  - After a big update, and with Ctrl+K "What Claudia can do", "Show me one by one" goes through what is worth seeing: each on the page
+    where it lives, with a few words under the page and Next, Back and End. Until now one button led to one page and closed the list.
+  - The list is up to date: the month, the message once a week, what it can cost at most, the help file about Claudia herself.
+  - The page can be used while the tour stands under it, and short messages appear above it.
+  - Repaired: a page that was still reading while the colours or the size of the words were changed stayed empty; it now reads again.
+  - claudia/highlights.py, claudia_desktop/tour_view.py, claudia_desktop/worker.py, claudia_desktop/window.py, claudia_desktop/pages/fleet.py.
+
 - v4.72.0-public.1 | 2026-12-24 | What it can cost at most. Package version: 4.72.0.
   - Settings, "Money limits": under the five limits stands what they allow together in one month at the very most, with a bar for each
     part. It moves while a limit is being changed and says what it was until now. The page Spending says the same number.

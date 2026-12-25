@@ -351,6 +351,7 @@ UPDATE_SUMMARIES = {
     "4.70.0": "each build shows step by step what it cost and how long it took",
     "4.71.0": "the week in one message by itself, when you choose a time",
     "4.72.0": "Settings say what all money limits allow together in one month",
+    "4.73.0": "a tour that walks through the new things one by one",
 }
 
 

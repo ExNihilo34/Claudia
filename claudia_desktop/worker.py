@@ -10,6 +10,11 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 log = logging.getLogger(__name__)
 
 
+def gone(exc: BaseException) -> bool:
+    """Whether this only says that a part of the window was taken away before something wanted to change it."""
+    return isinstance(exc, RuntimeError) and "already deleted" in str(exc)
+
+
 class _Signals(QObject):
     done = Signal(str, object, object)          # key, result, error
 
@@ -36,6 +41,8 @@ class _Job(QRunnable):
 class Worker(QObject):
     """run(key, make, done, failed): one job per key at a time; asking again while it runs is ignored."""
 
+    late = Signal(str)                           # an answer came for a page that was drawn anew meanwhile, so nobody shows it
+
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self.pool = QThreadPool(self)
@@ -54,11 +61,17 @@ class Worker(QObject):
     @Slot(str, object, object)
     def _done(self, key: str, result: Any, error: Exception | None) -> None:
         done, failed = self.waiting.pop(key, (None, None))
-        if error is not None:
-            if failed:
-                failed(error)
-        elif done:
-            done(result)
+        try:
+            if error is not None:
+                if failed:
+                    failed(error)
+            elif done:
+                done(result)
+        except RuntimeError as exc:              # 4.73.0: the colours or the size of the words were changed while it was read
+            if not gone(exc):
+                raise
+            log.info("%s came for a page that is not there any more", key)
+            self.late.emit(key)
 
     def close(self) -> None:
         self.waiting.clear()

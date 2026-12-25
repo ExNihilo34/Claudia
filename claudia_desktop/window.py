@@ -29,6 +29,7 @@ from .pages.spending import SpendingPage
 from .pages.tools import ToolsPage
 from .settings_files import GROUPS
 from .theme import T
+from .tour_view import TourBar
 from .widgets import Item, LogoMark, NavButton, RowList, Sheet, Status, button, column, label, row
 from .tray import Tray
 from .worker import Worker
@@ -128,7 +129,9 @@ class Toast(QFrame):
         self.adjustSize()
         h = self.layout().heightForWidth(self.width()) if self.layout().hasHeightForWidth() else self.sizeHint().height()
         self.resize(self.width(), max(h + self.height() - self.contentsRect().height(), T.px(44)))      # with its border, or the last line is cut
-        self.move((p.width() - self.width()) // 2, p.height() - self.height() - T.px(22))
+        tour = getattr(self.window(), "tour", None)
+        under = tour.height() if tour is not None and tour.isVisible() else T.px(22)               # above the tour, not over it
+        self.move((p.width() - self.width()) // 2, p.height() - self.height() - under)
 
 
 class Palette(QDialog):
@@ -256,6 +259,7 @@ class Window(QMainWindow):
         self.reader = core.Reader(self.home)
         self.desk = core.Desk(self.home)
         self.worker = Worker(self)
+        self.worker.late.connect(self._read_again)
         self.snap = core.Snapshot()
         self._need: tuple = (None, 0)                 # what Ctrl+J showed last, and its place in the list
         self.ui = core.load_ui_state(self.home)
@@ -353,7 +357,11 @@ class Window(QMainWindow):
         fl.addWidget(self.version)
         self.rail_lay.addWidget(self.foot)
         lay.addWidget(self.rail)
-        lay.addWidget(self.stack, 1)
+        beside = column(gap=0)
+        beside.addWidget(self.stack, 1)
+        self.tour = TourBar(self)
+        beside.addWidget(self.tour)
+        lay.addLayout(beside, 1)
         self.setCentralWidget(body)
         room = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry().width()
         self.setMinimumSize(max(640, min(T.px(520), room - 40)), 480)       # larger words need a wider window to stand whole
@@ -718,11 +726,19 @@ class Window(QMainWindow):
         else:
             T.motion = bool(self.ui.get("motion", True))
 
+    def _read_again(self, _key: str) -> None:
+        """What a page had asked for came after the page was drawn anew: the new one asks again."""
+        page = self.pages.get(self.current)
+        if page and not self._closing:
+            page.show_snapshot(self.snap)
+            page.opened()
+
     def _rebuild(self) -> None:
         """Lengths and colours are baked into the parts, so a new look draws the window again, on the same page."""
         settings, builder = self.pages["settings"], self.pages["builder"]
         pending, live, wish = settings.changes(), builder.view.session, builder.idle.text.toPlainText()
         key, manager, service = self.current, builder.manager, builder.service
+        tour = self.tour.seen, self.tour.at
         at = settings.scroll.verticalScrollBar().value() if key == "settings" else 0
         old = self.takeCentralWidget()
         builder.timer.stop()
@@ -747,6 +763,7 @@ class Window(QMainWindow):
         ns._touch()
         self.nav[key].setChecked(True)
         self.go(key)
+        self.tour.begin(*tour, go=False)
         size = self.size()
         self.nav["fleet"].compact = not (size.width() < T.px(900))          # makes the next line lay the side bar out again
         from PySide6.QtGui import QResizeEvent

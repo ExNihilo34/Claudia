@@ -517,11 +517,11 @@ class FleetPage(Page):
         tour = highlights.since(self.counts_from)
         if len(entries) > MANY and len(tour) > 2:
             s = TourSheet(self, tour, len(entries))
-            s.exec()
+            at = s.chosen(bool(s.exec()))
             if s.wants_all:
                 self._every_version(entries)
             self._versions_seen()
-            self._tour_goes(s)
+            self._tour_goes(s, at)
         else:
             self._every_version(entries)
             self._versions_seen()
@@ -529,17 +529,18 @@ class FleetPage(Page):
     def show_tour(self) -> None:
         """The same from "Go to", at any time."""
         s = TourSheet(self, highlights.since(None))
-        s.exec()
+        at = s.chosen(bool(s.exec()))
         if s.wants_all:
             self._every_version(whatsnew.read(CHANGES))
-        self._tour_goes(s)
+        self._tour_goes(s, at)
 
-    def _tour_goes(self, s: TourSheet) -> None:
-        h = s.gone_to
-        if h and h.page:
-            self.app.go(h.page, h.item)
-        elif h:
+    def _tour_goes(self, s: TourSheet, at: int | None) -> None:
+        if at is None:
+            return
+        if s.gone_to and not s.gone_to.page:
             self.app.shortcuts()
+        else:
+            self.app.tour.begin(s.seen, at)
 
     def _every_version(self, entries: list) -> None:
         window = [e for e in entries if e.version == (4, 0, 0)]              # from 3.x: the window itself is the news to start with

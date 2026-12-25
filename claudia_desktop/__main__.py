@@ -35,12 +35,14 @@ def _log(home: Path, windows: list | None = None) -> None:
     except OSError:
         pass
 
+    from .worker import gone
+
     def hook(kind, value, trace):
         logging.getLogger("claudia_desktop").error("unexpected error in the window", exc_info=(kind, value, trace))
         if sys.__stderr__:
             sys.__excepthook__(kind, value, trace)
         for w in (windows or [])[-1:]:
-            if issubclass(kind, Exception):
+            if issubclass(kind, Exception) and not gone(value):
                 from PySide6.QtCore import QTimer
                 QTimer.singleShot(0, w, w.went_wrong)
     sys.excepthook = hook
