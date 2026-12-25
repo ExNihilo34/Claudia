@@ -15,6 +15,7 @@ from ..theme import T
 from ..widgets import (Banner, BeforeAfter, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Status, Steps, ask_choice, ask_money, ask_text, button,
                        clear, column, confirm, label, row, stacked)
 from . import Page
+from .builder import STAGE_KEYS, STAGES
 
 STEPS = ["Idea", "Scored", "Approved", "Built", "Switched on", "Measured"]
 AT = {"new": 0, "awaiting_certification": 0, "triaged": 1, "awaiting_approval": 2, "approved": 3, "building": 3, "escalated": 3, "built": 4,
@@ -95,6 +96,9 @@ class ProposalsPage(Page):
         self.notes.setSpacing(T.px(6))
         lay.addLayout(self.notes)
         lay.addWidget(self.fixed)
+        self.work_head, self.work = label("", "muted"), Steps(STAGES)
+        lay.addWidget(self.work_head)
+        lay.addWidget(self.work)
         self.buttons = QWidget()
         self.flow = Flow()
         self.buttons.setLayout(self.flow)
@@ -224,6 +228,7 @@ class ProposalsPage(Page):
             why = (run or {}).get("escalation") or next((h.get("note") for h in reversed(p.get("history") or []) if h.get("to") == "escalated"), "")
             self.notes.addWidget(Banner(str(why or "The build stopped before it finished."), "bad",
                                         "Open the build" if run else "", (lambda r=run: self.app.go("builder", r["run_id"])) if run else None))
+        self._work(p, st, run)
         early = p.get("early") if st == "shipped" and isinstance(p.get("early"), dict) else None
         if early and early.get("worse"):
             self.notes.addWidget(Banner(f"Early sign, day {early.get('day')} of 7: this makes {_metric(p)} worse, typically {early.get('before')} before and "
@@ -262,6 +267,20 @@ class ProposalsPage(Page):
         self._past(past)
         self.history.show_pairs([(local(h.get("ts")), STATUS_WORDS.get(h.get("to"), str(h.get("to") or "")) + (f": {h['note']}" if h.get("note") else ""))
                                  for h in reversed(p.get("history") or []) if isinstance(h, dict)] or [(local(p.get("created_at")), "Written down")])
+
+    def _work(self, p: dict, st: str, run: dict | None) -> None:
+        """How far the build is, or how far it got: what is done stays done when it is resumed."""
+        if run is None and st == "building":          # its number is written down when it ends; until then it is the newest one that runs
+            run = next((r for r in self.app.snap.runs if r.get("agent") == p.get("target_agent") and r.get("status") == "running"), None)
+        at = STAGE_KEYS.index(run["stage"]) if run and str(run.get("stage")) in STAGE_KEYS else -1
+        shown = st in ("building", "escalated") and 0 <= at < len(STAGES)
+        self.work.setVisible(shown)
+        self.work_head.setVisible(shown)
+        if shown:
+            cap = f" of {money(float(p['original_cap']) + float(p.get('topped_up') or 0))}" if p.get("original_cap") else ""
+            self.work.set(at, "bad" if st == "escalated" else "accent")
+            self.work_head.setText(f"The build{' stopped' if st == 'escalated' else ' is'} at step {at + 1} of {len(STAGES)}, {money(run.get('cost') or 0)}{cap} used."
+                                   + (" What is done stays done when you resume it." if st == "escalated" and at else ""))
 
     def _followup(self, p: dict, st: str) -> None:
         """For a change that was asked for because of a problem: whether that problem still comes. Counted off the window's thread."""

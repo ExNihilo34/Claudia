@@ -249,7 +249,8 @@ def run_bot(ctx: Context) -> None:
     intents.members = True
     intents.reactions = True
     client = discord.Client(intents=intents)
-    from . import link
+    from . import link, recover
+    recovery = recover.Recovery()
     line = link.Line(Path(ctx.settings.base_dir), ctx.guard)
     cards = CardIndex(Path(ctx.settings.base_dir) / "state_cards.json", guard=ctx.guard)
     messenger = DiscordMessenger(client, ctx.claudia_channel_id, cards=cards,
@@ -287,6 +288,7 @@ def run_bot(ctx: Context) -> None:
             try:
                 line.look()
                 now = ctx.now()
+                await run_blocking(recovery.tick, ctx, now)
                 msgs = await fetch_break_room() if ctx.state.due("scribe", now, 24) else []
                 await run_blocking(scheduler_tick, ctx, msgs, now)
             except Exception:  # noqa: BLE001
@@ -359,10 +361,6 @@ def run_bot(ctx: Context) -> None:
         try:
             from . import __version__ as _v
             messenger.send(ctx.claudia_channel_id, f"Claudia v{_v} up")
-            if stale:
-                messenger.send(ctx.claudia_channel_id,
-                               "Note: " + stale + " It was interrupted when I last stopped; check the run folder "
-                               "or proposal before starting it again.")
         except Exception:  # noqa: BLE001
             log.exception("could not post the startup line")
         names = ", ".join(g.name for g in client.guilds) or "none"

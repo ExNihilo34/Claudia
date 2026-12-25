@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 20: 4.19.0, after a restart (2026-12-24)
+
+**Defect.** A proposal whose build was cut off by a restart stayed "Building" for ever and its cost never reached the
+weekly budget. **Design.** The seven steps of the build on the proposal. **Checks (PASS).**
+tests/unit/test_v4190_recover.py. UNTESTED: a real restart of Windows during a real build.
+
 ## Run 19: 4.18.0, did the fix work (2026-12-24)
 
 **Improvement.** Requests made from a problem could never be measured. **Design.** One plain sentence on the proposal and

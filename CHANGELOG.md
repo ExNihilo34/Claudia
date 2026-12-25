@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.19.0-public.1 | 2026-12-24 | A restart in the middle of a build leaves nothing hanging. Package version: 4.19.0.
+  - When the computer or Claudia restarted during a build, the proposal said "Building" for ever: it could not be
+    resumed, and what it had cost was missing from the week's budget. Now she looks at the build's own folder when she
+    starts. Cut off: it becomes "Build stopped, needs you" with "Resume build", at the step it had reached. Finished
+    meanwhile: "Ready to switch on". Still running by itself: she waits for it and starts nothing beside it. Never
+    begun: it asks for your approval again.
+  - A switch to a new version that was cut off is written down when the agent turns out to run on it, so it can be taken
+    back and is measured. If the agent gives no sign of life she says so and names the command to go back.
+  - None of this starts a build, spends money or switches a version. That stays your choice.
+  - A stopped or running build shows its seven steps and what it has used on its proposal's page.
+  - claudia/recover.py, tests/unit/test_v4190_recover.py.
+
 - v4.18.0-public.1 | 2026-12-24 | Did the fix work? Package version: 4.18.0.
   - A change you asked for from "What keeps going wrong" or "What happened?" is followed up by counting the same problem
     again: how often in the 7 days before, how often since. Its page under Proposals says it from the first day on.
