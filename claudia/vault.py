@@ -56,6 +56,11 @@ class Shelf:
         return [b for b in self.backups if b.wrong]
 
     @property
+    def safe(self) -> bool:
+        """There is a good backup of the version that runs now, or nothing runs."""
+        return not self.running.strip("?") or any(b.good and b.version == self.running for b in self.backups)
+
+    @property
     def size(self) -> int:
         return sum(b.size for b in self.backups)
 
@@ -145,6 +150,34 @@ def everyone(agents: Iterable[tuple[str, str]], folder: Path) -> list[tuple[str,
     return out + [(n, "") for n in old]
 
 
+def make_missing(agents: Iterable[tuple[str, str, Path]], folder: Path, guard: Any, now: datetime) -> str:
+    """4.67.0: pack every agent whose running version has no good backup yet. agents: (name, running version, code folder).
+    One that fails does not keep the next from being packed; a nearly full disk ends it."""
+    made, had, failed = [], 0, []
+    for name, version, code in agents:
+        if shelf(name, Path(folder) / name, version).safe:
+            had += 1
+            continue
+        if tight(room(folder)):
+            failed.append(f"{name}: only {size_text(room(folder)[0])} free on that disk, so I stopped here.")
+            break
+        try:
+            got = make(name, version, code, folder, guard, now)
+        except (OSError, ValueError) as exc:
+            failed.append(f"{name}: " + (str(exc) if isinstance(exc, ValueError) else f"{exc.strerror or exc.__class__.__name__}. Nothing was changed."))
+            continue
+        made.append(f"{name} {version}" + (f", {size_text(got.size)}" if got else ""))
+    dry = "[DRY RUN] Would pack" if getattr(guard, "dry_run", False) else "Packed"
+    hurt = f" {len(failed)} could not be packed." if failed else ""
+    out = [f"{dry} {len(made)}, and {'it opens' if len(made) == 1 else 'each one opens'}. Keys are left out.{hurt}" if dry == "Packed" else f"{dry} {len(made)}; nothing was written."] if made else []
+    out += [f"- {x}" for x in made]
+    if had:
+        out.append(f"{had} agent{' has' if had == 1 else 's have'} a good backup of what runs now already.")
+    if failed:
+        out += ["No backup of:", *(f"- {x}" for x in failed)]
+    return "\n".join(out)[:1900] or "There is no agent here to pack."
+
+
 def room(folder: Path) -> tuple[int, int] | None:
     """(free, total) bytes on the disk that holds this folder, or the nearest one above it that exists."""
     for p in (Path(folder), *Path(folder).parents):
@@ -174,6 +207,8 @@ def make(agent: str, version: str, code: Path, folder: Path, guard: Any, now: da
     code = Path(code)
     if not code.is_dir():
         raise ValueError(f"{agent}'s folder is not there: {code}")
+    if not any(p.is_file() for p in code.rglob("*")):           # an empty zip would only look like a backup
+        raise ValueError(f"There is nothing in {agent}'s folder to pack.")
     stamp = now.astimezone(timezone.utc)
     dest = Path(folder) / agent / f"{agent}_v{version or '0.0.0'}_{stamp:%Y-%m-%d_%H%M%S}.zip"
     guard.zip_folder(code, dest)
@@ -223,12 +258,15 @@ def text(rows: list[Shelf], space: tuple[int, int] | None, now: datetime, name: 
         return "\n".join(out)[:1900]
     n, hurt = sum(len(s.backups) for s in rows), sum(len(s.damaged) for s in rows)
     if not n:
-        out = ["**No backups yet.** One is made before a version is replaced, or now with `!backup <agent>`."]
+        out = ["**No backups yet.** One is made before a version is replaced, or now with `!backup <agent>` or `!backup all`."]
     else:
         out = [f"**{n} backup{'s' if n != 1 else ''}, {f'{hurt} damaged' if hurt else 'it opens' if n == 1 else 'all of them open'}**, {size_text(sum(s.size for s in rows))} together."]
         for s in rows:
             new = next((b for b in s.backups if not b.wrong), None)
             out.append(f"{s.agent}: {s.words()}" + (f". Newest good one: {new.version or new.path.stem}, {new.made.astimezone():%b %d}." if new else ""))
+        open_ = [f"{s.agent} {s.running}" for s in rows if not s.safe]
+        if open_:
+            out.append(f"No good backup of what runs now: {', '.join(open_)}. `!backup all` makes them.")
     if space:
         out.append(f"{size_text(space[0])} of {size_text(space[1])} free on that disk." + (" That is little: a backup or a build may not fit." if tight(space) else ""))
     return "\n".join(out)[:1900]

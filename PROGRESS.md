@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 68: 4.67.0, every agent with a good backup (2026-12-24)
+
+**Seen** while looking at every tab: agents without a backup had to be packed one by one, and every agent got a warning about a
+damaged backup that it did not have. **Design.** What is missing stands on top, with one button. **Improvement.** From six clicks
+and a list to read, to one. **Repairs.** The wrong warning, and the empty zip. **Checks (PASS).** 8 new tests; the older ones for
+backups and the disk; looked at in dark and in light at 130 %, before and after the click.
+
 ## Run 67: 4.66.0, what the second look was worth (2026-12-24)
 
 **Seen.** Spending said what each step cost, never what it was good for. **Design.** Builds side by side with one square for each

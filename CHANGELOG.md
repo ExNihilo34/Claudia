@@ -1,5 +1,13 @@
 # Claudia changelog (code folder)
 
+- v4.67.0-public.1 | 2026-12-24 | Every agent with a good backup, in one click. Package version: 4.67.0.
+  - History, "Backups" says which running versions have no good backup, and one button packs them all. A backup of an older
+    version, or one that does not open, does not count. The same as !backup all in Discord.
+  - One agent that cannot be packed does not keep the next from being packed, and a nearly full disk ends it with a word.
+  - Repaired: the page told every agent that "a damaged backup cannot be opened", also those whose backups are all good.
+  - Repaired: packing an empty folder left an empty zip behind that then counted as a damaged backup.
+  - claudia/vault.py, claudia/commands.py, claudia_desktop/pages/backups.py.
+
 - v4.66.0-public.1 | 2026-12-24 | Is the second pair of eyes worth its money? Package version: 4.66.0.
   - Spending shows, build by build, what the model that looks for mistakes found before you could: a full square with a mark is
     serious, an open one is small. The arrow keys go from build to build.

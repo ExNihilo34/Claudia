@@ -267,6 +267,7 @@ def build(root: Path, now: datetime | None = None) -> Path:
     day = lambda n: f"{now - timedelta(days=n):%Y-%m-%d}"  # noqa: E731
     _w(root / "Zapp" / "CHANGELOG.md", f"- v6.2.0 | {day(5)} | Zapp 6.2.0 (built in Claude chat; calmer entries after a losing day)\n"
        f"- v6.1.0 | {day(19)} | Zapp 6.1.0 (built in Claude Code; the window opens twice as fast)\n- settings | {day(8)} | hourly checks switched on\n")
+    _w(root / "Meowth" / "Meowth_v1.10.0" / "app.py", "print('pretend')\n")
     _w(root / "Meowth" / "CHANGELOG.md", f"- v1.10.0 | {day(9)} | Meowth 1.10.0 (built in Claude chat; clearer approval screen)\n")
     _w(root / "NineS" / "CHANGELOG.md", f"- v2.10.0 | {day(11)} | P{now - timedelta(days=12):%Y%m%d}-5b2e90 | warm the map cache at 6 AM\n"
        f"- v2.9.0 | {day(27)} | project-thread-7 | day plans can be shared\n")

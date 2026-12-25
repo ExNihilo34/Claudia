@@ -27,7 +27,7 @@ HELP = """Commands (owner-only ones marked *):
 !week [1-4] - the last 7 days in one message, or the week that many weeks back
 !month - how each agent held out over the last 30 days, and what stands out
 !backups [agent] - the kept versions: whether each zip opens, and room on the disk
-!backup <agent>* - pack an agent's running version now
+!backup <agent>* - pack an agent's running version now; "all" packs every one that has no good backup of it
 !note <agent> [words | -]* - what I should keep in mind about an agent (- takes it away)
 !find <words>* - everything that holds these words: versions, ideas, what was said, notes
 !builds - the builder: recent builds and this week's spend
@@ -744,8 +744,10 @@ def _cmd_backup(ctx: Context, args: str) -> str:
     from . import fleet, vault
     name = args.strip()
     if not name:
-        return "Usage: !backup <agent>. `!backups` lists the ones there are."
+        return "Usage: !backup <agent>, or !backup all for every agent that has none of what runs now. `!backups` lists the ones there are."
     agents, folder = _backups(ctx)
+    if name.lower() == "all":
+        return vault.make_missing([(a.name, a.version or "", Path(a.code)) for a in agents if a.moved is None and (a.version or "").strip("?")], folder, ctx.guard, ctx.now())
     agent = fleet.find(agents, name)
     if agent is None:
         return f"No agent named '{name}'. I can see: {', '.join(a.name for a in agents) or 'none'}."

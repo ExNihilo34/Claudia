@@ -41,6 +41,8 @@ def in_words(text: str, proposals: Iterable[dict] = ()) -> str:
     if name == "evolve" and ":" in rest:
         agent, _, what = rest.partition(":")
         return f"Change to {agent.strip()}: {what.strip()}"
+    if (name, rest.lower()) == ("backup", "all"):
+        return "Back up every agent that has no backup of what runs now"
     return ABOUT[name].format(rest) if name in ABOUT and "\n" not in rest else text
 
 

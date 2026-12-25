@@ -41,3 +41,18 @@ def test_a_nearly_full_disk_is_said_on_the_first_page(window):
     from claudia_desktop import core
     window.snap.space = (vault.GB, 500 * vault.GB)
     assert "The disk is nearly full" in [a.title for a in core.attention(window.snap)]
+
+
+def test_one_button_backs_up_all_that_have_none(window):
+    """4.67.0"""
+    window.go("history", "backups")
+    kept = window.pages["history"].kept
+    until(lambda: kept.shelves)
+    settle()
+    assert kept.every.isVisible() and kept.every.text() == "Back up all 6" and "Zapp 6.2.0" in kept.open_.text() and "Kelevra" not in kept.open_.text()
+    kept.list.pick("Zapp")
+    assert "none of 6.2.0" in kept.list.current().detail and not kept.note.isVisible(), "a good agent gets no word about a damaged backup"
+    kept.every.click()
+    kept.read()
+    until(lambda: (window.refresh(), kept.read(), kept.every.isHidden())[-1], 20)
+    assert kept.open_.isHidden() and all(s.safe for s in kept.shelves if s.running and s.agent != "Kelevra")

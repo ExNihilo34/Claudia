@@ -31,10 +31,15 @@ class BackupsPanel(QWidget):
         lay = column(self, 12)
         top = Pane(8, 18)
         self.shape, self.head = Status("muted", 16), label("Reading the backups…", "big", select=True)
-        line = row(self.shape, self.head, button("Open the folder", lambda: self.app.open_path(self.folder())), gap=12)
+        self.every = button("", lambda: self.app.send("!backup all", self.every.text()), "primary")
+        self.every.hide()
+        line = row(self.shape, self.head, self.every, button("Open the folder", lambda: self.app.open_path(self.folder())), gap=12)
         line.setStretch(1, 1)
         top.lay.addLayout(line)
         top.lay.addWidget(label("Before a version is replaced it is packed into a zip. Every file in every zip is read here, so you know that it opens. Keys are never in it.", "muted"))
+        self.open_ = label("", "", "warn", select=True)
+        self.open_.hide()
+        top.lay.addWidget(self.open_)
         self.room = Room("The disk they are on", 0, None)
         top.lay.addWidget(self.room)
         lay.addWidget(top)
@@ -90,7 +95,16 @@ class BackupsPanel(QWidget):
         self.room.setVisible(space is not None)
         if space:
             self.room.set("The disk is nearly full" if tight else "The disk they are on", space[1] - space[0], space[1])
-        self.list.show_items([Item(s.agent, s.agent, s.words() if s.backups else "No backup yet", local(s.backups[0].made, "%b %d") if s.backups else "", s.tone, "", s) for s in self.shelves], select_first=True)
+        here = {c["name"] for c in self.app.snap.cards if c["state"] != "elsewhere"}
+        todo, c = [s for s in self.shelves if s.agent in here and not s.safe], self.app.snap.claudia
+        busy = any(r.open and r.text == "!backup all" for r in self.app.desk.requests)
+        self.every.setVisible(bool(todo))
+        self.every.setText("Backing up…" if busy else f"Back up {todo[0].agent}" if len(todo) == 1 else f"Back up all {len(todo)}")
+        self.every.setEnabled(c.ready and not busy)
+        self.every.setToolTip("Packs what runs now. The agents keep running, and keys are left out." if c.ready else c.reason)
+        self.open_.setVisible(bool(todo))
+        self.open_.setText(f"No good backup of what runs now: {', '.join(f'{s.agent} {s.running}' for s in todo)}.")
+        self.list.show_items([Item(s.agent, s.agent, (s.words() + ("" if s.safe or s.tone == "bad" else f", none of {s.running}")) if s.backups else "No backup yet", local(s.backups[0].made, "%b %d") if s.backups else "", s.tone, "", s) for s in self.shelves], select_first=True)
         cur = self.list.current()
         if cur:
             self._show(cur.data)
@@ -106,9 +120,8 @@ class BackupsPanel(QWidget):
         if now == self._drawn:                      # nothing moved, so the focus stays where it is
             return
         self._drawn = now
-        self.note.setVisible(bool(s.damaged) or not s.backups)
         self.note.show_text("No backup yet. One is made before a version is replaced, or now with the button above." if not s.backups else
-                            f"{s.words()} Make a new one now." if s.tone == "bad" else "A damaged backup cannot be opened. The others are fine.",
+                            f"{s.words()} Make a new one now." if s.tone == "bad" else "A damaged backup cannot be opened. The others are fine." if s.damaged else "",
                             "info" if not s.backups else "bad" if s.tone == "bad" else "warn")
         clear(self.grid)
         for i, b in enumerate(s.backups[:SHOWN]):
