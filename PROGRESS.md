@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 16: 4.15.0, what keeps going wrong (2026-12-24)
+
+**Improvement.** Recurring trouble in the logs was visible only to somebody reading them. **Design.** A list with two
+weeks of bars per problem. **Checks (PASS).** tests/unit/test_v4150_problems.py, tests/desktop/test_problems_tab.py; a
+13 MB log is read in 1.1 s, off the window's own thread.
+
 ## Run 15: 4.14.0, the first days of a new version (2026-12-24)
 
 **Improvement.** Trouble that starts hours after a switch was not noticed as such before. **Design.** One line on the

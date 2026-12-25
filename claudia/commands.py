@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 HELP = """Commands (owner-only ones marked *):
 !fleet [agent] - live status of every agent, read from its own files (add a name for full detail)
 !changes [agent] - every change to the agents, wherever it was made (chats, Claude Code, apps, me)
+!problems [agent] - what keeps going wrong: the same problem in a log, counted over 7 days
 !builds - the builder: recent builds and this week's spend
 !meeting [plans|memory] - the agents' meeting room: who is there, today's talk, plans, my notes (read-only)
 !estop zapp|meowth|all* - EMERGENCY STOP for the trading agents (stops only; sells nothing; works even when I'm frozen)
@@ -633,6 +634,17 @@ def _cmd_fleet(ctx: Context, args: str) -> str:
     return (text + "".join(f"\nnote: {n}" for n in notes[:3]))[:1900] if notes else text
 
 
+def _cmd_problems(ctx: Context, args: str) -> str:
+    from . import fleet, problems
+    agents, name = _live_fleet(ctx), args.strip()
+    if name:
+        one = fleet.find(agents, name)
+        if one is None:
+            return f"No agent named '{name}'. I can see: {', '.join(a.name for a in agents) or 'none'}."
+        agents, name = [one], one.name
+    return problems.discord_text(problems.of_agents(agents, ctx.now()), name)
+
+
 def _cmd_changes(ctx: Context, args: str) -> str:
     from . import changes, fleet
     agents = _live_fleet(ctx)
@@ -837,7 +849,7 @@ HANDLERS: dict[str, Callable[[Context, str], str]] = {
     "freeze": _cmd_freeze, "unfreeze": _cmd_unfreeze, "rollback": _cmd_rollback, "deploy": _cmd_deploy,
     "measure": _cmd_measure, "usage": _cmd_usage, "help": _cmd_help,
     "spend": _cmd_usage, "budgets": _cmd_usage,
-    "fleet": _cmd_fleet, "changes": _cmd_changes, "builds": _cmd_builds, "estop": _cmd_estop,
+    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "builds": _cmd_builds, "estop": _cmd_estop,
     "meeting": _cmd_meeting,
     "settings": _cmd_settings, "mode": _cmd_mode, "edit": _cmd_edit,
     "topup": _cmd_topup, "package": _cmd_package, "resume": _cmd_resume,

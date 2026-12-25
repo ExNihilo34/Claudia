@@ -210,6 +210,17 @@ def gather_context(question: str, ctx: Any) -> tuple[str, str]:
         text, files = _changelogs(ctx, wanted)
         parts.append("CHANGELOGS\n" + text)
         sources.append("CHANGELOG.md files" if len(files) != 1 else files[0])
+    if "logs" in about:
+        try:
+            from . import fleet, problems
+            now = ctx.now() if hasattr(ctx, "now") else fleet.utcnow()
+            agents = fleet.discover(Path(ctx.settings.base_dir).parent, getattr(ctx.settings, "agents_toml", None), now=now)
+            found = problems.of_agents([a for a in agents if not wanted or a.name in wanted], now)[:6]
+            if found:
+                parts.append("WHAT KEEPS GOING WRONG (last 7 days, counted from the logs)\n" + "\n".join(f"{p.agent}: {p.words()}: {p.text[:160]}" for p in found))
+                sources.append("the agents' logs")
+        except Exception:  # noqa: BLE001 - the rest of the answer matters more
+            log.debug("could not count the problems", exc_info=True)
     if "spend" in about:
         sources.append("logs/usage.jsonl, state.json")
     if "builds" in about:

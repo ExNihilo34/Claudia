@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import re
+from datetime import timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QTextCharFormat, QTextCursor
-from PySide6.QtWidgets import QCheckBox, QComboBox, QLineEdit, QPlainTextEdit, QTextEdit
+from PySide6.QtWidgets import QCheckBox, QComboBox, QLineEdit, QPlainTextEdit, QStackedWidget, QTabBar, QTextEdit, QWidget
 
-from ..core import Snapshot, log_lines
+from claudia import problems
+from claudia.fleet import utcnow
+
+from ..core import Snapshot, local, log_lines
 from ..theme import T
-from ..widgets import Empty, Pane, button, label, row, stacked
+from ..widgets import Bars, Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, button, column, label, row, stacked
 from . import Page
 
 NAMES = ("*.log", "logs/*.log", "data/*.log", "logs/*.txt", "data/logs/*.log")
@@ -39,6 +44,16 @@ class LogsPage(Page):
     key, title, icon = "logs", "Logs", "log"
 
     def build(self) -> None:
+        self.tabs = QTabBar()
+        self.tabs.setDrawBase(False)
+        self.tabs.setExpanding(False)
+        self.tabs.setAccessibleName("Parts of the logs")
+        for t in ("What keeps going wrong", "Read a log"):
+            self.tabs.addTab(t)
+        self.lay.addWidget(self.tabs)
+        self.parts = QStackedWidget()
+        self.lay.addWidget(self.parts, 1)
+        self.parts.addWidget(self._problems())
         self.rows: list[tuple[str, str]] = []
         self._stamp: tuple | None = None
         self._want = "Claudia"
@@ -79,11 +94,121 @@ class LogsPage(Page):
         pane.lay.addWidget(self.stack, 1)
         self.count = label("", "muted", wrap=False)
         pane.lay.addLayout(row(self.count, None, button("Copy shown lines", self._copy, "quiet"), button("Open file", lambda: self.app.open_path(self.file.currentData()), "quiet")))
-        self.lay.addWidget(pane, 1)
+        self.parts.addWidget(pane)
+        self.tabs.currentChanged.connect(self._tab)
         self.sub.setText("Read only. Anything that looks like a key is hidden.")
         self.timer = QTimer(self)
         self.timer.timeout.connect(lambda: self._load(False))
 
+    # ------------------------------------------------------------------ what keeps going wrong
+    def _problems(self) -> QWidget:
+        self.found: list[problems.Problem] = []
+        self.plist = RowList("Problems")
+        self.plist.chosen.connect(lambda it: self._problem(it.data))
+        self.plist.opened.connect(lambda it: (self._problem(it.data), self.md.show_detail()))
+        self.pnone = Empty("Reading the logs…", "The last two weeks of every agent.", icon="log")
+        self.hidden = QCheckBox("Show the ones I set aside")
+        self.hidden.toggled.connect(lambda _: self._list())
+        left = Pane(8, 12)
+        self.pleft = stacked(self.plist, self.pnone)
+        left.lay.addWidget(self.pleft, 1)
+        left.lay.addWidget(self.hidden)
+        body = QWidget()
+        lay = column(body, 12, 4)
+        self.p_who = label("", "label")
+        self.p_text = label("", "head", select=True)
+        self.p_bars = Bars("Times a day, last two weeks")
+        self.p_bars.words = lambda v: f"{v:.0f}"
+        self.p_bars.setMinimumHeight(T.px(130))
+        self.p_facts = Facts()
+        self.p_fix = button("Request a fix…", self._fix, "primary")
+        self.p_log = button("Find it in the log", self._find_line)
+        self.p_hide = button("Set aside", self._aside, tip="Leaves the list. You can bring it back at any time.")
+        for w in (self.p_who, self.p_text):
+            lay.addWidget(w)
+        lay.addWidget(label("Times a day, last two weeks", "label"))
+        lay.addWidget(self.p_bars)
+        lay.addWidget(self.p_facts)
+        lay.addLayout(row(self.p_fix, self.p_log, self.p_hide, None))
+        lay.addStretch(1)
+        self.now: problems.Problem | None = None
+        right = Pane(0, 18)
+        self.pright = stacked(Empty("Choose a problem", "How often it came, and what to do about it.", icon="log"), Scroll(body))
+        right.lay.addWidget(self.pright)
+        self.md = MasterDetail(left, right, "All problems", (2, 3))
+        return self.md
+
+    def _scan(self) -> None:
+        who = [(c["name"], {Path(c[k]) for k in ("home", "code") if c.get(k)}) for c in self.app.snap.cards]
+        if who:
+            self.app.worker.run("problems", lambda: problems.scan(who, utcnow()), self._scanned, lambda e: self.pnone.say("Could not read the logs", str(e)))
+
+    def _scanned(self, found: list) -> None:
+        self.found = found
+        self._list()
+
+    def _list(self) -> None:
+        aside = set(self.app.ui.get("aside") or [])
+        n = sum(p.id in aside for p in self.found)
+        self.hidden.setText(f"Show the {'one' if n == 1 else n} I set aside")
+        self.hidden.setVisible(bool(n))
+        rows = [Item(p.id, p.text, f"{p.agent}, {p.words()}", "set aside" if p.id in aside else "", "muted" if p.id in aside else "bad" if p.error else "warn", data=p)
+                for p in self.found if p.id not in aside or self.hidden.isChecked()]
+        self.plist.show_items(rows, select_first=True)
+        self.pleft.setCurrentIndex(0 if rows else 1)
+        if not rows:
+            self.pnone.say("Nothing keeps going wrong", "No problem came three times or more in the last 7 days." if not n else "What is left, you set aside.")
+            self.pright.setCurrentIndex(0)
+
+    def _problem(self, p: problems.Problem) -> None:
+        self.now = p
+        self.pright.setCurrentIndex(1)
+        self.p_who.setText(f"{p.agent}, {'error' if p.error else 'warning'}")
+        self.p_text.setText(p.text)
+        today = utcnow().astimezone().date()
+        self.p_bars.set([(f"{today - timedelta(days=13 - i):%b %d}", float(n)) for i, n in enumerate(p.per_day)])
+        trend = p.trend()
+        self.p_facts.show_pairs([("This week", f"{p.times} times{p.spread()}"),
+                                 ("The week before", str(p.before) if p.known else "Not known, the log does not go back that far"),
+                                 ("Trend", trend[:1].upper() + trend[1:]), ("Last seen", local(p.last)),
+                                 ("Where it comes from", "Outside the agent: a server or connection that did not answer" if p.outside else "")])
+        aside = p.id in (self.app.ui.get("aside") or [])
+        self.p_hide.setText("Bring it back" if aside else "Set aside")
+        self.p_hide.setAccessibleName(self.p_hide.text())
+        self.p_fix.setEnabled(self.app.snap.claudia.ready and p.agent != "Claudia")
+        self.p_fix.setToolTip("" if p.agent != "Claudia" else "Changes to Claudia herself are made outside her")
+
+    def _fix(self) -> None:
+        if self.now:
+            self.app.request_change(self.now.agent, problems.fix_text(self.now))
+
+    def _find_line(self) -> None:
+        if self.now:
+            p = self.now
+            self.open_item(p.agent)
+            self.level.setCurrentIndex(0)
+            self.search.setText(max(re.split(r"[\d'\"]+|: |\S*[/\\]\S*", p.text), key=len).strip()[:60])
+
+    def _aside(self) -> None:
+        if self.now:
+            aside = list(self.app.ui.get("aside") or [])
+            if self.now.id in aside:
+                aside.remove(self.now.id)
+            else:
+                aside.append(self.now.id)
+            self.app.keep(aside=aside[-200:])
+            self._list()
+
+    def _tab(self, i: int) -> None:
+        self.parts.setCurrentIndex(i)
+        if i == 1:
+            self.timer.start(2000)
+            self._load(True)
+        else:
+            self.timer.stop()
+            self._scan()
+
+    # ------------------------------------------------------------------ reading a log
     def show_snapshot(self, s: Snapshot) -> None:
         names = [c["name"] for c in s.cards]
         if [self.agent.itemText(i) for i in range(self.agent.count())] != names:
@@ -94,10 +219,11 @@ class LogsPage(Page):
             self.agent.setCurrentIndex(max(0, self.agent.findText(now)))
             self.agent.blockSignals(False)
             self._files()
+            if not self.found and self.tabs.currentIndex() == 0 and self.isVisible():
+                self._scan()
 
     def opened(self) -> None:
-        self.timer.start(2000)
-        self._load(True)
+        self._tab(self.tabs.currentIndex())
 
     def hideEvent(self, event) -> None:  # noqa: N802
         self.timer.stop()
@@ -167,6 +293,7 @@ class LogsPage(Page):
         self.app.copy("\n".join(line for _, line in self.shown()), "Copied the shown lines.")
 
     def open_item(self, key: str) -> None:
+        self.tabs.setCurrentIndex(1)
         self._want = key
         i = self.agent.findText(key)
         if i >= 0:
@@ -175,6 +302,7 @@ class LogsPage(Page):
             self.agent.setCurrentIndex(i)
 
     def find(self) -> None:
+        self.tabs.setCurrentIndex(1)
         self.search.setFocus()
         self.search.selectAll()
 

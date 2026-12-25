@@ -40,6 +40,7 @@ with private details removed. A public edition is named after the private versio
 | 4.12.0-public.1 | 2026-12-24 | What the builds cost per step and per finished version; adopted model choices now survive the provider mode. | 9 new tests, among them: finished, unfinished and the rest add up to the total, and an adopted model never brings another vendor into a Claude-only build. |
 | 4.13.0-public.1 | 2026-12-24 | What came before every outage, what several of them have in common, and a request for a fix that is already written. | 11 new tests, among them: a traceback is named by its last line, keys in the log stay hidden, and outages around midnight count as the same time of day. |
 | 4.14.0-public.1 | 2026-12-24 | The first four days of a new version are compared with the week before, with the way back beside the reason. | 10 new tests, among them: an old problem is not blamed on the new version, and Claudia says it once even over restarts. |
+| 4.15.0-public.1 | 2026-12-24 | Problems that come back, counted over two weeks from every log, each with a ready-written request. | 8 new tests, among them: a traceback and its error line count once, and keys in a log line never reach the list. |
 
 ## Next candidates (best first; re-ranked every week)
 

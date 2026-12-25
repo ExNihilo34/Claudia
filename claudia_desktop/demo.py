@@ -271,7 +271,9 @@ def build(root: Path, now: datetime | None = None) -> Path:
         # the two earlier outages of the week end the same way
         + "".join(f"{local - gone - timedelta(minutes=m):%Y-%m-%d %H:%M:%S},000 {line}\n" for gone in (timedelta(days=5, hours=12), timedelta(days=2, hours=5)) for m, line in (
             (14, "INFO nines.main: answered a question about the museum"), (9, "INFO nines.main: loading the day map"),
-            (7, "ERROR nines.main: map server did not answer in 10 s; used the saved map"), (6, "INFO nines.main: reading the saved map"))))
+            (7, "ERROR nines.main: map server did not answer in 10 s; used the saved map"), (6, "INFO nines.main: reading the saved map")))
+        + "".join(f"{local - timedelta(days=d, hours=h):%Y-%m-%d %H:%M:%S},000 ERROR nines.main: map server did not answer in 10 s; used the saved map\n"
+                  for d, h in ((13, 1), (10, 3), (8, 2), (6, 4), (4, 14), (4, 15), (3, 5), (3, 6), (3, 7), (1, 2), (1, 5), (1, 6), (1, 20), (1, 21))))
     _w(root / "Key" / "logs" / "metrics.jsonl", "\n".join(json.dumps(
         {"ts": (now - timedelta(hours=8 * i + 2)).timestamp(), "metric": "repeat_suggestions", "value": (i * 5 % 4 if i < 9 else 1 + i * 7 % 5)}) for i in range(30)))
     for name, (h, _, _, age) in AGENTS.items():

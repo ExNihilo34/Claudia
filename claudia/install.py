@@ -286,6 +286,7 @@ UPDATE_SUMMARIES = {
     "4.12.0": "what the builds cost per step and per finished version",
     "4.13.0": "what came before every outage, and a ready-written request to fix it",
     "4.14.0": "the first days of a new version are watched, with the way back beside the reason",
+    "4.15.0": "the problems that keep coming back, counted from the logs",
 }
 
 

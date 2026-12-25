@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.15.0-public.1 | 2026-12-24 | What keeps going wrong, counted from the agents' own logs. Package version: 4.15.0.
+  - Logs opens on a list of the problems that come back: the same line with other numbers and names is one problem. Each
+    says how often it came this week, on how many days, and whether that is more than the week before.
+  - Each one has its two weeks as bars, "Request a fix…" with the text already written, "Find it in the log", and
+    "Set aside" for what you know and accept. What you set aside can be brought back.
+  - "!problems" says the same in Discord, "claudia problems" on the command line, and Claudia uses it when you ask what
+    is wrong. The counting is done on this computer: no AI model, no cost.
+  - An error and the traceback under it are one problem, named by the traceback's last line. A log too short to compare
+    claims no trend.
+  - claudia/problems.py, tests/unit/test_v4150_problems.py, tests/desktop/test_problems_tab.py.
+
 - v4.14.0-public.1 | 2026-12-24 | A new version is watched for its first days, whoever switched it on. Package version: 4.14.0.
   - Until now a new version was watched for a quarter of an hour. Claudia now compares its first four days with the week
     before: problems in the log that are new, outages of that agent alone, and far more problems a day than before.
