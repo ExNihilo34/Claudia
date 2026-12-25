@@ -288,6 +288,7 @@ UPDATE_SUMMARIES = {
     "4.14.0": "the first days of a new version are watched, with the way back beside the reason",
     "4.15.0": "the problems that keep coming back, counted from the logs",
     "4.16.0": "she keeps working when Discord cannot be reached",
+    "4.17.0": "the week on one page, in the window and as !week",
 }
 
 

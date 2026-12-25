@@ -23,6 +23,7 @@ HELP = """Commands (owner-only ones marked *):
 !fleet [agent] - live status of every agent, read from its own files (add a name for full detail)
 !changes [agent] - every change to the agents, wherever it was made (chats, Claude Code, apps, me)
 !problems [agent] - what keeps going wrong: the same problem in a log, counted over 7 days
+!week [1-4] - the last 7 days in one message, or the week that many weeks back
 !builds - the builder: recent builds and this week's spend
 !meeting [plans|memory] - the agents' meeting room: who is there, today's talk, plans, my notes (read-only)
 !estop zapp|meowth|all* - EMERGENCY STOP for the trading agents (stops only; sells nothing; works even when I'm frozen)
@@ -645,6 +646,16 @@ def _cmd_problems(ctx: Context, args: str) -> str:
     return problems.discord_text(problems.of_agents(agents, ctx.now()), name)
 
 
+def _cmd_week(ctx: Context, args: str) -> str:
+    from . import changes, week
+    word = args.strip()
+    if word and word not in ("0", "1", "2", "3", "4"):
+        return "Usage: !week, or !week 1 for the week before (up to 4 weeks back)."
+    agents, base = _live_fleet(ctx), Path(ctx.settings.base_dir)
+    found = changes.collect(agents, base.parent, base, backups_dir=getattr(ctx.settings, "backups_dir", None))
+    return week.look([(a.name, {Path(a.home), Path(a.code)}) for a in agents], base, found, ctx.now(), int(word or 0)).text()
+
+
 def _cmd_changes(ctx: Context, args: str) -> str:
     from . import changes, fleet
     agents = _live_fleet(ctx)
@@ -849,7 +860,7 @@ HANDLERS: dict[str, Callable[[Context, str], str]] = {
     "freeze": _cmd_freeze, "unfreeze": _cmd_unfreeze, "rollback": _cmd_rollback, "deploy": _cmd_deploy,
     "measure": _cmd_measure, "usage": _cmd_usage, "help": _cmd_help,
     "spend": _cmd_usage, "budgets": _cmd_usage,
-    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "builds": _cmd_builds, "estop": _cmd_estop,
+    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "week": _cmd_week, "builds": _cmd_builds, "estop": _cmd_estop,
     "meeting": _cmd_meeting,
     "settings": _cmd_settings, "mode": _cmd_mode, "edit": _cmd_edit,
     "topup": _cmd_topup, "package": _cmd_package, "resume": _cmd_resume,

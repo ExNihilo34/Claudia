@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.17.0-public.1 | 2026-12-24 | The week on one page. Package version: 4.17.0.
+  - History opens on "The week": one sentence that says what mattered, four numbers beside those of the week before, a
+    bar for every agent with when it ran and when it was down, what is new, and what keeps going wrong. You can go back
+    four weeks. The list of all changes is the second tab.
+  - A problem that came often and has not come once this week is shown as gone, as long as the agent still writes its log.
+  - "!week" says the same in Discord, "claudia week" on the command line, "Copy as text" in the window. It is counted on
+    this computer: no AI model, no cost. What is not known (nobody looked) is said, not guessed.
+  - claudia/week.py, tests/unit/test_v4170_week.py, tests/desktop/test_week_page.py.
+
 - v4.16.0-public.1 | 2026-12-24 | Claudia works without Discord. Package version: 4.16.0.
   - Until now she ended when Discord could not be reached at start (no internet yet, an outage, a refused token), and
     nobody watched the agents. Watching, building, measuring and the buttons in the window now run from the first second;

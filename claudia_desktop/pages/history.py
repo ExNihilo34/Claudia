@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import QComboBox, QLineEdit, QWidget
+from PySide6.QtWidgets import QComboBox, QLineEdit, QStackedWidget, QTabBar, QWidget
 
 from ..core import Snapshot, local
 from ..widgets import Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, button, column, confirm, label, row, stacked
 from . import Page
+from .week import WeekPanel
 
 KINDS = {"release": "New version", "settings": "Setting changed", "own-tweak": "Changed by the agent itself", "app-edit": "Setting changed in its app",
          "undocumented": "Folder with no note", "note": "Note", "deploy": "Switched on", "measurement": "Measurement"}
@@ -67,7 +68,24 @@ class HistoryPage(Page):
         self.stack = stacked(Empty("Choose a change", "Where it was made and what it says is shown here.", icon="changes"), Scroll(body))
         right.lay.addWidget(self.stack)
         self.md = MasterDetail(left, right, "All changes", (3, 4))
-        self.lay.addWidget(self.md, 1)
+        self.tabs = QTabBar()
+        self.tabs.setDrawBase(False)
+        self.tabs.setExpanding(False)
+        self.tabs.setAccessibleName("Parts of the history")
+        self.tabs.addTab("The week")
+        self.tabs.addTab("All changes")
+        self.lay.addWidget(self.tabs)
+        self.week = WeekPanel(self.app)
+        self.parts = QStackedWidget()
+        self.parts.addWidget(self.week)
+        self.parts.addWidget(self.md)
+        self.lay.addWidget(self.parts, 1)
+        self.tabs.currentChanged.connect(self._tab)
+
+    def _tab(self, i: int) -> None:
+        self.parts.setCurrentIndex(i)
+        if i == 0:
+            self.week.read()
 
     def show_snapshot(self, s: Snapshot) -> None:
         names = sorted({c.agent for c in s.changes} | {d["agent"] for d in s.deploys}, key=str.lower)
@@ -84,6 +102,8 @@ class HistoryPage(Page):
         m = s.summary or {}
         self.sub.setText(f"{m.get('total', 0)} changes in the last {m.get('days', 30)} days, {m.get('releases', 0)} of them new versions")
         self._list()
+        if self.tabs.currentIndex() == 0 and self.isVisible():
+            self.week.read()
 
     def _rows(self) -> list[Item]:
         s, kind = self.app.snap, self.kind.currentData()
@@ -169,6 +189,7 @@ class HistoryPage(Page):
             self.app.send(f"!rollback {d['agent']} {d['old_version']}", f"{d['agent']} back to {d['old_version']}")
 
     def open_item(self, key: str) -> None:
+        self.tabs.setCurrentIndex(1)
         i = self.agent.findData(key)
         if i >= 0:
             self.search.clear()
@@ -176,6 +197,7 @@ class HistoryPage(Page):
         self.list.setFocus()
 
     def find(self) -> None:
+        self.tabs.setCurrentIndex(1)
         self.md.show_list()
         self.search.setFocus()
         self.search.selectAll()

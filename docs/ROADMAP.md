@@ -42,6 +42,7 @@ with private details removed. A public edition is named after the private versio
 | 4.14.0-public.1 | 2026-12-24 | The first four days of a new version are compared with the week before, with the way back beside the reason. | 10 new tests, among them: an old problem is not blamed on the new version, and Claudia says it once even over restarts. |
 | 4.15.0-public.1 | 2026-12-24 | Problems that come back, counted over two weeks from every log, each with a ready-written request. | 8 new tests, among them: a traceback and its error line count once, and keys in a log line never reach the list. |
 | 4.16.0-public.1 | 2026-12-24 | She starts and works without Discord; late news says when it was meant. | 11 new tests, one of them the real start with a Discord that cannot be reached. |
+| 4.17.0-public.1 | 2026-12-24 | The week on one page: who ran, what is new, what got better or worse, what it cost. | 11 new tests, among them: a problem counts as gone only while its agent still writes. |
 
 ## Next candidates (best first; re-ranked every week)
 

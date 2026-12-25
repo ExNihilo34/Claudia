@@ -81,8 +81,9 @@ def events(rows: Iterable[tuple[datetime, str]]) -> list[tuple[datetime, bool, s
     return out
 
 
-def scan(agents: Iterable[tuple[str, Iterable[Path]]], now: datetime) -> list[Problem]:
-    """agents: (name, folders). The problems worth a look, most often this week first."""
+def scan(agents: Iterable[tuple[str, Iterable[Path]]], now: datetime, gone: bool = False) -> list[Problem]:
+    """agents: (name, folders). The problems worth a look, most often this week first. gone: also those that came often
+    enough the week before and not once this week."""
     out: list[Problem] = []
     for name, folders in agents:
         try:
@@ -93,19 +94,23 @@ def scan(agents: Iterable[tuple[str, Iterable[Path]]], now: datetime) -> list[Pr
             continue
         got: dict[str, list[tuple[datetime, bool, str]]] = {}
         for e in events(rows):
-            got.setdefault(alike(e[2]), []).append(e)
+            if e[0] <= now:
+                got.setdefault(alike(e[2]), []).append(e)
         today = now.astimezone().date()
+        writes = any(now - timedelta(days=2) < t <= now for t, _ in rows)          # an agent that is silent has solved nothing
         for key, es in got.items():
             week = [e for e in es if e[0] > now - WEEK]
             error = any(e[1] for e in es)
-            if len(week) < (ERRORS if error else WARNINGS):
+            enough = ERRORS if error else WARNINGS
+            left = gone and not week and len(es) >= enough and writes
+            if len(week) < enough and not left:
                 continue
             per = [0] * 14
             for e in es:
                 ago = (today - e[0].astimezone().date()).days
                 if 0 <= ago < 14:
                     per[13 - ago] += 1
-            out.append(Problem(name, key, redact(week[-1][2])[:300], error, len(week), len(es) - len(week), len({(now - e[0]).days for e in week}),
+            out.append(Problem(name, key, redact(es[-1][2])[:300], error, len(week), len(es) - len(week), len({(now - e[0]).days for e in week}),
                                es[0][0], es[-1][0], per, known=rows[0][0] <= now - WEEK - timedelta(days=5)))
     return sorted(out, key=lambda p: (not p.error, -p.times, p.agent))
 

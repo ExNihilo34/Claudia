@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 18: 4.17.0, the week on one page (2026-12-24)
+
+**Improvement.** How the week went had to be put together from five pages. **Design.** A new first tab on History with
+number tiles and a bar per agent. **Checks (PASS).** tests/unit/test_v4170_week.py, tests/desktop/test_week_page.py;
+0.05 s for the demo fleet, off the window's own thread.
+
 ## Run 17: 4.16.0, she works without Discord (2026-12-24)
 
 **Improvement.** Without internet at start the whole program ended, watch included. **Design.** Three health lines on

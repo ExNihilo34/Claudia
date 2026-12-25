@@ -773,12 +773,13 @@ class Strip(QWidget):
 
     SAY = {"up": "Running", "rest": "Off as planned, starting or stopped on purpose", "down": "Down", "unknown": "No record: Claudia was off"}
 
-    def __init__(self):
+    def __init__(self, days: bool = True):
         super().__init__()
         self.spans: list = []
+        self.days = days                  # the names of the days below it
         self.setMouseTracking(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(T.px(34) + QFontMetrics(T.font(12)).height())
+        self.setFixedHeight(T.px(34 if days else 30) + (QFontMetrics(T.font(12)).height() if days else 0))
 
     def set(self, spans: list, words: str = "") -> None:
         self.spans = spans
@@ -824,11 +825,54 @@ class Strip(QWidget):
             x, name = self._x(day), f"{day:%a}"
             p.setPen(QPen(T.colour("border"), 1))
             p.drawLine(QPointF(x, mid + 1), QPointF(x, mid + T.px(6)))
-            if x >= free and x + fm.horizontalAdvance(name) <= self.width():
+            if self.days and x >= free and x + fm.horizontalAdvance(name) <= self.width():
                 p.setPen(T.colour("muted"))
                 p.drawText(QPointF(x, self.height() - fm.descent()), name)
                 free = x + fm.horizontalAdvance(name) + T.px(10)
             day += timedelta(days=1)
+
+
+class Tiles(QWidget):
+    """A few numbers side by side, each with what it means and how it was the week before. As many in a line as fit."""
+
+    def __init__(self, least: int = 190):
+        super().__init__()
+        self.least, self.parts, self.across = least, [], 0
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setSpacing(T.px(12))
+
+    def set(self, rows: list[tuple[str, str, str, str]]) -> None:
+        """rows: (what it is, the number, the words below, tone of the words)"""
+        while len(self.parts) < len(rows):
+            p = Pane(2, 14)
+            parts = (p, label("", "label"), label("", "title", wrap=False), label("", "muted"))
+            for w in parts[1:]:
+                p.lay.addWidget(w)
+            p.lay.addStretch(1)
+            self.parts.append(parts)
+        for (pane, name, number, words), r in zip(self.parts, rows):
+            name.setText(r[0])
+            number.setText(r[1])
+            words.setText(r[2])
+            set_tone(words, r[3])
+            pane.setAccessibleName(f"{r[0]}: {r[1]}. {r[2]}")
+        self._place(True)
+
+    def _place(self, again: bool = False) -> None:
+        n = len(self.parts)
+        fit = max(1, (self.width() + T.px(12)) // T.px(self.least + 12))
+        across = n if fit >= n else 2 if fit >= 2 else 1
+        if n and (again or across != self.across):
+            self.across = across
+            for i, (pane, *_rest) in enumerate(self.parts):
+                self.grid.addWidget(pane, i // across, i % across)
+            for i in range(n):
+                self.grid.setColumnStretch(i, 1 if i < across else 0)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._place()
 
 
 class BeforeAfter(QWidget):
