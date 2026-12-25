@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 37: 4.36.0, every chart, by keyboard (2026-12-25)
+
+**Improvement.** 4.30.0 and 4.35.0 taught this lesson for a build's steps; looking for the same gap elsewhere found
+three more charts that only answered a mouse: the seven-day strip shown on every agent's page, the spending columns,
+and a proposal's before-and-after chart. **Design.** Same visual highlight the mouse already used, now driven by
+either one. **Checks (PASS).** tests/desktop/test_chart_keyboard.py, a look at the strip's ring in the real Fleet page.
+
 ## Run 36: 4.35.0, keyboard parity for build steps (2026-12-25)
 
 **Improvement.** The hover tooltip from two versions ago was mouse only: keyboard and screen reader users had no way

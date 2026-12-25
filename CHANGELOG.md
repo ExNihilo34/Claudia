@@ -1,5 +1,11 @@
 # Claudia changelog (code folder)
 
+- v4.36.0-public.1 | 2026-12-24 | Every chart in the window can be explored from the keyboard now, not only pointed at. Package version: 4.36.0.
+  - The seven-day bar on each agent's page, the spending columns, and a proposal's before-and-after chart: Tab onto one
+    and use the left and right arrow keys to go through it, the same reading a mouse gives when it hovers over it.
+  - Before this, a keyboard or screen reader user could see that a chart existed but not what any single part of it said.
+  - claudia_desktop/widgets.py Strip, Bars, BeforeAfter, tests/desktop/test_chart_keyboard.py.
+
 - v4.35.0-public.1 | 2026-12-24 | What each build step is for now works from the keyboard, not only the mouse. Package version: 4.35.0.
   - 4.30.0 let you hover a build's seven steps to hear what each one is for. Tab onto the row and use the left and right
     arrow keys to do the same: a ring marks which step is chosen, and a screen reader reads its words.

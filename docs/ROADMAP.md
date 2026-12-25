@@ -61,6 +61,7 @@ with private details removed. A public edition is named after the private versio
 | 4.33.0-public.1 | 2026-12-24 | After an update, the window says in plain words what changed since you last looked. | 6 for reading the changelog (order, the technical list left out, wrapped lines, only newer versions, a missing file), 5 for the window (nothing on a first start, a banner after an update, nothing once caught up, opening it marks it seen, "not now" does not). |
 | 4.34.0-public.1 | 2026-12-24 | What changed in Claudia can be asked for in Discord too, and the written guide lists every command. | 2 new: the Discord command answers in the right words, and refuses something that is not a number. |
 | 4.35.0-public.1 | 2026-12-24 | Hearing what a build step is for works from the keyboard too, not only by hovering with a mouse. | 2 new: arrow keys move the highlighted step and read its words, a plain progress row without words stays out of the way. |
+| 4.36.0-public.1 | 2026-12-24 | Every chart answers the keyboard too: arrow keys go through it, the same words a mouse would show. | 4 new: the seven-day strip, spending bars, and the before-and-after chart each answer arrow keys with the right words; an empty strip does nothing rather than crash. |
 
 ## Next candidates (best first; re-ranked every week)
 

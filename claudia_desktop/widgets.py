@@ -808,22 +808,37 @@ class Steps(QWidget):
 
 class Strip(QWidget):
     """What an agent did over the last days: full bars where it ran, a thin line where it rested, a red block below the
-    line where it should have run and did not, and nothing but dots where nobody looked. Height says it as well as colour."""
+    line where it should have run and did not, and nothing but dots where nobody looked. Height says it as well as colour.
+    Left and right arrow keys go through every span, the same as moving the mouse over it."""
 
     SAY = {"up": "Running", "rest": "Off as planned, starting or stopped on purpose", "down": "Down", "unknown": "No record: Claudia was off"}
 
     def __init__(self, days: bool = True):
         super().__init__()
         self.spans: list = []
+        self.now = -1
         self.days = days                  # the names of the days below it
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(T.px(34 if days else 30) + (QFontMetrics(T.font(12)).height() if days else 0))
 
     def set(self, spans: list, words: str = "") -> None:
         self.spans = spans
-        self.setAccessibleName(f"The last days. {words}")
+        self.now = min(self.now, len(spans) - 1)
+        self.setAccessibleName(f"The last days. {words} Left and right arrow keys go through each part." if spans else f"The last days. {words}")
         self.update()
+
+    def _words_of(self, s) -> str:
+        return f"{self.SAY[s.kind]}: {s.start.astimezone():%a %b %d, %I:%M %p} to {s.end.astimezone():%a %I:%M %p}"
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self.spans and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            self.now = max(0, min(len(self.spans) - 1, self.now + (1 if event.key() == Qt.Key.Key_Right else -1)))
+            self.setAccessibleDescription(self._words_of(self.spans[self.now]))
+            self.update()
+            return
+        super().keyPressEvent(event)
 
     def _x(self, t) -> float:
         first, last = self.spans[0].start, self.spans[-1].end
@@ -835,7 +850,7 @@ class Strip(QWidget):
         if self.spans:
             downs = [s for s in self.spans if s.kind == "down" and self._x(s.start) - T.px(5) <= at <= self._x(s.end) + T.px(5)]
             near = downs[0] if downs else next((s for s in self.spans if self._x(s.start) <= at <= self._x(s.end)), None)
-        self.setToolTip(f"{self.SAY[near.kind]}: {near.start.astimezone():%a %b %d, %I:%M %p} to {near.end.astimezone():%a %I:%M %p}" if near else "")
+        self.setToolTip(self._words_of(near) if near else "")
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         if not self.spans:
@@ -869,6 +884,12 @@ class Strip(QWidget):
                 p.drawText(QPointF(x, self.height() - fm.descent()), name)
                 free = x + fm.horizontalAdvance(name) + T.px(10)
             day += timedelta(days=1)
+        if self.hasFocus() and 0 <= self.now < len(self.spans):
+            s = self.spans[self.now]
+            a, b = self._x(s.start), self._x(s.end)
+            p.setPen(QPen(T.colour("focus"), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRect(QRectF(a, 0, max(2.0, b - a), mid + T.px(5)))
 
 
 class Lane(QWidget):
@@ -1180,7 +1201,8 @@ class Tiles(QWidget):
 
 
 class BeforeAfter(QWidget):
-    """Single readings as dots on both sides of the moment a version was switched on, with the typical value of each side."""
+    """Single readings as dots on both sides of the moment a version was switched on, with the typical value of each side.
+    Left and right arrow keys go from one reading to the next, the same as moving the mouse near it."""
 
     def __init__(self):
         super().__init__()
@@ -1192,8 +1214,18 @@ class BeforeAfter(QWidget):
         self._at: list[tuple[QPointF, str]] = []
         self._hover = -1
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumHeight(T.px(190))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self._at and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            self._hover = max(0, min(len(self._at) - 1, self._hover + (1 if event.key() == Qt.Key.Key_Right else -1)))
+            self.setToolTip(self._at[self._hover][1])
+            self.setAccessibleDescription(self._at[self._hover][1])
+            self.update()
+            return
+        super().keyPressEvent(event)
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(T.px(420), T.px(190))
@@ -1360,7 +1392,8 @@ class Shares(QWidget):
 
 
 class Bars(QWidget):
-    """Amounts per day as columns, with the largest one written out."""
+    """Amounts per day as columns, with the largest one written out. Left and right arrow keys go from one day to the
+    next, the same as moving the mouse over it."""
 
     def __init__(self, name: str):
         super().__init__()
@@ -1369,12 +1402,22 @@ class Bars(QWidget):
         self.words: Callable[[float], str] = lambda v: f"${v:,.2f}"
         self.setMinimumHeight(T.px(120))
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._hover = -1
 
     def set(self, rows: list[tuple[str, float]]) -> None:
         self.rows = rows
-        self.setAccessibleName(f"{self.name}. " + (", ".join(f"{a} {self.words(v)}" for a, v in rows if v) or "nothing yet"))
+        self.setAccessibleName(f"{self.name}. " + (", ".join(f"{a} {self.words(v)}" for a, v in rows if v) or "nothing yet") + (" Left and right arrow keys go from day to day." if rows else ""))
         self.update()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self.rows and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            self._hover = max(0, min(len(self.rows) - 1, self._hover + (1 if event.key() == Qt.Key.Key_Right else -1)))
+            self.setToolTip(f"{self.rows[self._hover][0]}: {self.words(self.rows[self._hover][1])}")
+            self.setAccessibleDescription(self.toolTip())
+            self.update()
+            return
+        super().keyPressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         i = int(event.position().x() / (self.width() / len(self.rows))) if self.rows else -1
