@@ -894,20 +894,38 @@ class Strip(QWidget):
 
 class Lane(QWidget):
     """One agent's day from midnight to midnight, drawn like Strip: a frame where it should run, full bars where it did, a
-    red block where it was down, a small mark where a new version began, and a line for now."""
+    red block where it was down, a small mark where a new version began, and a line for now. Left and right arrow keys go
+    from one moment of the day to the next, the same as moving the mouse over it."""
 
     def __init__(self, hours: bool = False):
         super().__init__()
         self.lane = self.day = None
         self.hours = hours                # the hours below it
+        self.stops: list[tuple] = []       # (when, words), in order: every moment the arrow keys can stop at
+        self.now_at = -1
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(T.px(34) + (QFontMetrics(T.font(12)).height() + T.px(4) if hours else 0))
 
     def set(self, lane, day) -> None:
         self.lane, self.day = lane, day
-        self.setAccessibleName(f"{lane.name} today. {lane.words(day.now)}." + (f" It {lane.plan_words}." if lane.plan_words else ""))
+        self.setAccessibleName(f"{lane.name} today. {lane.words(day.now)}." + (f" It {lane.plan_words}." if lane.plan_words else "") + (" Left and right arrow keys go through the day." if lane.spans or lane.marks else ""))
+        stops = [(when, f"New version: {text}") for when, text in lane.marks]
+        stops += [(s.start, f"{Strip.SAY[s.kind]} starts") for s in lane.spans] + [(s.end, f"{Strip.SAY[s.kind]} ends") for s in lane.spans]
+        stops += [x for a, b in lane.plan for x in ((a, "Should start"), (b, "Should stop"))]
+        self.stops = sorted(stops, key=lambda x: x[0])
+        self.now_at = min(self.now_at, len(self.stops) - 1)
         self.update()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self.stops and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            self.now_at = max(0, min(len(self.stops) - 1, self.now_at + (1 if event.key() == Qt.Key.Key_Right else -1)))
+            when, words = self.stops[self.now_at]
+            self.setAccessibleDescription(f"{when.astimezone():%I:%M %p}".lstrip("0") + ": " + words)
+            self.update()
+            return
+        super().keyPressEvent(event)
 
     def _x(self, t) -> float:
         return 1 + (self.width() - 2) * (t - self.day.start).total_seconds() / max(1.0, (self.day.end - self.day.start).total_seconds())
@@ -968,6 +986,10 @@ class Lane(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(T.colour("text"), max(2, T.px(2))))
         p.drawLine(QPointF(now, 0), QPointF(now, base + T.px(7)))
+        if self.hasFocus() and 0 <= self.now_at < len(self.stops):
+            at = self._x(self.stops[self.now_at][0])
+            p.setPen(QPen(T.colour("focus"), 2))
+            p.drawLine(QPointF(at, 0), QPointF(at, base + T.px(7)))
         if self.hours:
             p.setPen(T.colour("muted"))
             for h in range(0, 25, 6):

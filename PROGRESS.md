@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 38: 4.37.0, the last chart, by keyboard (2026-12-25)
+
+**Improvement.** The one chart left out of 4.36.0 was the hardest: a continuous day instead of separate parts. It now
+stops at every moment something changed, in order. **Design.** One more thin line, the same colour the others use for
+focus. **Checks (PASS).** tests/desktop/test_chart_keyboard.py, a look at the History page.
+
 ## Run 37: 4.36.0, every chart, by keyboard (2026-12-25)
 
 **Improvement.** 4.30.0 and 4.35.0 taught this lesson for a build's steps; looking for the same gap elsewhere found

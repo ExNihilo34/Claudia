@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.37.0-public.1 | 2026-12-24 | Today's hour-by-hour bars join the other charts in answering the keyboard. Package version: 4.37.0.
+  - On History, Today: Tab onto an agent's row and use the left and right arrow keys to go through when it should start,
+    when it did, when it stopped, and when a new version began, the same words the mouse would show at that point.
+  - With 4.30.0, 4.35.0 and 4.36.0, this means every chart in the window (a build's steps, the seven-day bar, today's
+    bar, spending, and a proposal's before-and-after picture) can be read entirely from the keyboard.
+  - claudia_desktop/widgets.py Lane, tests/desktop/test_chart_keyboard.py.
+
 - v4.36.0-public.1 | 2026-12-24 | Every chart in the window can be explored from the keyboard now, not only pointed at. Package version: 4.36.0.
   - The seven-day bar on each agent's page, the spending columns, and a proposal's before-and-after chart: Tab onto one
     and use the left and right arrow keys to go through it, the same reading a mouse gives when it hovers over it.
