@@ -186,7 +186,7 @@ def test_a_practice_build_from_first_question_to_finished_agent(window, answer):
     s = until(lambda: page.view.session)
     assert s.mock                                                     # the demo can only practise
     for text in ("I need a word counter", "yes", "/done", "none", "yes"):
-        until(lambda: s.pending, 30)
+        until(lambda: s.pending)
         assert s.answer(text)
     until(lambda: s.status in ("done", "error"), 60)
     assert s.status == "done", s.snapshot()

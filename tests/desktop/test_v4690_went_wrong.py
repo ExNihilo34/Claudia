@@ -58,9 +58,9 @@ def test_her_own_page_opens_from_tools_also_when_she_is_not_in_the_list(window, 
     seen = []
     monkeypatch.setattr(HelpDialog, "exec", lambda self: seen.append(self))
     window.pages["tools"].rows["help"].click()
-    until(lambda: seen[0].boxes, 20)
+    until(lambda: seen[0].boxes)
     assert {"This computer", "How she is set up", "The agents she looks after"} <= set(seen[0].boxes)
     monkeypatch.setattr(type(window.snap), "card", lambda self, name: None)
     d = HelpDialog(window, "Claudia")
-    until(lambda: d.boxes, 20)
+    until(lambda: d.boxes)
     assert "no sign of life" in d.page()

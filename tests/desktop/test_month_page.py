@@ -14,7 +14,7 @@ def opened(window):
     window.resize(1300, 900)
     window.go("history", "month")
     p = window.pages["history"].month
-    until(lambda: p.month is not None, 10)
+    until(lambda: p.month is not None)
     settle()
     return p
 

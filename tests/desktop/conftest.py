@@ -30,6 +30,16 @@ def _own_environment():
 
 
 @pytest.fixture(autouse=True)
+def _nothing_left_open():
+    """Every window a test made is gone after it. A new look is drawn for all of them, so what stayed made each later test slower."""
+    yield
+    if QApplication.instance():
+        for w in QApplication.topLevelWidgets():
+            w.deleteLater()
+        settle()
+
+
+@pytest.fixture(autouse=True)
 def _no_stray_windows(monkeypatch):
     """A part that is shown before it has its place in a page flashes up on the screen as a window of its own (and costs a second)."""
     seen, real = [], QWidget.setVisible
@@ -70,8 +80,8 @@ def settle() -> None:
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)      # a test has no event loop to do this for it
 
 
-def until(test, seconds: float = 8.0):
-    """Let the window work until test() is true."""
+def until(test, seconds: float = 30.0):
+    """Let the window work until test() is true. The time is only for a computer that is busy: it is never waited out when all is well."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         settle()

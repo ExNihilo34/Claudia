@@ -82,8 +82,8 @@ def test_what_was_written_opens_the_conversation(window):
     QTest.keyClick(s.text, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
     session = until(lambda: page.view.session)
     assert session.mock and page.now.currentIndex() == 1 and page.b_plan.isVisible() and not s.text.toPlainText()
-    until(lambda: any("I need a word counter" in x.text() for x in page.view.findChildren(QLabel)), 30)
-    until(lambda: session.pending, 30)                                                           # she has read it and asks on
+    until(lambda: any("I need a word counter" in x.text() for x in page.view.findChildren(QLabel)))
+    until(lambda: session.pending)                                                           # she has read it and asks on
     assert page.view.first == "" and page.view.typed == ""
     page.home()                                                                                  # it goes on, and is one click away
     until(lambda: s.running.isVisible())

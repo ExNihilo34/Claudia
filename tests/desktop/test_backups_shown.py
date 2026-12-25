@@ -32,9 +32,9 @@ def test_back_up_now_goes_through_claudia(window, home, engine):
     until(lambda: kept.shelves)
     kept.list.pick("Morpheus")
     kept.make.click()
-    until(lambda: list((home.parent / "backups" / "Morpheus").glob("*.zip")), 15)
+    until(lambda: list((home.parent / "backups" / "Morpheus").glob("*.zip")))
     window.refresh()
-    until(lambda: "1 backup, it opens" in next(s for s in kept.shelves if s.agent == "Morpheus").words(), 15)
+    until(lambda: "1 backup, it opens" in next(s for s in kept.shelves if s.agent == "Morpheus").words())
 
 
 def test_a_nearly_full_disk_is_said_on_the_first_page(window):
@@ -54,5 +54,5 @@ def test_one_button_backs_up_all_that_have_none(window):
     assert "none of 6.2.0" in kept.list.current().detail and not kept.note.isVisible(), "a good agent gets no word about a damaged backup"
     kept.every.click()
     kept.read()
-    until(lambda: (window.refresh(), kept.read(), kept.every.isHidden())[-1], 20)
+    until(lambda: (window.refresh(), kept.read(), kept.every.isHidden())[-1])
     assert kept.open_.isHidden() and all(s.safe for s in kept.shelves if s.running and s.agent != "Kelevra")
