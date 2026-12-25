@@ -329,6 +329,7 @@ UPDATE_SUMMARIES = {
     "4.48.0": "the conversation reads in plain words, and a broken number in an agent file spoils nothing",
     "4.49.0": "made for a wide screen: all settings in view at once, a proposal beside its history",
     "4.50.0": "a welcome with what is worth seeing first, and every setting one Ctrl+K away",
+    "4.51.0": "a Builder that asks what you want and shows what is still lying there",
 }
 
 

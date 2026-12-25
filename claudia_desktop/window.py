@@ -604,7 +604,7 @@ class Window(QMainWindow):
     def _rebuild(self) -> None:
         """Lengths and colours are baked into the parts, so a new look draws the window again, on the same page."""
         settings, builder = self.pages["settings"], self.pages["builder"]
-        pending, live = settings.changes(), builder.view.session
+        pending, live, wish = settings.changes(), builder.view.session, builder.idle.text.toPlainText()
         key, manager, service = self.current, builder.manager, builder.service
         at = settings.scroll.verticalScrollBar().value() if key == "settings" else 0
         old = self.takeCentralWidget()
@@ -618,6 +618,7 @@ class Window(QMainWindow):
             nb.manager, nb.service = manager, service
             if live is not None:
                 nb.follow(live)
+        nb.idle.text.setPlainText(wish)
         ns._loading = True
         for where, value in pending.items():
             from .settings_files import FIELDS

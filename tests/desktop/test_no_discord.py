@@ -42,5 +42,5 @@ def test_one_damaged_build_does_not_hide_the_others(tmp_path):
     for name, state in (("a", {"status": "done", "spec": ["x"]}), ("b", good), ("c", {"stage": [], "escalation": 5, "status": "escalated"})):
         (tmp_path / name).mkdir()
         (tmp_path / name / "state.json").write_text(json.dumps(state))
-    rows = Service._runs(SimpleNamespace(_run_row=Service._run_row), SimpleNamespace(runs_dir=tmp_path))
+    rows = Service._runs(SimpleNamespace(_run_row=Service._run_row, _rows={}), SimpleNamespace(runs_dir=tmp_path))
     assert "b" in [r["run_id"] for r in rows]

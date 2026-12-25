@@ -10,13 +10,14 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (QBoxLayout, QCheckBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLineEdit, QMenu, QPlainTextEdit, QStackedWidget, QTabBar,
                                QVBoxLayout, QWidget)
 
-from ..core import MODE_WORDS, Snapshot, local, money
+from ..core import MODE_WORDS, RUN_TONE, RUN_WORDS, Snapshot, local, money
 from ..theme import T
 from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Meter, Pane, RowList, Scroll, Sheet, Status, Steps, ask_choice, button, clear, column,
                        confirm, label, row, stacked)
 from . import Page
-from .workshop import WorkshopView
 from .ask import Bubble
+from .start import StartView
+from .workshop import WorkshopView
 
 STAGES = ["Contract", "Build", "Review", "Fix", "Verify", "Last look", "Release"]
 STAGE_KEYS = ["contract", "build", "review", "remediate", "verify", "final_review", "release"]
@@ -27,9 +28,6 @@ STAGE_WORDS = ["Agrees, in plain steps, exactly what will be built before any co
                "Runs the tests and checks the result against the contract.",
                "One more look by a model that has not seen the code yet, before it is handed over.",
                "Packs the result, ready to switch on."]
-RUN_WORDS = {"done": "Finished", "escalated": "Stopped, needs you", "interrupted": "Interrupted", "running": "Running", "waiting": "Waiting for you", "error": "Failed",
-             "cancelled": "Stopped by you", "starting": "Starting"}
-RUN_TONE = {"done": "good", "escalated": "bad", "interrupted": "warn", "running": "busy", "waiting": "accent", "error": "bad", "cancelled": "muted", "starting": "busy"}
 RISK = {0: "Only reads and advises", 1: "Changes things that can be undone", 2: "Money, or things that cannot be undone"}
 DRAFT_ORDER = ["name", "version", "summary", "purpose", "users", "functions", "capabilities", "requirements", "interface", "side_effect_tier", "credentials", "dependencies",
                "targets", "permissions", "prohibited_actions", "approvals", "data_handling", "failure_handling", "backtest", "conditions_of_use", "exclusions"]
@@ -146,6 +144,7 @@ class SessionView(QWidget):
         self.drop_hint.hide()
         self.talk_pane = talk_pane
         self.typed = ""
+        self.first = ""                           # said before the conversation began; sent as soon as it is the owner's turn
         self.to_attach: list[str] = []            # dropped together, attached one after the other
 
     def resizeEvent(self, event) -> None:  # noqa: N802
@@ -204,6 +203,7 @@ class SessionView(QWidget):
 
     def _menu(self) -> None:
         m = QMenu(self)
+        m.addAction("The builder's first page", self.page.home)
         m.addAction("Plan a new agent…", self.page.plan)
         m.addAction("Improve an agent…", self.page.upgrade)
         m.addSeparator()
@@ -214,8 +214,8 @@ class SessionView(QWidget):
         m.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
 
     # ------------------------------------------------------------------ following a session
-    def show_session(self, s, typed: str = "") -> None:
-        self.session, self.seq = s, 0
+    def show_session(self, s, typed: str = "", first: str = "") -> None:
+        self.session, self.seq, self.first = s, 0, first
         clear(self.talk)
         self.talk.addStretch(1)
         self.log.clear()
@@ -449,6 +449,9 @@ class SessionView(QWidget):
             if self.can_attach():
                 return self._attach_next()
             self.to_attach = []
+        if self.chatting and self.first:
+            text, self.first = self.first, ""
+            return self._send(text, keep=True)
         prompt = re.sub(r"\s*\[y/n\]:?\s*$|\n?>\s*$", "", raw).strip()
         if self.chatting:
             self._composer("Describe the agent, or answer the question above", 74)
@@ -562,7 +565,8 @@ class BuilderPage(Page):
         self.stack = QStackedWidget()
         self.lay.addWidget(self.stack, 1)
         self.view = SessionView(self)
-        self.idle = Empty("Nothing is being built", "Start with a conversation. You see the cost and say yes before any build.", "Plan a new agent…", self.plan, "builder")
+        self.idle = StartView(self)
+        self.practice.toggled.connect(lambda _: (self.idle._ready(), self.reload()))
         self.now = stacked(self.idle, self.view)
         self.stack.addWidget(self.now)
         self.stack.addWidget(self._plans())
@@ -571,6 +575,7 @@ class BuilderPage(Page):
         self.shop = WorkshopView(self)
         self.stack.addWidget(self.shop)
         self.tabs.currentChanged.connect(self._tab)
+        self._head()
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._pump)
         self._connect()
@@ -864,9 +869,21 @@ class BuilderPage(Page):
         if folder:
             self.plan([folder])
 
-    def follow(self, session, first: str = "") -> None:
+    def talk(self, attach: list[str], text: str) -> None:
+        """A conversation that opens with what the owner has already written."""
+        if self.manager:
+            self.follow(self.manager.start_chat(mock=self.practice.isChecked(), attach=attach, note=""), say=text)
+
+    def home(self) -> None:
+        """The first page again. What is running goes on, and is one click away there."""
+        self.now.setCurrentIndex(0)
+        self._head()
+        self.reload()
+
+    def follow(self, session, first: str = "", say: str = "") -> None:
         self.now.setCurrentIndex(1)
-        self.view.show_session(session, first)
+        self._head()
+        self.view.show_session(session, first, say)
         self.timer.start(200)
         self.app.update_counts()
 
@@ -881,8 +898,15 @@ class BuilderPage(Page):
         self.app.update_counts()
 
     # ------------------------------------------------------------------ page
+    def _head(self) -> None:
+        """While nothing is being built the page itself asks what to build, so the two buttons would only say it again."""
+        asks = self.stack.currentIndex() == 0 and self.now.currentIndex() == 0
+        for w in (self.b_up, self.b_plan):
+            w.setVisible(not asks)
+
     def _tab(self, i: int) -> None:
         self.stack.setCurrentIndex(i)
+        self._head()
         self.reload()
 
     def reload(self) -> None:
@@ -891,7 +915,11 @@ class BuilderPage(Page):
             return
         if not self.service:
             return
-        if self.stack.currentIndex() == 1:
+        if self.stack.currentIndex() == 0:
+            if self.now.currentIndex() == 0:
+                self.app.worker.run("lying", lambda: (self.service.runs()["runs"], self.service.specs()["specs"]), lambda d: self.idle.show_work(*d),
+                                    lambda e: self.app.toast(str(e), "bad"))
+        elif self.stack.currentIndex() == 1:
             def plans(d):
                 rows = [Item(x["path"], f"{x['name']} {x['version']}", x["summary"], "example" if ex else "", data=x) for ex, xs in ((False, d["specs"]), (True, d["benchmarks"])) for x in xs]
                 self.plan_list.show_items(rows, select_first=True)
@@ -909,8 +937,14 @@ class BuilderPage(Page):
         self.reload()
 
     def show_snapshot(self, s: Snapshot) -> None:
-        if self.stack.currentIndex() == 4:
-            self.shop.reload()
+        self.idle.show_snapshot(s)
+        if self.stack.currentIndex() in (0, 4):
+            self.reload()
+
+    def open_plan(self, path: str) -> None:
+        self.tabs.setCurrentIndex(1)
+        self.reload()
+        QTimer.singleShot(250, lambda: self.plan_list.pick(path) and self.plan_md.show_detail())
 
     def open_item(self, key: str) -> None:
         if key.startswith("workshop"):
@@ -922,7 +956,9 @@ class BuilderPage(Page):
         QTimer.singleShot(250, lambda: (self.run_list.pick(key), self._run(key), self.run_md.show_detail()))
 
     def find(self) -> None:
-        if self.stack.currentIndex() == 2:
+        if self.stack.currentIndex() == 0 and self.now.currentIndex() == 0:
+            self.idle.text.setFocus()
+        elif self.stack.currentIndex() == 2:
             self.find_run.setFocus()
 
     def leave_ok(self) -> bool:

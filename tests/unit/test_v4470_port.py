@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import random
 import socket
 import threading
 import time
@@ -36,6 +38,14 @@ def oracle(address: str = "0.0.0.0", port: int = 0) -> socket.socket:
     return s
 
 
+def quiet_port() -> int:
+    """A free port that the system never hands out by itself: tests that run at the same time cannot take it in between."""
+    for p in random.Random(os.getpid() * 7919 + time.monotonic_ns()).sample(range(20000, 30000), 50):
+        if not phone.taken("127.0.0.1", p):
+            return p
+    raise AssertionError("no free port")
+
+
 def _take(s):
     try:
         s.accept()[0].close()
@@ -65,7 +75,7 @@ def test_a_port_that_answers_is_left_alone_and_the_next_one_is_taken(home):
 
 
 def test_the_port_that_a_phone_knows_is_not_changed_but_told(home):
-    x = link(home, 0)
+    x = link(home, quiet_port())
     x.look()
     port = x.last
     x.phones.append({"id": "a1", "name": "My iPhone", "hash": "x"})
@@ -87,7 +97,7 @@ def test_the_port_that_a_phone_knows_is_not_changed_but_told(home):
 
 
 def test_without_a_phone_the_old_port_is_only_a_wish(home):
-    x = link(home, 0)
+    x = link(home, quiet_port())
     x.look()
     port = x.last
     x.stop()

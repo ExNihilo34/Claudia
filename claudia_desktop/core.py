@@ -41,6 +41,9 @@ STATUS_WORDS = {
 STATUS_TONE = {"awaiting_approval": "accent", "escalated": "bad", "built": "accent", "building": "busy", "deploying": "busy",
                "approved": "busy", "shipped": "good", "measured": "good", "rolled_back": "warn", "refused": "warn"}
 TIER_WORDS = {0: "Tier 0: cosmetic", 1: "Tier 1: changes behaviour", 2: "Tier 2: money or orders", 3: "Tier 3: locked, never built"}
+RUN_WORDS = {"done": "Finished", "escalated": "Stopped, needs you", "interrupted": "Interrupted", "running": "Running", "waiting": "Waiting for you", "error": "Failed",
+             "cancelled": "Stopped by you", "starting": "Starting"}
+RUN_TONE = {"done": "good", "escalated": "bad", "interrupted": "warn", "running": "busy", "waiting": "accent", "error": "bad", "cancelled": "muted", "starting": "busy"}
 MODE_WORDS = {"anthropic_only": "Claude models only", "tri_provider": "Claude, OpenAI and Gemini", None: "Claudia's default"}
 
 

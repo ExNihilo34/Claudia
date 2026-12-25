@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.51.0-public.1 | 2026-12-24 | The Builder's first page asks what to build. Package version: 4.51.0.
+  - The Builder used to say "Nothing is being built" on an empty page. Now you write what you want in a sentence, choose
+    a new agent or a better version of one you have, and start talking. The first message is already sent for you.
+  - Below it: builds that stopped and wait for you (with Continue), plans you have not built yet, builds Claudia is
+    running by herself, and what was finished lately with what it cost.
+  - A build that still said "running" long after the computer was switched off is now shown as stopped and can be
+    continued. A stopped build that was finished later no longer asks for you.
+  - What you were writing stays when you change the look, and a running conversation is one click away.
+  - claudia_desktop/pages/start.py, claudia_desktop/pages/builder.py, claudia_desktop/core.py, claudia_desktop/window.py,
+    claudia_desktop/demo.py, triumvirate/service.py, tests/desktop/test_start_page.py.
+
 - v4.50.0-public.1 | 2026-12-24 | A welcome that is worth reading after a big step up. Package version: 4.50.0.
   - After an update over many versions, "What's new" opened a list of fifty. Now it shows the nine things worth seeing
     first, each in one sentence with a "Show me" that goes there. "Every version" still opens the full list.

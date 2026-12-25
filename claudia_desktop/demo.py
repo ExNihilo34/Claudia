@@ -338,6 +338,11 @@ def build(root: Path, now: datetime | None = None) -> Path:
         "reason": "Two tests about the daily line still fail after three repair rounds.",
         "recommendation": "Say which time zone the day ends in, then resume.", "time": f"{day(1)}T19:20:00"})
     _run(root, home, now, "20261212-090000-nines", "NineS", "2.10.0", "done", "done", 2.35, 12.2)
+    pilot = PACKAGE_ROOT / "benchmarks" / "pilot_tier1.json"
+    if pilot.is_file():
+        plan = json.loads(pilot.read_text(encoding="utf-8"))
+        _j(root / "Triumvirate_runs" / "specs" / "20261224-201500-rainwatch.json", {"spec": {**plan, "name": "RainWatch", "package": "rainwatch", "version": "1.0.0",
+            "summary": "Tells you an hour before it rains when you are away from home. Reads the forecast every 30 minutes and never sends more than two messages a day."}})
     _j(home / "memory" / "lessons.json", [
         {"lesson": "State the time zone in the contract whenever a feature runs once a day.", "area": "contract", "count": 2, "source_run": "20261223-184200-morpheus"},
         {"lesson": "Write files through a temporary file and a rename.", "area": "build", "count": 3, "source_run": "20261212-090000-nines"}])

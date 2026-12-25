@@ -2,6 +2,14 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 52: 4.51.0, the Builder's first page (2026-12-24)
+
+**Seen** by looking at every page at 1920 x 1080: the Builder's first tab was empty nine times out of ten. **Design.** One
+question with a text box, a list of agents to improve, and up to four quiet boxes side by side (claudia_desktop/pages/start.py).
+**Improvement.** The first message goes in by itself; stopped builds and forgotten plans have their next step beside them.
+**Checks (PASS).** 6 new tests, the real conversation with practice models among them; looked at in dark 1440 x 900, light at
+130 % on 900 px, and light 3440 x 1440.
+
 ## Run 51: 4.50.0, a welcome after a big step up (2026-12-24)
 
 **Seen** by opening "What's new" as the owner will, coming from 3.4.1: 50 folded versions in a narrow sheet. **Design.** A sheet

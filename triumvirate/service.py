@@ -49,6 +49,19 @@ def _state(st: object) -> dict:
     return out
 
 
+def _touched(run_dir: Path) -> tuple[float, int]:
+    """When anything about a build was last written, in seconds since 1970, and how much there is. A build that still says
+    "running" after hours of silence died with its computer."""
+    out, size = 0.0, 0
+    for name in ("state.json", "ledger.jsonl", "events.jsonl"):
+        try:
+            st = (run_dir / name).stat()
+        except OSError:
+            continue
+        out, size = max(out, st.st_mtime), size + st.st_size
+    return out, size
+
+
 class BuilderService:
     """Read-only views of the builder's files, plus the session manager that starts work."""
 
@@ -56,6 +69,7 @@ class BuilderService:
         self.cfg = cfg
         self.config_path = config_path
         self.manager = manager
+        self._rows: dict[str, tuple] = {}
 
     # ---------------------------------------------------------------- helpers
     def _cfg(self) -> Config:
@@ -71,7 +85,11 @@ class BuilderService:
         out = []
         for f in sorted(runs_dir.glob("*/state.json"), key=lambda p: p.parent.name, reverse=True)[:limit]:
             try:
-                out.append(self._run_row(f))
+                stamp = _touched(f.parent)                      # a finished build never changes, so it is read once
+                hit = self._rows.get(str(f))
+                if hit is None or hit[0] != stamp:
+                    hit = self._rows[str(f)] = (stamp, self._run_row(f))
+                out.append(dict(hit[1]))
             except (OSError, ValueError, TypeError, AttributeError, LookupError):
                 continue                                # one damaged record must not hide the others
         return out
@@ -85,7 +103,7 @@ class BuilderService:
             "run_id": st.get("run_id", f.parent.name), "name": spec.get("name", ""),
             "version": spec.get("version", ""), "status": st.get("status", ""), "stage": st.get("stage", ""),
             "stage_index": STAGES.index(st["stage"]) if st.get("stage") in STAGES else (7 if st.get("status") == "done" else -1),
-            "created": st.get("created", ""), "mock": bool(st.get("mock")), "cost": round(ledger.total_cost(), 4),
+            "created": st.get("created", ""), "touched": _touched(f.parent)[0], "mock": bool(st.get("mock")), "cost": round(ledger.total_cost(), 4),
             "run_cap": st.get("run_cap") or None, "release_dir": st.get("release_dir", ""),
             "guide_path": st.get("guide_path", ""), "upgrade": bool(st.get("upgrade")),
             "escalation": {k: st["escalation"][k] for k in ("reason", "recommendation", "time")
