@@ -27,6 +27,7 @@ HELP = """Commands (owner-only ones marked *):
 !week [1-4] - the last 7 days in one message, or the week that many weeks back
 !backups [agent] - the kept versions: whether each zip opens, and room on the disk
 !backup <agent>* - pack an agent's running version now
+!note <agent> [words | -]* - what I should keep in mind about an agent (- takes it away)
 !builds - the builder: recent builds and this week's spend
 !meeting [plans|memory] - the agents' meeting room: who is there, today's talk, plans, my notes (read-only)
 !estop zapp|meowth|all* - EMERGENCY STOP for the trading agents (stops only; sells nothing; works even when I'm frozen)
@@ -750,6 +751,32 @@ def _cmd_backup(ctx: Context, args: str) -> str:
     return f"Packed {agent.name} {agent.version}: {got.files} files, {vault.size_text(got.size)}, and it opens. Keys are left out. {got.path.name}"
 
 
+def _cmd_note(ctx: Context, args: str) -> str:
+    """4.57.0: what the owner wants kept in mind about an agent."""
+    from . import fleet, ownernote
+    base = Path(ctx.settings.base_dir)
+    name, _, words = args.strip().partition(" ")
+    agents = _live_fleet(ctx)
+    if not name:
+        have = ownernote.everyone(base, [a.name for a in agents])
+        return "\n".join(f"**{a}**: {' '.join(t.split())}" for a, t in have.items())[:1900] or "No notes yet. `!note Key Leave the shopping list as it is.` writes one."
+    agent = fleet.find(agents, name.rstrip(":"))
+    if agent is None:
+        return f"No agent named '{name}'. I can see: {', '.join(a.name for a in agents) or 'none'}."
+    if not words.strip():
+        return f"**{agent.name}**: {ownernote.read(base, agent.name) or 'no note yet.'}"
+    gone = words.strip() == "-"
+    if getattr(ctx.guard, "dry_run", False):
+        return f"[DRY RUN] Would {'take the note about' if gone else 'keep that in mind about'} {agent.name}{' away' if gone else ''}."
+    try:
+        ownernote.save(base, agent.name, "" if gone else words, ctx.guard)
+    except ValueError as exc:
+        return str(exc)
+    except OSError as exc:
+        return f"The note was not saved: {exc.strerror or exc.__class__.__name__}."
+    return f"The note about {agent.name} is gone." if gone else f"I keep that in mind about {agent.name}: with every answer, every idea I score and every change I build for it."
+
+
 def _cmd_changes(ctx: Context, args: str) -> str:
     from . import changes, fleet
     agents = _live_fleet(ctx)
@@ -975,7 +1002,7 @@ HANDLERS: dict[str, Callable[[Context, str], str]] = {
     "freeze": _cmd_freeze, "unfreeze": _cmd_unfreeze, "rollback": _cmd_rollback, "deploy": _cmd_deploy,
     "measure": _cmd_measure, "usage": _cmd_usage, "help": _cmd_help,
     "spend": _cmd_usage, "budgets": _cmd_usage,
-    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "today": _cmd_today, "week": _cmd_week, "backups": _cmd_backups, "backup": _cmd_backup, "builds": _cmd_builds, "estop": _cmd_estop,
+    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "today": _cmd_today, "week": _cmd_week, "backups": _cmd_backups, "backup": _cmd_backup, "note": _cmd_note, "builds": _cmd_builds, "estop": _cmd_estop,
     "meeting": _cmd_meeting,
     "settings": _cmd_settings, "mode": _cmd_mode, "edit": _cmd_edit,
     "topup": _cmd_topup, "package": _cmd_package, "resume": _cmd_resume,

@@ -275,6 +275,7 @@ class ProposalsPage(Page):
             ("Why", p.get("problem") or ""), ("What it should bring", p.get("expected_gain") or ""),
             ("Risk", TIER_WORDS.get(tier, "Not scored yet") + (f". {str(p.get('tier_reason'))[:1].upper()}{str(p.get('tier_reason'))[1:]}." if p.get("tier_reason") else "")),
             ("Worth it?", f"Gain {p['impact']} of 5, work {p['effort']} of 5" if tier is not None and p.get("impact") and p.get("effort") else ""),
+            (f"Your note about {p.get('target_agent')}", (self.app.snap.card(str(p.get("target_agent"))) or {}).get("note", "")),
             ("Models", MODE_WORDS.get(p.get("provider_mode"), str(p.get("provider_mode") or ""))),
             ("Measured by", _metric(p)), ("Result", _result(p.get("measurement"))),
             ("Spent on the build", (money(run["cost"]) if run and run.get("cost") is not None else "") + (f" of {money(float(p['original_cap']) + float(p.get('topped_up') or 0))}" if run and p.get("original_cap") else "")),

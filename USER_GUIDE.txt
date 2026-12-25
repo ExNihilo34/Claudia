@@ -1,4 +1,4 @@
-CLAUDIA 4.56.0 - USER GUIDE (plain language)
+CLAUDIA 4.57.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -63,6 +63,7 @@ DISCORD (#claudia)
   !week [1-4]       the last week in one message, or an earlier one
   !backups [agent]  the kept versions, and whether each one still opens
   !backup <agent>   pack an agent's running version now
+  !note <agent> ..  what Claudia should keep in mind about an agent (- takes it away)
   !builds           the builder: spend this week and recent builds
   !meeting          the agents' meeting room: who is there and today's talk (also: !meeting plans,
                     !meeting memory). Read-only.
@@ -80,6 +81,11 @@ SINCE YOU LAST LOOKED (new in 4.2.0)
   When something new needs you while the window is not in front, Windows shows a notification; click it to go there.
   Settings, This window: switch notifications off, or let Claudia's window keep watching from the tray (the small
   icons by the clock) after you close it. Right-click her mark there to open the window, stop Zapp and Meowth, or quit.
+
+YOUR NOTES ABOUT AN AGENT (new in 4.57.0)
+  Fleet page, "Add a note…": what Claudia should keep in mind, such as "Nothing new for Key before January". The note goes along
+  with every answer, every idea she scores and every change she builds for that agent, and you see it when you decide. It is a
+  wish, not a lock: limits, locked settings and approvals work as before. In Discord: !note Key <words>, !note Key - takes it away.
 
 WHAT TAKES THE ROOM ON THE DISK (new in 4.56.0)
   History, "Disk": each agent's versions, backups, logs and records by size. Old versions that do not run any more are listed

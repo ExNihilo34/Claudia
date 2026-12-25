@@ -1,5 +1,6 @@
 """4.54.0: what can wait leaves "Needs you" for a while, and is back at once when it becomes something else or more urgent."""
 
+import json
 import time
 from datetime import datetime
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ from claudia_desktop import core
 from claudia_desktop.aside_view import AsideSheet
 from claudia_desktop.core import Attention, later, need_key, set_apart
 
-from .conftest import settle
+from .conftest import settle, until
 
 
 def test_moving_numbers_are_the_same_trouble_and_anything_else_is_not():
@@ -59,10 +60,10 @@ def test_put_off_and_back(window, answer):
     shown, off = window.needs()
     assert [a.target for a in off] == ["Meowth"] and len(shown) == len(before) - 1 == len(page.needs.items.rows)
     assert window.nav["fleet"].count == count - 1 and page.put_off.text() == "1 put off. Show it again" and page.put_off.isVisible()
-    assert core.load_ui_state(window.home)["aside"]                                    # also after the window was closed
+    assert core.load_ui_state(window.home)["later"]                                    # also after the window was closed
     page.put_off.click()
     settle()
-    assert window.needs() == (before, []) and not page.put_off.isVisible() and "aside" not in window.ui
+    assert window.needs() == (before, []) and not page.put_off.isVisible() and "later" not in window.ui
 
 
 def test_everything_put_off_is_calm_and_nothing_is_announced(window, monkeypatch):
@@ -92,3 +93,19 @@ def test_a_right_click_puts_one_off(window, monkeypatch):
     next(x for x in menu.actions() if x.text().startswith("For an hour")).trigger()
     assert [a.target for a in window.needs()[1]] == ["Meowth"]
     assert page.needs.contextMenuPolicy() == Qt.ContextMenuPolicy.CustomContextMenu
+
+
+def test_what_is_put_off_and_the_problems_set_aside_do_not_wipe_each_other(window):
+    """Both were kept under one name from 4.54.0 to 4.56.0: setting a problem aside brought back all that was put off."""
+    window.go("logs")
+    page = window.pages["logs"]
+    until(lambda: page.plist.items.rows)
+    window.put_off(window.needs()[0][:2], time.time() + 3600)
+    page._problem(page.plist.items.rows[0].data)
+    page._aside()
+    assert len(window.needs()[1]) == 2 and len(window.ui["aside"]) == 1
+    window.put_off(window.needs()[0][:1], time.time() + 3600)
+    assert len(window.needs()[1]) == 3 and len(window.ui["aside"]) == 1
+    path = core.ui_state_path(window.home)
+    path.write_text(json.dumps({"aside": {"a": 5.0}}), encoding="utf-8")                # a window of those versions
+    assert core.load_ui_state(window.home) == {"later": {"a": 5.0}}

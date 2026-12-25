@@ -39,14 +39,14 @@ _EPS = 1e-9
 READ_ONLY_ACTIONS = frozenset({"queue", "status", "why", "usage", "help", "chat", "doctor", "freeze",
                                "fleet", "changes", "problems", "today", "week", "builds", "estop", "meeting", "backups"})
 # Unfreezing must be possible while frozen, but never while a STOP file exists.
-FROZEN_ALLOWED = READ_ONLY_ACTIONS | {"unfreeze", "backup"}
+FROZEN_ALLOWED = READ_ONLY_ACTIONS | {"unfreeze", "backup", "note"}
 
 # Actions that use Claudia's own model and therefore pause when the monthly model cap is reached.
 MODEL_ACTIONS = frozenset({"chat", "scribe", "triage", "ask", "question"})
 # The owner's controls that must keep working at the model cap (R16 and the failure handling list).
 MODEL_CAP_EXEMPT = frozenset({"status", "freeze", "unfreeze", "rollback", "topup", "package", "approve",
                               "reject", "resume", "usage", "budgets", "spend", "help", "doctor", "fleet",
-                              "changes", "problems", "today", "week", "backups", "backup", "builds", "estop", "queue", "why", "settings", "mode"})
+                              "changes", "problems", "today", "week", "backups", "backup", "note", "builds", "estop", "queue", "why", "settings", "mode"})
 
 
 class LimitError(Exception):

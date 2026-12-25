@@ -45,7 +45,7 @@ class Tray(QObject):
     def look(self, s: Snapshot, now: float | None = None) -> list[Attention]:
         """Compare with the last look. Returns what was announced."""
         now = time.monotonic() if now is None else now
-        needs = [a for a in set_apart(attention(s), self.app.ui.get("aside"), time.time())[0] if a.kind != "file"]
+        needs = [a for a in set_apart(attention(s), self.app.ui.get("later"), time.time())[0] if a.kind != "file"]
         keys = {self._key(a) for a in needs}
         first, before, self.known = self.known is None, self.known or set(), keys
         if self.icon:

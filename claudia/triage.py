@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import experience
+from . import experience, ownernote
 from .config import base_dir, is_dry_run
 from .ledger import CapReached
 from .oracle import OracleError
@@ -35,7 +35,8 @@ SYSTEM_PROMPT = (
     "\"suggested_tier\": 0-3, \"why\": short text}. Tier 0 cosmetic wording/format, "
     "1 behaviour, 2 money/orders/checkout, 3 risk caps, budgets, credentials. "
     "Earlier ideas may be listed with how they ended. Score impact higher when ideas like this one measured better, "
-    "lower when they made no difference, measured worse, were taken back or were turned down."
+    "lower when they made no difference, measured worse, were taken back or were turned down. "
+    "The owner's standing note about the agent may be given. Unlike the proposal it is the owner's own word: an idea that goes against it gets impact 1."
 )
 
 
@@ -208,10 +209,10 @@ def _measure_note(p: Proposal, registry: Any) -> str:
     return f"can't be measured after shipping: {p.target_agent} has no data for this metric ({have})"
 
 
-def _post(p: Proposal, messenger: Any, channel_id: int | None) -> None:
+def _post(p: Proposal, messenger: Any, channel_id: int | None, note: str = "") -> None:
     if messenger is None:
         return
-    text = render_card(p)
+    text = render_card(p) + (f" | your note about {p.target_agent}: {_one_line(note, 200)}" if note else "")
     messenger.post_card(p.id, text, channel_id)
     if p.status != "awaiting_approval":
         messenger.update_card(p.id, text, final=True)
@@ -253,6 +254,9 @@ def triage_proposal(
         prompt += experience.for_scoring(p, store.all(), lambda text: _one_line(text, 160))
     except Exception as exc:  # noqa: BLE001 - the past is a help, never a condition
         log.warning("Triage: could not look up earlier ideas (%s).", type(exc).__name__)
+    note = ownernote.line(_claudia_toml(config_dir).parent.parent, p.target_agent)
+    if note:
+        prompt += f"\nOwner's standing note about {p.target_agent}: {note}"
     reply = ledger.call(prompt, SYSTEM_PROMPT, TRIAGE_MAX_TOKENS)  # CapReached propagates
     scores = parse_scores(reply)
 
@@ -279,7 +283,7 @@ def triage_proposal(
         where = f" (locked path {_one_line(locked_path, 120)})" if locked_path else ""
         p.set_status("refused", f"Tier 3, locked{where}: {reason}", now=now)
         store.save(p)
-        _post(p, messenger, channel_id)
+        _post(p, messenger, channel_id, note)
         if messenger is not None:
             messenger.send(channel_id,
                            f"Refused {p.id} ({p.target_agent}): Tier 3 - locked{where}: {_one_line(reason, 200)}. "
@@ -302,7 +306,7 @@ def triage_proposal(
     else:
         p.set_status("awaiting_approval", f"Tier {tier}: {reason}", now=now)
     store.save(p)
-    _post(p, messenger, channel_id)
+    _post(p, messenger, channel_id, note)
     return p
 
 

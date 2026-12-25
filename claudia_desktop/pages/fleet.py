@@ -7,9 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QMenu, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from claudia import __version__, firststeps, highlights, outages, restarts, uptime, whatsnew
+from claudia import __version__, firststeps, highlights, outages, ownernote, restarts, uptime, whatsnew
 
 from ..core import OWN_APP_ONLY, Snapshot, clock, her_page, in_words, is_stopped, later, local, log_tail, news, news_line, when
 from ..theme import T
@@ -136,6 +137,8 @@ class FleetPage(Page):
         self.main.addWidget(self.headline)
         self.again = Banner("", "info", "Open log", lambda: self.app.go("logs", self.agent))
         self.main.addWidget(self.again)
+        self.note = Banner("", "accent", "Edit…", lambda: self.edit_note(self.agent))
+        self.main.addWidget(self.note)
         self.week_head = label("Last 7 days", "label")
         self.week = Strip()
         self.week_words = label("", "muted", select=True)
@@ -288,6 +291,7 @@ class FleetPage(Page):
         self.care.action.setText(f"Go back to {self._back}…")
         self.headline.setText(_plain(c["headline"]))
         self.headline.setVisible(bool(c["headline"]))
+        self.note.show_text(f"Your note: {c['note']}" if c.get("note") else "", "accent")
         focused = self.focusWidget().accessibleName() if self.focusWidget() and self.buttons.isAncestorOf(self.focusWidget()) else ""
         clear(self.alerts)
         for a in c["alerts"]:
@@ -353,6 +357,8 @@ class FleetPage(Page):
                        f"Sets {name}'s stop switch. Sells nothing. Only {name}'s own app can start trading again.")
             b.setEnabled(not is_stopped(c))
             out.append(b)
+        if not c.get("note"):                          # with one, the way to change it stands beside it
+            out.append(button("Add a note…", lambda: self.edit_note(name), "quiet", f"What Claudia should keep in mind about {name}"))
         return out
 
     def _read_tail(self) -> None:
@@ -380,6 +386,40 @@ class FleetPage(Page):
             w.setVisible(bool(lines) and self.wide)
 
     # ------------------------------------------------------------------ doing
+    def edit_note(self, name: str) -> None:
+        """What Claudia should keep in mind about this agent. Written straight to its small file, so she need not run for it."""
+        have = ownernote.read(self.app.home, name)
+        s = Sheet(self, f"Your note about {name}", "What Claudia should keep in mind, in your words. It goes along whenever a model answers about "
+                  f"{name}, scores an idea for it or builds a change to it. It is a wish, not a lock: limits and approvals stay as they are.", "Keep in mind")
+        box = QPlainTextEdit(have)
+        box.setPlaceholderText("For example: leave the shopping list as it is. Nothing new before January.")
+        box.setAccessibleName(f"Your note about {name}")
+        box.setTabChangesFocus(True)
+        box.setMinimumHeight(T.px(110))
+        left = label("", "muted")
+        box.textChanged.connect(lambda: left.setText(f"{ownernote.MOST - len(box.toPlainText().strip())} characters left" if len(box.toPlainText().strip()) <= ownernote.MOST else
+                                                     f"{len(box.toPlainText().strip()) - ownernote.MOST} characters too many"))
+        box.textChanged.emit()
+        s.body.addWidget(box)
+        s.body.addWidget(left)
+        if have:
+            s.body.addWidget(label("Empty the box to take the note away.", "muted"))
+
+        def write() -> str:
+            try:
+                ownernote.save(self.app.home, name, box.toPlainText())
+            except ValueError as exc:
+                return str(exc)
+            except OSError as exc:
+                return f"It could not be saved: {exc.strerror or exc.__class__.__name__}."
+            return ""
+        s.check = write
+        box.setFocus()
+        box.moveCursor(QTextCursor.MoveOperation.End)
+        if s.exec() and box.toPlainText().strip() != have:
+            self.app.toast(f"Claudia keeps that in mind about {name}." if box.toPlainText().strip() else f"The note about {name} is gone.", "good")
+            self.app.refresh()
+
     def go_back(self) -> None:
         name, old = self.agent, self._back
         if old and confirm(self, f"Go back to {name} {old}?", f"{name} restarts on {old}. The newer version stays on disk, so you can switch it on again.", "Go back"):

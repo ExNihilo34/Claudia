@@ -330,17 +330,17 @@ class Window(QMainWindow):
 
     def needs(self) -> tuple[list[core.Attention], list[core.Attention]]:
         """What needs the owner, and what the owner has put off for now."""
-        return core.set_apart(core.attention(self.snap), self.ui.get("aside"), time.time())
+        return core.set_apart(core.attention(self.snap), self.ui.get("later"), time.time())
 
     def put_off(self, which: list[core.Attention], until: float) -> None:
         now = time.time()
-        old = self.ui.get("aside") if isinstance(self.ui.get("aside"), dict) else {}
-        self.ui["aside"] = {**{k: v for k, v in old.items() if isinstance(v, (int, float)) and v > now}, **{core.need_key(a): until for a in which}}
+        old = self.ui.get("later") if isinstance(self.ui.get("later"), dict) else {}
+        self.ui["later"] = {**{k: v for k, v in old.items() if isinstance(v, (int, float)) and v > now}, **{core.need_key(a): until for a in which}}
         self._remember()
         self._needs_changed()
 
     def take_back(self) -> None:
-        self.ui.pop("aside", None)
+        self.ui.pop("later", None)
         self._remember()
         self._needs_changed()
 
@@ -549,10 +549,13 @@ class Window(QMainWindow):
         for v, w in ((None, "Usual models"), ("anthropic-only", core.MODE_WORDS["anthropic_only"]), ("tri-provider", core.MODE_WORDS["tri_provider"])):
             mode.addItem(w, v)
         mode.setAccessibleName("Models")
-        note = label("", "muted")
+        note, kept = label("", "muted"), label("", "muted")
 
         def explain() -> None:
             n = who.currentText().lower()
+            mine = (self.snap.card(who.currentText()) or {}).get("note", "")
+            kept.setText(f"Your note about {who.currentText()} goes along: {mine}" if mine else "")
+            kept.setVisible(bool(mine))
             note.setText("Anything that touches money or orders asks you again before it is switched on." if n in core.OWN_APP_ONLY else
                          "Small changes are switched on when their tests pass. Risky ones ask you first.")
         who.currentIndexChanged.connect(explain)
@@ -562,6 +565,7 @@ class Window(QMainWindow):
             n.setBuddy(w)
             s.body.addWidget(n)
             s.body.addWidget(w)
+        s.body.addWidget(kept)
         s.body.addWidget(note)
         s.check = lambda: ("Say what should change." if len(what.toPlainText().split()) < 2 else "Please keep it under 1,500 characters." if len(what.toPlainText()) > 1500 else "")
         what.setFocus()

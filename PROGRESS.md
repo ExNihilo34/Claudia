@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 58: 4.57.0, the owner's note (2026-12-24)
+
+**Seen**: wishes such as "leave the shopping list alone" had to be said again with every request, and an idea that went against
+one was scored like any other. **Design.** One note per agent, in sight where decisions are made. **Improvement.** Models get it
+with every question about that agent. The locked rules stay in code. **Checks (PASS).** 9 new tests; looked at in dark.
+
 ## Run 57: 4.56.0, what takes the room (2026-12-24)
 
 **Seen**: each release is a whole folder and nothing ever counts them; "the disk is nearly full" led nowhere. **Design.** One list

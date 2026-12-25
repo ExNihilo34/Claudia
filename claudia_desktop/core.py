@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import aftercare, builds, changes, emergency, files, fleet, inbox, link, one, quiet, restarts, telemetry, uptime, vault
+from claudia import aftercare, builds, changes, emergency, files, fleet, inbox, link, one, ownernote, quiet, restarts, telemetry, uptime, vault
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -282,6 +282,9 @@ class Reader:
         s.claudia = part("Claudia's own state", lambda: claudia_state(home, now), Claudia(reason="Claudia's state could not be read."))
         agents = part("the fleet", lambda: fleet.discover(root, home / "config" / "agents.toml", now=now), [])
         s.cards = part("the agents' figures", lambda: telemetry.cards(agents, root, now=now), [])
+        noted = part("your notes about the agents", lambda: ownernote.everyone(home, [c["name"] for c in s.cards]), {})
+        for c in s.cards:
+            c["note"] = noted.get(c["name"], "")
         s.uptime = part("the record of who ran when", lambda: uptime.recent(home / "logs", now), {})
         s.care = part("the first days of new versions", lambda: self._care(agents, s, now), {})
         s.restarts = part("the record of restarts", lambda: self._restarts(agents, now), {})
@@ -749,7 +752,11 @@ def ui_state_path(home: Path) -> Path:
 
 def load_ui_state(home: Path) -> dict:
     data = read_json(ui_state_path(home), {})
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    if isinstance(data.get("aside"), dict):            # 4.54.0 to 4.56.0 kept what was put off under the name that the Logs page uses for its problems
+        data["later"] = data.pop("aside")
+    return data
 
 
 def save_ui_state(home: Path, data: dict) -> None:

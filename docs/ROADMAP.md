@@ -82,6 +82,7 @@ with private details removed. A public edition is named after the private versio
 | 4.54.0-public.1 | 2026-12-24 | What can wait is put off for an hour, a day or a week, and is back at once when it gets worse. | 6 new: moving numbers are the same trouble, back when the time is up, damaged records hide nothing, the times at any hour, the sheet and its way back, nothing announced meanwhile. |
 | 4.55.0-public.1 | 2026-12-24 | On a wide screen an agent shows the newest lines of its log, and a conversation stays in a readable column. | 5 new: the newest lines in plain words with keys hidden, only where there is room, never the lines of the agent shown before, by keyboard, the column. |
 | 4.56.0-public.1 | 2026-12-24 | What each agent takes on the disk, which old versions do not run any more, and whether a backup of each opens. | 9 new: every file counted once, links and closed folders, out of time, nothing touched, no way to delete, counted once, a full disk leads there. |
+| 4.57.0-public.1 | 2026-12-24 | What the owner wants kept in mind about an agent goes along with every answer, score and build about it. | 9 new: written, read and taken away, no key and no way out of the folder, owner only, scoring, the card, the build and its rules, the help file, the page. |
 
 ## Next candidates (best first; re-ranked every week)
 

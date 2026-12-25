@@ -7,7 +7,7 @@ from typing import Any, Iterable
 
 QUESTIONS = {"fleet": "How is the fleet?", "queue": "What waits for me?", "usage": "What have you spent?", "spend": "What have you spent?", "budgets": "What have you spent?",
              "changes": "Recent changes", "problems": "What keeps going wrong?", "today": "How is today going?", "week": "How was the week?",
-             "backups": "Are the backups good?", "whatsnew": "What's new about you?", "help": "Everything you can do", "builds": "Recent builds",
+             "backups": "Are the backups good?", "whatsnew": "What's new about you?", "help": "Everything you can do", "builds": "Recent builds", "note": "Your notes",
              "status": "How are you?", "settings": "What are the settings?", "freeze": "Pause new work", "unfreeze": "Resume work"}
 ABOUT = {"fleet": "How is {}?", "changes": "Recent changes to {}", "problems": "What keeps going wrong with {}?", "restart": "Restart {}", "backup": "Back up {}",
          "settings": "What are the settings of {}?", "estop": "Emergency stop: {}"}
@@ -35,6 +35,9 @@ def in_words(text: str, proposals: Iterable[dict] = ()) -> str:
     if name == "rollback":
         agent, _, version = rest.partition(" ")
         return f"{agent} back to {version}" if version.strip() else f"{agent} back to the version before"
+    if name == "note":
+        agent, _, what = rest.partition(" ")
+        return f"Your note about {agent}" if not what.strip() else f"No note about {agent} any more" if what.strip() == "-" else f"Keep in mind about {agent}: {_short(what, 200)}"
     if name == "evolve" and ":" in rest:
         agent, _, what = rest.partition(":")
         return f"Change to {agent.strip()}: {what.strip()}"

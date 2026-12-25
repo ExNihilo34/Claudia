@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 import claudia as _claudia_pkg
-from claudia import config, files, moved
+from claudia import config, files, moved, ownernote
 from claudia.action_limits import ActionLimiter, ActionLimitReached
 from claudia.provider_mode import missing_keys, normalise_mode, resolve_provider_mode
 from claudia.proposals import Proposal, utcnow
@@ -863,6 +863,10 @@ def write_upgrade_spec(proposal: Proposal, registry: Any, *, settings: Any = Non
     if metric:
         requirements.append({"id": "R5", "text": f"Make this metric measurable from the agent's logs: {metric}",
                              "verification": "test"})
+
+    note = ownernote.line(Path(getattr(settings, "base_dir", None) or config.base_dir()), entry.name)
+    if note:
+        requirements.append({"id": "R6", "text": f"Respect the owner's standing note about this agent: {note}", "verification": "inspection"})
 
     summary = f"{entry.name} {new_version}: {change}"[:400]
     metadata = {

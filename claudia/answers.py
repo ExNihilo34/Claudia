@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import ownernote
 from .ledger import CapReached
 from .oracle import OracleError
 from .safety import redact
@@ -151,7 +152,8 @@ def _fleet(ctx: Any, wanted: list[str], about: set[str]) -> tuple[str, list[str]
         card = cards.get(name.lower())
         try:
             entry = ctx.registry.get(name) if name.lower() in known else None
-            lines.append(_line(name, entry, card))
+            note = ownernote.line(Path(ctx.settings.base_dir), name)
+            lines.append(_line(name, entry, card) + (f"; the owner's note: {note if name in wanted else note[:160]}" if note else ""))
             in_trouble = card is not None and card["tone"] in ("warn", "bad")
             if name in wanted or (not wanted and "logs" in about and (in_trouble or (entry is not None and log_summary(entry)["errors"]))):
                 text = _detail(name, entry, card, name in wanted or "logs" in about)

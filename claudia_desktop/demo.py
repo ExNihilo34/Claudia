@@ -317,6 +317,7 @@ def build(root: Path, now: datetime | None = None) -> Path:
             os.utime(parts.parent, (long_ago, long_ago))
             os.utime(parts.parent.parent, (long_ago, long_ago))
     # Claudia's own records
+    _w(home / "notes" / "Key.txt", "Leave the shopping list as it is. New recipes are welcome.\n")
     for d in proposals(now):
         _j(home / "proposals" / "queue" / f"{d['id']}.json", d)
     _j(home / "state.json", {"frozen": False, "in_flight": None, "evolve_history": [

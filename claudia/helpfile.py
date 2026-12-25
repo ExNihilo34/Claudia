@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import __version__, compare, outages, problems, telemetry, uptime
+from . import __version__, compare, outages, ownernote, problems, telemetry, uptime
 from .outside import log_files
 from .safety import redact
 
@@ -93,6 +93,7 @@ def make(card: dict, spans: dict, changes: Iterable[Any], now: datetime, *, ques
     except (ValueError, OSError):
         new = ""
     log = _log_end(folders, now)
+    note = ownernote.read(Path(config_dir).parent, name) if config_dir else ""
     fence = "```"
     parts = [
         f"# {name} {card.get('version') or ''}: help wanted\n",
@@ -101,6 +102,7 @@ def make(card: dict, spans: dict, changes: Iterable[Any], now: datetime, *, ques
         "Say so when something needed for that is missing. Keep the explanation simple: the owner is not a programmer.\n",
         _part("How it is now", [f"- State: {card.get('state') or 'unknown'}", f"- It says: {card.get('headline') or 'nothing'}"] + [f"- Needs a look: {a}" for a in card.get("alerts") or ()]
               + ([f"- Last 7 days: {uptime.words(spans[name])}"] if spans.get(name) else [])),
+        _part("What the owner wants kept in mind", [note] if note else []),
         _part("What keeps going wrong", [f"- {p.times} times in 7 days, on {p.days} day{'s' if p.days != 1 else ''}, {p.before} the week before, {'error' if p.error else 'warning'}, "
                                                       f"last {p.last.astimezone():%b %d %H:%M}: {p.text}" for p in keeps[:8]]),
         _part("When it was down", [f"- {o.start.astimezone():%b %d %H:%M}, {'still down' if o.going else 'for ' + uptime.length_words(o.end - o.start)}. {o.cause}" for o in downs]),

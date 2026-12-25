@@ -1,5 +1,18 @@
 # Claudia changelog (code folder)
 
+- v4.57.0-public.1 | 2026-12-24 | Your notes about an agent. Package version: 4.57.0.
+  - "Add a note…" on an agent's page: what Claudia should keep in mind, in your words, such as "Nothing new for Key before
+    January". It stands under the agent, among the facts of its proposals, and beside a new request.
+  - The note goes along with every answer about that agent, every idea she scores (one that goes against it gets the lowest
+    gain), every build and the help file. In Discord: `!note`, for the owner only; it also stands on the approval card.
+  - It is a wish, not a lock: limits, locked settings and approvals do not depend on it. What looks like a key is not saved.
+  - One small text file per agent, `notes/<agent>.txt`, which can be edited by hand too.
+  - Repaired: since 4.54.0, setting a problem aside on the Logs page brought back everything that was put off with "Later", and
+    the other way round, because both were kept under one name.
+  - claudia/ownernote.py, claudia/commands.py, claudia/triage.py, claudia/evolve.py, claudia/answers.py, claudia/helpfile.py,
+    claudia_desktop/pages/fleet.py, claudia_desktop/pages/proposals.py, claudia_desktop/window.py,
+    tests/unit/test_v4570_notes.py, tests/desktop/test_owner_note.py.
+
 - v4.56.0-public.1 | 2026-12-24 | What takes the room on the disk. Package version: 4.56.0.
   - History has a new tab, "Disk": how much each agent takes, split into the running version, the one to go back to, older
     versions, backups, logs and records. It says which old versions do not run any more and whether a good backup of each exists.
