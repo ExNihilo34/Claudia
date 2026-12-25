@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.72.0-public.1 | 2026-12-24 | What it can cost at most. Package version: 4.72.0.
+  - Settings, "Money limits": under the five limits stands what they allow together in one month at the very most, with a bar for each
+    part. It moves while a limit is being changed and says what it was until now. The page Spending says the same number.
+  - She says when two limits do not fit together: one build that may cost more than a whole week allows can never start. Until now that
+    was only found out when a build was refused.
+  - claudia/limits.py, claudia_desktop/pages/settings.py, claudia_desktop/pages/spending.py, claudia_desktop/core.py.
+
 - v4.71.0-public.1 | 2026-12-24 | The week comes to you. Package version: 4.71.0.
   - Settings, "The week in one message": Sunday at 6 PM, Monday at 8 AM, Friday at 5 PM or Saturday at 9 AM. Claudia then sends the
     page "The week" to #claudia by herself, once. Off until you choose; no restart is needed for it.

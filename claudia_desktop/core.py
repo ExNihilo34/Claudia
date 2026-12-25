@@ -169,6 +169,7 @@ class Snapshot:
     evolve_history: list = field(default_factory=list)      # the builds of the last weeks: {ts, agent, cost}
     per_agent: int = 2                                      # builds of one agent in 7 days, as the owner set it
     job_cap: float | None = None
+    at_most: float | None = None                            # what all the limits together allow in one month
     days: list[tuple[str, float]] = field(default_factory=list)      # Claudia's own spend per day, oldest first
     purposes: list[tuple[str, float]] = field(default_factory=list)  # this month, largest first
     free_calls: int = 0                                     # this month, written by the owner's own Oracle
@@ -305,6 +306,7 @@ class Reader:
         s.month_usd, s.days, s.purposes, s.free_calls = part("the spending record", lambda: self.cached(
             f"usage{now:%Y-%m-%d}", [home / "logs" / "usage.jsonl"], lambda: self._usage(now)), (0.0, [], [], 0))
         s.writer = part("the .env file", lambda: self.cached("writer", [home / ".env"], self._writer), "claude")
+        s.at_most = None if None in (s.job_cap, s.evolve_cap, s.month_cap) else sum(v for _, v in limits.month_at_most(s.job_cap, s.evolve_cap, cfg.get("extra"), s.month_cap, s.writer == "oracle"))
         s.runs = part("the build records", lambda: builds.runs(self.runs_dir(), home, 60), [])
         s.week = part("the builder's spending", lambda: builds.weekly_spend(home), {"models": [], "total": 0.0, "week_start": ""})
         s.worth = part("what the builds cost", lambda: builds.worth(home, s.runs), {})
@@ -364,7 +366,8 @@ class Reader:
 
     def _limits(self) -> dict:
         lim = self._toml().get("limits", {})
-        return {"month": lim.get("monthly_model_cap_usd"), "week": lim.get("weekly_evolve_budget_usd"), "job": lim.get("job_cap_usd"), "agent": lim.get("evolves_per_agent_per_week", 2)}
+        return {"month": lim.get("monthly_model_cap_usd"), "week": lim.get("weekly_evolve_budget_usd"), "job": lim.get("job_cap_usd"), "agent": lim.get("evolves_per_agent_per_week", 2),
+                "extra": self._toml().get("evolve", {}).get("monthly_topup_allowance_usd")}
 
     def _path(self, key: str, default: str) -> Path:
         try:

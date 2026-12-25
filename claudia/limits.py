@@ -53,6 +53,26 @@ class LimitError(Exception):
     """An action was refused by a hard limit. The message is meant for the owner."""
 
 
+IN_A_MONTH = 5                    # so often the limit for 7 days can be used up in one month: from the 1st, 8th, 15th, 22nd and 29th on
+
+
+def month_at_most(job: Any, week: Any, extra: Any, answers: Any, free: bool = False) -> list[tuple[str, float]]:
+    """4.72.0: what the owner's limits allow in one calendar month at the very most: [(what, usd)]. free: Oracle writes her answers.
+    Nobody spends this much; it is the number to be at ease with."""
+    def usd(x: Any) -> float:
+        return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x > 0 else 0.0
+    return [("Builds, five times 7 days", usd(week) * IN_A_MONTH if not never_fits(job, week) else 0.0), ("Extra for builds that stopped", usd(extra)),
+            ("Her own answers", 0.0 if free else usd(answers))]
+
+
+def never_fits(job: Any, week: Any) -> bool:
+    """True when no build can ever start, because one may cost more than 7 days allow, or nothing."""
+    try:
+        return not 0 < float(job) <= float(week) + _EPS
+    except (TypeError, ValueError):
+        return True
+
+
 def wait_for_room(history: Any, agent: str, cap: float, budget: float, per_agent: int, now: datetime) -> tuple[datetime, str] | None:
     """4.61.0: (when a build of this agent fits into the last 7 days again, why it does not now); None when it fits, or never will.
     history: the rows of state.json's evolve_history. The limits themselves are kept by check_evolve."""

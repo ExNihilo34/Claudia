@@ -98,10 +98,12 @@ class SpendingPage(Page):
         self.flow.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
 
     def show_snapshot(self, s: Snapshot) -> None:
-        sig = (s.month_usd, s.month_cap, s.evolve_week_usd, s.evolve_cap, tuple(s.days), tuple(s.purposes), repr(s.week), s.free_calls, s.writer, repr(s.worth), repr([r.get("checked") for r in s.runs]), date.today())
+        sig = (s.month_usd, s.month_cap, s.evolve_week_usd, s.evolve_cap, tuple(s.days), tuple(s.purposes), repr(s.week), s.free_calls, s.writer, s.at_most, repr(s.worth), repr([r.get("checked") for r in s.runs]), date.today())
         if sig == self._sig:
             return
         self._sig = sig
+        self.sub.setText("What the AI models cost. " + (f"Your limits allow at most {money(s.at_most)} in one month, and Claudia stops when one is reached." if s.at_most is not None else
+                                                       "Every limit is yours to change, and Claudia stops when one is reached."))
         self.month.set("This month", s.month_usd, s.month_cap)
         self._note(self.month_note, s.month_usd, None if s.writer == "oracle" else s.month_cap, "Claudia answers no more questions this month. Commands starting with ! still work.", "monthly")
         self.pace.setText(pace(s.month_usd, s.month_cap, date.today()))

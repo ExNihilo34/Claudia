@@ -1,4 +1,4 @@
-CLAUDIA 4.71.0 - USER GUIDE (plain language)
+CLAUDIA 4.72.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -89,6 +89,10 @@ THE SMALL WINDOW (new in 4.58.0)
   Ctrl+M, or "Small window" on the Fleet page: every agent at a glance, on top of whatever you work in. "As a strip" lays it
   along the edge of a wide screen. Drag it anywhere; it stays there and is back the next time. A click on an agent opens it.
   Type a question into it and press Enter: the answer comes up right there (new in 4.64.0). Esc clears it.
+
+WHAT IT CAN COST AT MOST (new in 4.72.0)
+  Settings, "Money limits": under the limits stands what they allow together in one month at the very most, and it moves while you
+  change them. She also says when two limits do not fit together, so that no build could ever start. Spending says the same number.
 
 THE WEEK COMES TO YOU (new in 4.71.0)
   Settings, "The week in one message": Sunday at 6 PM, Monday at 8 AM, Friday at 5 PM or Saturday at 9 AM. She then sends the page

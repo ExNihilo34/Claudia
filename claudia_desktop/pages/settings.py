@@ -7,11 +7,13 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QLineEdit, QSpinBox, QWidget
 
+from claudia import limits
+
 from ..core import Snapshot, local
 from ..phone_view import PhonePane
 from ..settings_files import FIELDS, GROUPS, MONEY, Field, SettingsError, SettingsFiles
 from ..theme import NAMES, SIZES, T
-from ..widgets import Banner, Columns, DayBar, Flow, Pane, Scroll, Sheet, button, column, confirm, label, row, set_tone
+from ..widgets import Banner, Columns, DayBar, Flow, Pane, Scroll, Shares, Sheet, button, column, confirm, label, row, set_tone
 from . import Page
 
 
@@ -98,6 +100,12 @@ class SettingsPage(Page):
             if any(f.where == "schedule.quiet_from" for f in fields):
                 self.day = DayBar()
                 p.lay.addWidget(self.day)
+            if any(f.where == "limits.job_cap_usd" for f in fields):
+                self.most_words = label("")
+                self.most = Shares("At most in one month", lined=True)
+                self.most_note = Banner("", "warn")
+                for x in (self.most_words, self.most, self.most_note):
+                    p.lay.addWidget(x)
             if any(f.env == "ORACLE_API_KEY" for f in fields):
                 self.try_it = button("Try Oracle", self._try_oracle, tip="Sends one tiny question, free")
                 self.tried = label("", "muted", select=True)
@@ -291,6 +299,7 @@ class SettingsPage(Page):
             return
         start = self.inputs["schedule.quiet_from"].currentData()
         self.day.set(int(start) if start else None, int(self.inputs["schedule.quiet_to"].currentData() or 7), int(self.inputs["schedule.scribe_hour"].value()))
+        self._most()
         ch = self.changes()
         self.bar.setVisible(bool(ch))
         for where, b in self.back.items():
@@ -303,6 +312,19 @@ class SettingsPage(Page):
             b.setVisible(where in ch)
         self.changed.setText(self._told(ch))
         set_tone(self.changed, "warn" if self._raised(ch) else "")
+
+    def _most(self) -> None:
+        """What the money limits come to together, while they are being changed."""
+        def parts(get) -> list[tuple[str, float]]:
+            return limits.month_at_most(*(get(w) for w in ("limits.job_cap_usd", "limits.weekly_evolve_budget_usd", "evolve.monthly_topup_allowance_usd", "limits.monthly_model_cap_usd")),
+                                        get("env:CLAUDIA_WRITER") == "oracle")
+        now, was = parts(lambda w: self._get(FIELDS[w])), parts(lambda w: self.saved.get(w))
+        total, old = sum(v for _, v in now), sum(v for _, v in was)
+        self.most_words.setText(f"Together at most ${total:,.2f} in one month" + (f", ${old:,.2f} until now" if abs(total - old) >= .01 else "") + ". What you build yourself in the Builder has its own limit each time.")
+        self.most.set(now, [f"${v:,.2f}" for _, v in now])
+        job, week = (self._get(FIELDS[w]) for w in ("limits.job_cap_usd", "limits.weekly_evolve_budget_usd"))
+        self.most_note.show_text("" if not limits.never_fits(job, week) else "No build can start: both limits for builds must be above zero." if not (job and week) else
+                                 "No build can start: one build may cost more than all builds in a week together.", "warn")
 
     # ------------------------------------------------------------------ what is about to change
     def _words(self, f: Field, value: Any) -> str:
@@ -331,7 +353,8 @@ class SettingsPage(Page):
         return f"{len(ch)} changes not saved yet: {', '.join(names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''}."
 
     def _raised(self, ch: dict[str, Any]) -> list[str]:
-        return [w for w, v in ch.items() if w in MONEY and v > self.saved[w]]
+        dead = limits.never_fits(self._get(FIELDS["limits.job_cap_usd"]), self._get(FIELDS["limits.weekly_evolve_budget_usd"]))         # then no build starts at all
+        return [w for w, v in ch.items() if w in MONEY and v > self.saved[w] and not (dead and w == "limits.job_cap_usd")]
 
     def _back(self, f: Field) -> None:
         self.secrets.pop(f.where, None)

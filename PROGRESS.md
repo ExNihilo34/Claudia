@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 73: 4.72.0, what it can cost at most (2026-12-24)
+
+**Seen**: five limits in dollars per build, per week and per month, and nobody can add them up in the head. **Design.** One number and
+three bars under them. The limit for 7 days fits five times into a month, which a test counts for every month of a year.
+**Improvement.** The owner's question "what can this cost me?" has an answer where the limits are set. **Checks (PASS).** 12 new tests;
+looked at in dark and in light at 130 %. No limit was changed.
+
 ## Run 72: 4.71.0, the week comes to you (2026-12-24)
 
 **Seen**: the page "The week" answers what a busy owner wants to know, but only whoever opens it. **Design.** Four times to choose from
