@@ -2,69 +2,80 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
-## Run 41: 4.40.0, drag and drop (2026-12-25)
+## Run 42: 4.41.0, what 4.29.0 to 4.40.0 left unfinished (2026-12-24)
+
+**Defects, all mine from earlier tonight.** 4.40.0: only the first of several dropped items was attached, a drop on a busy
+builder vanished, and one during "Begin building?" was sent as the answer. 4.29.0: Discord was called optional although
+bot.py will not start without its token, the page was rebuilt every few seconds (losing the keyboard's place), and it
+never showed below about 760 pixels. 4.36.0 and 4.37.0: charts took the keyboard without showing it. Older: attaching
+something threw away a half typed message. **Improvement.** All fixed, and the wrong test counts and dates in the notes
+corrected. **Design.** First steps as headings with their words under them. **Checks (PASS).** tests/desktop/test_drop.py on the
+real practice conversation; the real window looked at in dark and light, 100 and 130 %. **UNTESTED.** A drag from Windows Explorer.
+
+## Run 41: 4.40.0, drag and drop (2026-12-24)
 
 **Improvement.** Attaching a folder meant opening a picker and finding it a second time, even though it was already in
 view in Explorer. **Design.** A dashed outline over the conversation, the same accent colour used for anything
-active. **Checks (PASS).** tests/desktop/test_window.py.
+active. **Checks.** The tests passed, but with a stand-in for the conversation: they missed that several items, a busy
+builder and a yes or no question were handled wrongly. See run 42.
 
-## Run 40: 4.39.0, straight to what needs attention (2026-12-25)
+## Run 40: 4.39.0, straight to what needs attention (2026-12-24)
 
 **Improvement.** The list of things needing the owner already existed on Fleet; reaching the next one meant finding
 that page and reading the list again. **Design.** Nothing new to look at: it reuses the same list, in the same order,
 and the same page each item already opens. **Checks (PASS).** tests/desktop/test_window.py.
 
-## Run 39: 4.38.0, Ask Claudia remembers the last message (2026-12-25)
+## Run 39: 4.38.0, Ask Claudia remembers the last message (2026-12-24)
 
 **Improvement.** Rephrasing a question a second time meant typing it again from nothing. Up arrow now does what most
 chats do. **Design.** One more button beside the others, nothing new to learn. **Checks (PASS).**
 tests/desktop/test_window.py.
 
-## Run 38: 4.37.0, the last chart, by keyboard (2026-12-25)
+## Run 38: 4.37.0, the last chart, by keyboard (2026-12-24)
 
 **Improvement.** The one chart left out of 4.36.0 was the hardest: a continuous day instead of separate parts. It now
 stops at every moment something changed, in order. **Design.** One more thin line, the same colour the others use for
 focus. **Checks (PASS).** tests/desktop/test_chart_keyboard.py, a look at the History page.
 
-## Run 37: 4.36.0, every chart, by keyboard (2026-12-25)
+## Run 37: 4.36.0, every chart, by keyboard (2026-12-24)
 
 **Improvement.** 4.30.0 and 4.35.0 taught this lesson for a build's steps; looking for the same gap elsewhere found
 three more charts that only answered a mouse: the seven-day strip shown on every agent's page, the spending columns,
 and a proposal's before-and-after chart. **Design.** Same visual highlight the mouse already used, now driven by
 either one. **Checks (PASS).** tests/desktop/test_chart_keyboard.py, a look at the strip's ring in the real Fleet page.
 
-## Run 36: 4.35.0, keyboard parity for build steps (2026-12-25)
+## Run 36: 4.35.0, keyboard parity for build steps (2026-12-24)
 
 **Improvement.** The hover tooltip from two versions ago was mouse only: keyboard and screen reader users had no way
 to reach it. **Design.** One visible ring, drawn with the same focus colour as everywhere else, moves with the arrow
 keys. **Checks (PASS).** tests/desktop/test_stage_words.py, and a look at the ring itself: distinct and in view on
 every one of the seven positions.
 
-## Run 35: 4.34.0, telling the owner, from Discord too (2026-12-25)
+## Run 35: 4.34.0, telling the owner, from Discord too (2026-12-24)
 
 **Improvement.** 4.33.0 added this to the window only; whoever only uses Discord had no way to ask. Checking the
-guide turned up six commands that had never been written down for the owner to find.
+guide turned up five commands that had never been written down for the owner to find.
 **Design.** Reuses exactly the same file and the same plain words as the window, so the two never say something
 different. **Checks (PASS).** tests/unit/test_v4330_whatsnew.py.
 
-## Run 34: 4.33.0, what changed, told to the owner (2026-12-25)
+## Run 34: 4.33.0, what changed, told to the owner (2026-12-24)
 
 **Improvement.** CHANGELOG.md is precise but written for whoever changes Claudia next. Now the window reads the same
 file and shows the owner only the plain sentences, for every version since the one they last used.
 **Design.** A thin banner on Fleet, "What's new" opens a scrollable list, one heading per version. **Checks (PASS).**
 tests/unit/test_v4330_whatsnew.py, tests/desktop/test_whats_new.py.
 
-## Run 33: 4.32.0, a search box for Settings (2026-12-25)
+## Run 33: 4.32.0, a search box for Settings (2026-12-24)
 
 **Improvement.** Settings has grown to 29 fields across seven groups; finding one meant reading the whole page.
 Now typing a word leaves only the matching rows, in their own group, with a clear message when nothing matches.
 **Design.** One line at the top, same style as the search on Proposals and in a log. **Checks (PASS).**
 tests/desktop/test_settings_search.py.
 
-## Run 32: 4.31.0, the window opens faster (2026-12-25)
+## Run 32: 4.31.0, the window opens faster (2026-12-24)
 
 **Improvement.** Opening the window built all nine pages before showing anything, most of which were never opened in
-that session. **Measured.** 5 cold starts on this computer, median 0.63 s (0.61 to 0.91) to median 0.31 s (0.28 to 0.32),
+that session. **Measured.** 5 cold starts in the cloud test container, median 0.63 s (0.61 to 0.91) to median 0.31 s (0.28 to 0.32),
 until the window shows its first data. **Design.** No visible change to the pages themselves; everything just arrives sooner. **Checks (PASS).**
 tests/desktop/test_lazy_pages.py, the full suite.
 

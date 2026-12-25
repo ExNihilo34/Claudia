@@ -14,7 +14,6 @@ class Step:
     name: str
     done: bool
     words: str
-    optional: bool = False
 
 
 def _env(home: Path) -> tuple[set[str], str]:
@@ -50,11 +49,11 @@ def steps(home: Path, *, has_agents: bool, claudia_ready: bool) -> list[Step]:
     settings_ok = (home / "config" / "claudia.toml").is_file()
     oracle = writer == "oracle"
     key_ok = "ORACLE_API_KEY" in names if oracle else "ANTHROPIC_API_KEY" in names
-    discord_ok = "DISCORD_BOT_TOKEN" in names and "OWNER_DISCORD_ID" in names
+    discord_ok = {"DISCORD_BOT_TOKEN", "OWNER_DISCORD_ID", "CLAUDIA_CHANNEL_ID", "BREAK_ROOM_CHANNEL_ID"} <= names
     return [
-        Step("Settings", settings_ok, "config/claudia.toml is here." if settings_ok else "Copy config/claudia.toml from a release, or open Settings to make one."),
-        Step("A key to think with", key_ok, "An AI key is set in .env." if key_ok else "Add ANTHROPIC_API_KEY (or Oracle's) to .env."),
-        Step("Discord", discord_ok, "Connected through .env." if discord_ok else "Optional. Add DISCORD_BOT_TOKEN and your user id to .env to talk to her there too.", optional=True),
+        Step("Settings", settings_ok, "config/claudia.toml is here." if settings_ok else "Save anything in Settings and config/claudia.toml is made. Until then she uses the standard limits."),
+        Step("A key to think with", key_ok, "An AI key is set in .env." if key_ok else "Add the Anthropic key in Settings, or choose Oracle there and add its key."),
+        Step("Discord", discord_ok, "The bot token and the three ids are set." if discord_ok else "Add the bot token, your user id and the two channel ids in Settings. She cannot start without the token."),
         Step("An agent to watch", has_agents, "Found on this computer." if has_agents else "Any folder beside Claudia's with a CURRENT file or health.json shows up here on its own."),
         Step("Claudia herself", claudia_ready, "She is running." if claudia_ready else "Not started yet. Tools, then Start Claudia."),
     ]

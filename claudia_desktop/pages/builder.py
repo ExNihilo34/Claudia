@@ -59,6 +59,9 @@ def estimate_pairs(e: dict) -> list[tuple[str, str]]:
     return out
 
 
+CHAT_PROMPT = re.compile(r"You>\s*$")          # how the planning conversation asks for the owner's next message
+
+
 def attached_pairs(a: dict) -> list[tuple[str, str]]:
     """One attached folder or file: what it is for, and what of it stays on this computer."""
     n, keys, secret = a.get("files") or 0, a.get("keys") or [], a.get("secret_files") or []
@@ -82,8 +85,8 @@ class Card(Pane):
 
 
 class SessionView(QWidget):
-    """One conversation or build, live. A folder or file dragged from anywhere onto it is attached, the same as the
-    "Attach a folder" button."""
+    """One conversation or build, live. Folders and files dropped on it are attached, like the "Attach a folder" button, once
+    the owner has said yes: a drop is easily an accident, and what is attached is sent to the AI models."""
 
     def __init__(self, page: "BuilderPage"):
         super().__init__()
@@ -143,6 +146,7 @@ class SessionView(QWidget):
         self.drop_hint.hide()
         self.talk_pane = talk_pane
         self.typed = ""
+        self.to_attach: list[str] = []            # dropped together, attached one after the other
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -151,10 +155,20 @@ class SessionView(QWidget):
         self.mid.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
         self.drop_hint.setGeometry(self.talk_pane.rect().adjusted(4, 4, -4, -4))
 
+    @staticmethod
+    def _dropped(event) -> list[str]:
+        return [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+
+    def can_attach(self) -> bool:
+        """Only while the planning conversation waits for the owner's next message. Any other question (yes or no before a
+        build, a money risk) would take the attachment for its answer."""
+        waiting = self.session.pending if self.session is not None else None
+        return bool(waiting and waiting["kind"] == "ask" and CHAT_PROMPT.search(waiting["prompt"]))
+
     def dragEnterEvent(self, event) -> None:  # noqa: N802
-        urls = event.mimeData().urls() if event.mimeData().hasUrls() else []
-        if self.session is not None and any(u.isLocalFile() for u in urls):
-            event.acceptProposedAction()
+        if self._dropped(event) and self.can_attach():
+            event.setDropAction(Qt.DropAction.CopyAction)            # never "move": the owner's files stay where they are
+            event.accept()
             self.drop_hint.setGeometry(self.talk_pane.rect().adjusted(4, 4, -4, -4))
             self.drop_hint.setStyleSheet(f"background: {T.c['select']}; border: 2px dashed {T.c['accent']}; border-radius: {T.px(8)}px;")
             self.drop_hint.show()
@@ -165,11 +179,28 @@ class SessionView(QWidget):
 
     def dropEvent(self, event) -> None:  # noqa: N802
         self.drop_hint.hide()
-        paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
-        for p in paths:
-            self._send(f"/attach {p}")
-        if paths:
-            event.acceptProposedAction()
+        paths = self._dropped(event)
+        if not paths or not self.can_attach():
+            return
+        event.setDropAction(Qt.DropAction.CopyAction)
+        event.accept()
+        QTimer.singleShot(0, lambda: self.attach(paths))         # the drag ends first: Explorer waits for it
+
+    def attach(self, paths: list[str]) -> None:
+        names = [Path(p).name or p for p in paths]
+        what = names[0] if len(names) == 1 else f"{len(names)} things"
+        where = ("This is practice, so nothing is sent anywhere." if self.session and self.session.mock else
+                 "Their contents are sent to the AI models that do the work. Files that hold keys are never opened.")
+        listed = "" if len(names) == 1 else "\n".join(names[:8]) + (f"\nand {len(names) - 8} more" if len(names) > 8 else "") + "\n\n"
+        if not confirm(self, f"Attach {what}?", listed + where, "Attach"):
+            return
+        if not self.can_attach():
+            return self.app.toast("Not attached: the builder is not waiting for you any more.", "warn")
+        self.to_attach = list(paths)
+        self._attach_next()
+
+    def _attach_next(self) -> None:
+        self._send(f"/attach {self.to_attach.pop(0)}", keep=True)
 
     def _menu(self) -> None:
         m = QMenu(self)
@@ -193,7 +224,7 @@ class SessionView(QWidget):
         self.side_stack.setCurrentIndex(0)
         self.side_head.setText("Draft")
         self.side.setVisible(s.kind == "chat" and self.width() >= T.px(820))
-        self.in_build, self.cap, self.chatting, self.typed = False, 0.0, False, typed
+        self.in_build, self.cap, self.chatting, self.typed, self.to_attach = False, 0.0, False, typed, []
         clear(self.answer_lay)
         self.name.setText(s.label + (" (practice)" if s.mock else ""))
         self.page.tabs.setCurrentIndex(0)
@@ -257,7 +288,7 @@ class SessionView(QWidget):
         elif kind == "answered":
             clear(self.answer_lay)
             text = str(ev.get("text") or "")
-            if text and not re.match(r"^/(spec|cost|files|council|quick|help)", text):
+            if text and not re.match(r"^/(attach|spec|cost|files|council|quick|help)", text):
                 self._bubble("owner", text)
             self.live.setText("Working…")
         elif kind == "run":
@@ -413,7 +444,11 @@ class SessionView(QWidget):
     def _ask(self, ev: dict) -> None:
         clear(self.answer_lay)
         raw = str(ev.get("prompt") or "")
-        self.chatting = bool(re.search(r"You>\s*$", raw))
+        self.chatting = bool(CHAT_PROMPT.search(raw))
+        if self.to_attach:
+            if self.can_attach():
+                return self._attach_next()
+            self.to_attach = []
         prompt = re.sub(r"\s*\[y/n\]:?\s*$|\n?>\s*$", "", raw).strip()
         if self.chatting:
             self._composer("Describe the agent, or answer the question above", 74)
@@ -422,8 +457,8 @@ class SessionView(QWidget):
             tools.setLayout(flow)
             for words, on, tip in (
                 ("Attach a folder…", self._attach_folder, "An existing agent to improve, or a folder it should use"), ("Attach a file…", self._attach_file, ""),
-                ("Ask all three models next", lambda: self._send("/council"), "All three answer your next message"),
-                ("Quick answer next", lambda: self._send("/quick"), "One model answers your next message"), ("Leave", self._leave, "Keeps the conversation in its folder")):
+                ("Ask all three models next", lambda: self._send("/council", keep=True), "All three answer your next message"),
+                ("Quick answer next", lambda: self._send("/quick", keep=True), "One model answers your next message"), ("Leave", self._leave, "Keeps the conversation in its folder")):
                 flow.addWidget(button(words, on, "chip", tip))
             flow.addWidget(button("Write the plan", self._finish, "primary", "Ends the conversation and writes the full plan"))
             self.answer_lay.addWidget(tools)
@@ -456,31 +491,37 @@ class SessionView(QWidget):
         self.box.setTabChangesFocus(True)
         self.box.textChanged.connect(lambda: setattr(self, "typed", self.box.toPlainText()))
         self.box.installEventFilter(self)
+        self.box.viewport().installEventFilter(self)
         self.answer_lay.addLayout(row(self.box, button("Send", lambda: self._send(self.box.toPlainText()), "primary", "Enter sends, Shift+Enter starts a new line")))
         self.box.setFocus()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.DragEnter and event.mimeData().hasUrls():
+            event.ignore()                        # a file goes to the conversation, not as an address into the text
+            return True
         if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
             self._send(self.box.toPlainText())
             return True
         return super().eventFilter(obj, event)
 
-    def _send(self, text: str) -> None:
+    def _send(self, text: str, keep: bool = False) -> None:
+        """keep: what the owner was typing comes back with the next question."""
         text = (text or "").strip()
         if text and self.session is not None and self.session.answer(text):
-            self.typed = ""
+            if not keep:
+                self.typed = ""
             clear(self.answer_lay)
             self.live.setText("Working…")
 
     def _attach_folder(self) -> None:
         p = QFileDialog.getExistingDirectory(self, "Attach a folder", str(self.app.root))
         if p:
-            self._send(f"/attach {p}")
+            self._send(f"/attach {p}", keep=True)
 
     def _attach_file(self) -> None:
         p, _ = QFileDialog.getOpenFileName(self, "Attach a file", str(self.app.root))
         if p:
-            self._send(f"/attach {p}")
+            self._send(f"/attach {p}", keep=True)
 
     def _finish(self) -> None:
         if confirm(self, "Write the plan now?", "The conversation ends and the full plan is written. You see the cost before anything is built.", "Write the plan"):

@@ -83,7 +83,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         Field("env:CLAUDIA_MEETING_ROOM", "Take part in the agents' meeting room", "", "bool", default=True),
     ]),
     ("Keys", "Shown only as set or not set. Replacing one never shows the old one.", [
-        Field("env:DISCORD_BOT_TOKEN", "Discord bot token", "Claudia cannot start without it.", "secret"),
+        Field("env:DISCORD_BOT_TOKEN", "Discord bot token", "Claudia cannot start without it. This window works either way.", "secret"),
         Field("env:ANTHROPIC_API_KEY", "Anthropic key", "Claudia's own answers, and Claude builds.", "secret"),
         Field("env:OPENAI_API_KEY", "OpenAI key", "Only for builds with all three companies' models.", "secret"),
         Field("env:GEMINI_API_KEY", "Gemini key", "Only for builds with all three companies' models.", "secret"),

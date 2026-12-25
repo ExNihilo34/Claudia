@@ -1,9 +1,22 @@
 # Claudia changelog (code folder)
 
+- v4.41.0-public.1 | 2026-12-24 | Dropping files on the builder is safe now, and a first start on a small screen shows what to do. Package version: 4.41.0.
+  - Several folders or files dropped together are all attached, one after the other. You are asked once first, because
+    what you attach is sent to the AI models that do the work.
+  - A drop is only taken while the builder waits for your next message. It can no longer be taken for the answer to a
+    yes or no question, such as "Begin building?", and nothing you had typed is lost by attaching something.
+  - The first steps on a new computer are easier to read, and a small window or large text has a button to them. Before,
+    they never appeared there. They now say plainly that Claudia needs Discord's token to start: 4.29.0 called it optional.
+  - Tabbing onto a chart shows where the keyboard is right away, starting at the newest part. An empty chart is passed over.
+  - claudia_desktop/pages/builder.py, claudia_desktop/pages/fleet.py FirstSteps, claudia/firststeps.py, claudia_desktop/widgets.py KeyWalk,
+    tests/desktop/test_drop.py, tests/desktop/test_chart_keyboard.py, tests/desktop/test_first_steps.py.
+
 - v4.40.0-public.1 | 2026-12-24 | Drop a folder or a file onto a conversation with the builder to attach it. Package version: 4.40.0.
   - The same as the "Attach a folder" button, for a folder or file already sitting on the desktop or in Explorer. A clear
-    outline says where to let go; nothing happens if there is no conversation open yet.
-  - claudia_desktop/pages/builder.py SessionView.dragEnterEvent/dropEvent, tests/desktop/test_window.py.
+    outline says where to let go.
+  - Not finished in this version: of several things dropped together only the first was attached, a drop while she was
+    working was lost without a word, and a drop during a yes or no question was taken for the answer. Fixed in 4.41.0.
+  - claudia_desktop/pages/builder.py SessionView.dragEnterEvent/dropEvent.
 
 - v4.39.0-public.1 | 2026-12-24 | Ctrl+J goes straight to the next thing that needs you, from anywhere in the window. Package version: 4.39.0.
   - The most urgent one first; again for the next one, and once past the last it comes back to the first. It opens the
@@ -61,7 +74,7 @@
 - v4.31.0-public.1 | 2026-12-24 | The window opens in a third of the time it used to. Package version: 4.31.0.
   - Building the nine pages up front took most of the time before the window appeared. Now only Fleet, Ask and Builder,
     which must watch in the background, are built right away; the rest are built the first time you open them, once.
-  - Measured on this computer, 5 starts each: a median of 0.63 s (0.61 to 0.91) went to a median of 0.31 s (0.28 to 0.32) before the window shows its data.
+  - Measured on the test computer in the cloud, not on yours, 5 starts each: a median of 0.63 s (0.61 to 0.91) went to a median of 0.31 s (0.28 to 0.32) before the window shows its data.
   - Nothing else about it changed: the same pages, the same buttons, the same keyboard shortcuts, in the same place.
   - claudia_desktop/window.py _Pages, tests/desktop/test_lazy_pages.py.
 

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
 from claudia import __version__, firststeps, outages, uptime, whatsnew
 
@@ -25,11 +25,12 @@ class FirstSteps(QWidget):
     def __init__(self, page: "FleetPage"):
         super().__init__()
         self.page = page
+        self._shown = None
         lay = column(self, 14, 24)
         lay.addWidget(label("Getting Claudia ready", "big"))
         lay.addWidget(label("Nothing here yet. Once an agent has a home, she watches it here.", "muted"))
         self.rows = QVBoxLayout()
-        self.rows.setSpacing(T.px(10))
+        self.rows.setSpacing(T.px(14))
         lay.addLayout(self.rows)
         self._buttons = Flow()
         lay.addLayout(self._buttons)
@@ -37,20 +38,27 @@ class FirstSteps(QWidget):
 
     def show_steps(self, home, claudia_ready: bool) -> None:
         got = firststeps.steps(home, has_agents=False, claudia_ready=claudia_ready)
+        env, example = (home / ".env").is_file(), (home / ".env.example").is_file()
+        if (got, env, example) == self._shown:            # nothing new: the buttons, and the keyboard on them, stay
+            return
+        self._shown = got, env, example
         clear(self.rows)
         for step in got:
-            tone = "good" if step.done else "muted"
-            head = row(Status(tone, 14), label(step.name + ("" if not step.optional else " (optional)"), "label"))
-            body = label(step.words, "muted")
-            self.rows.addLayout(head)
-            self.rows.addWidget(body)
+            line = QHBoxLayout()
+            line.setSpacing(T.px(12))
+            line.addWidget(Status("good" if step.done else "muted", 16), 0, Qt.AlignmentFlag.AlignTop)
+            words = QVBoxLayout()
+            words.setSpacing(T.px(2))
+            words.addWidget(label(f"{step.name}: {'ready' if step.done else 'to do'}", "head"))
+            words.addWidget(label(step.words, "muted"))
+            line.addLayout(words, 1)
+            self.rows.addLayout(line)
         clear(self._buttons)
-        if not got[0].done or not got[1].done:
+        if not all(s.done for s in got[:3]):
             self._buttons.addWidget(button("Open Settings", lambda: self.page.app.go("settings"), "primary"))
-        if not (home / ".env").is_file():
-            example = home / ".env.example"
-            if example.is_file():
-                self._buttons.addWidget(button("Open .env.example", lambda: self.page.app.open_path(example), "quiet"))
+        if not env:
+            if example:
+                self._buttons.addWidget(button("Open .env.example", lambda: self.page.app.open_path(home / ".env.example"), "quiet"))
         else:
             self._buttons.addWidget(button("Open .env", lambda: self.page.app.open_path(home / ".env"), "quiet"))
         self._buttons.addWidget(button("Start Claudia", lambda: self.page.app.go("tools"), "quiet"))
@@ -86,6 +94,12 @@ class FleetPage(Page):
         left = Pane(8, 12)
         for w in (self.needs_head, self.calm, self.needs, label("Agents", "head")):
             left.lay.addWidget(w)
+        self.none_yet = label("None found yet.", "muted")
+        self.none_yet.hide()
+        self.guide = button("Getting Claudia ready", lambda: self.md.show_detail(), "primary")      # a narrow window shows only the list
+        self.guide.hide()
+        left.lay.addWidget(self.none_yet)
+        left.lay.addWidget(self.guide, 0, Qt.AlignmentFlag.AlignLeft)
         left.lay.addWidget(self.agents, 1)
 
         self.detail = QWidget()
@@ -137,6 +151,13 @@ class FleetPage(Page):
         right.lay.addWidget(self.stack)
         self.md = MasterDetail(left, right, "All agents", (4, 7))
         self.lay.addWidget(self.md, 1)
+        self.md.arranged.connect(self._show_guide)
+
+    def _show_guide(self) -> None:
+        nothing = self.stack.currentIndex() == 2
+        self.none_yet.setVisible(nothing)
+        self.guide.setVisible(nothing and self.md.narrow)
+        self.md.back.setText("Back to the list" if nothing else "All agents")
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -186,7 +207,13 @@ class FleetPage(Page):
             else:
                 self.empty.say("Looking for your agents…", "Reading the folders beside Claudia's.")
                 self.stack.setCurrentIndex(0)
+            self._show_guide()
             return
+        if self.stack.currentIndex() == 2:                       # the first agent was found
+            self.stack.setCurrentIndex(1)
+            self._show_guide()
+            if self.md.narrow and self.md.open:
+                self.md.show_list()
         if not s.card(self.agent):
             worst = next((c for t in ("bad", "warn") for c in s.cards if c["tone"] == t), s.cards[0])
             self.agent = worst["name"]

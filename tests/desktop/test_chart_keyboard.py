@@ -85,3 +85,42 @@ def test_the_todays_lane_answers_arrow_keys(qapp):
         seen.add(w.accessibleDescription())
     assert len(seen) == len(w.stops)
     w.close()
+
+
+def _tab_into(qapp, w):
+    from PySide6.QtWidgets import QPushButton, QVBoxLayout, QWidget
+    box = QWidget()
+    lay = QVBoxLayout(box)
+    first = QPushButton("before")
+    lay.addWidget(first)
+    lay.addWidget(w)
+    box.resize(400, 300)
+    box.show()
+    box.activateWindow()
+    qapp.processEvents()
+    first.setFocus()
+    plain = w.grab().toImage()
+    w.setFocus(Qt.FocusReason.TabFocusReason)
+    qapp.processEvents()
+    return box, first, plain
+
+
+def test_the_keyboards_place_shows_as_soon_as_it_arrives(qapp):
+    now = datetime.now(timezone.utc)
+    strip, bars, dots = Strip(), Bars("This week"), BeforeAfter()
+    strip.set([_Span("up", now - timedelta(days=2), now - timedelta(days=1)), _Span("down", now - timedelta(days=1), now)])
+    bars.set([("Mon", 1.0), ("Tue", 0.0)])
+    dots.set([(now - timedelta(days=3), 1.0)], [(now - timedelta(days=1), 2.0)], now - timedelta(days=2))
+    for w, last in ((strip, 1), (bars, 1), (dots, 1)):
+        box, first, plain = _tab_into(qapp, w)
+        assert w._place() == last and w.accessibleDescription(), type(w).__name__
+        assert w.grab().toImage() != plain, f"{type(w).__name__} shows no focus"
+        first.setFocus()
+        qapp.processEvents()
+        assert w.grab().toImage() == plain, f"{type(w).__name__} keeps its mark after the keyboard has left"
+        box.close()
+
+
+def test_tab_passes_over_an_empty_chart(qapp):
+    for w in (Strip(), Bars("This week"), BeforeAfter()):
+        assert w.focusPolicy() == Qt.FocusPolicy.NoFocus

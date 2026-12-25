@@ -510,6 +510,8 @@ class RowList(QListView):
 class MasterDetail(QWidget):
     """A list beside its detail. In a narrow window the detail replaces the list, with a way back."""
 
+    arranged = Signal()                    # one of the two was shown or hidden
+
     def __init__(self, left: QWidget, right: QWidget, back: str = "Back to the list", ratio: tuple[int, int] = (2, 3), narrow: int = 760):
         super().__init__()
         self.left, self.right, self.narrow_at = left, right, narrow
@@ -554,6 +556,7 @@ class MasterDetail(QWidget):
         self.holder.setVisible(not self.narrow or self.open)
         self.back.setVisible(self.narrow and self.open)
         self._esc.setEnabled(self.narrow and self.open)
+        self.arranged.emit()
 
     def show_detail(self) -> None:
         self.open = True
@@ -711,6 +714,44 @@ class Meter(QWidget):
         p.end()
 
 
+class KeyWalk:
+    """For a chart the left and right arrow keys go through. The keyboard's place shows from the moment it arrives, and a
+    chart with nothing in it is passed over. A chart says how many parts it has and what happens at one of them."""
+
+    def _parts(self) -> int:
+        raise NotImplementedError
+
+    def _place(self) -> int:
+        raise NotImplementedError
+
+    def _go(self, i: int) -> None:
+        raise NotImplementedError
+
+    def _walkable(self) -> None:
+        """Call this when the parts change."""
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if self._parts() else Qt.FocusPolicy.NoFocus)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        n, i = self._parts(), self._place()
+        if n and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            by = 1 if event.key() == Qt.Key.Key_Right else -1
+            self._go(max(0, min(n - 1, i + by if i >= 0 else 0 if by > 0 else n - 1)))
+            self.update()
+            return
+        super().keyPressEvent(event)
+
+    def focusInEvent(self, event) -> None:  # noqa: N802
+        n = self._parts()
+        if n and event.reason() != Qt.FocusReason.MouseFocusReason and not 0 <= self._place() < n:
+            self._go(n - 1)                       # the newest part
+        self.update()
+        super().focusInEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        self.update()
+        super().focusOutEvent(event)
+
+
 class Steps(QWidget):
     """Where something is on its way: done, now, still to come. Hovering a step, or the left and right arrow keys,
     says what it is for, when it was given words."""
@@ -806,7 +847,7 @@ class Steps(QWidget):
         p.end()
 
 
-class Strip(QWidget):
+class Strip(KeyWalk, QWidget):
     """What an agent did over the last days: full bars where it ran, a thin line where it rested, a red block below the
     line where it should have run and did not, and nothing but dots where nobody looked. Height says it as well as colour.
     Left and right arrow keys go through every span, the same as moving the mouse over it."""
@@ -819,26 +860,28 @@ class Strip(QWidget):
         self.now = -1
         self.days = days                  # the names of the days below it
         self.setMouseTracking(True)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(T.px(34 if days else 30) + (QFontMetrics(T.font(12)).height() if days else 0))
 
     def set(self, spans: list, words: str = "") -> None:
         self.spans = spans
         self.now = min(self.now, len(spans) - 1)
+        self._walkable()
         self.setAccessibleName(f"The last days. {words} Left and right arrow keys go through each part." if spans else f"The last days. {words}")
         self.update()
 
     def _words_of(self, s) -> str:
         return f"{self.SAY[s.kind]}: {s.start.astimezone():%a %b %d, %I:%M %p} to {s.end.astimezone():%a %I:%M %p}"
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
-        if self.spans and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
-            self.now = max(0, min(len(self.spans) - 1, self.now + (1 if event.key() == Qt.Key.Key_Right else -1)))
-            self.setAccessibleDescription(self._words_of(self.spans[self.now]))
-            self.update()
-            return
-        super().keyPressEvent(event)
+    def _parts(self) -> int:
+        return len(self.spans)
+
+    def _place(self) -> int:
+        return self.now
+
+    def _go(self, i: int) -> None:
+        self.now = i
+        self.setAccessibleDescription(self._words_of(self.spans[i]))
 
     def _x(self, t) -> float:
         first, last = self.spans[0].start, self.spans[-1].end
@@ -892,7 +935,7 @@ class Strip(QWidget):
             p.drawRect(QRectF(a, 0, max(2.0, b - a), mid + T.px(5)))
 
 
-class Lane(QWidget):
+class Lane(KeyWalk, QWidget):
     """One agent's day from midnight to midnight, drawn like Strip: a frame where it should run, full bars where it did, a
     red block where it was down, a small mark where a new version began, and a line for now. Left and right arrow keys go
     from one moment of the day to the next, the same as moving the mouse over it."""
@@ -904,28 +947,30 @@ class Lane(QWidget):
         self.stops: list[tuple] = []       # (when, words), in order: every moment the arrow keys can stop at
         self.now_at = -1
         self.setMouseTracking(True)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(T.px(34) + (QFontMetrics(T.font(12)).height() + T.px(4) if hours else 0))
 
     def set(self, lane, day) -> None:
         self.lane, self.day = lane, day
-        self.setAccessibleName(f"{lane.name} today. {lane.words(day.now)}." + (f" It {lane.plan_words}." if lane.plan_words else "") + (" Left and right arrow keys go through the day." if lane.spans or lane.marks else ""))
+        self.setAccessibleName(f"{lane.name} today. {lane.words(day.now)}." + (f" It {lane.plan_words}." if lane.plan_words else "") + (" Left and right arrow keys go through the day." if lane.spans or lane.marks or lane.plan else ""))
         stops = [(when, f"New version: {text}") for when, text in lane.marks]
         stops += [(s.start, f"{Strip.SAY[s.kind]} starts") for s in lane.spans] + [(s.end, f"{Strip.SAY[s.kind]} ends") for s in lane.spans]
         stops += [x for a, b in lane.plan for x in ((a, "Should start"), (b, "Should stop"))]
         self.stops = sorted(stops, key=lambda x: x[0])
         self.now_at = min(self.now_at, len(self.stops) - 1)
+        self._walkable()
         self.update()
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
-        if self.stops and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
-            self.now_at = max(0, min(len(self.stops) - 1, self.now_at + (1 if event.key() == Qt.Key.Key_Right else -1)))
-            when, words = self.stops[self.now_at]
-            self.setAccessibleDescription(f"{when.astimezone():%I:%M %p}".lstrip("0") + ": " + words)
-            self.update()
-            return
-        super().keyPressEvent(event)
+    def _parts(self) -> int:
+        return len(self.stops)
+
+    def _place(self) -> int:
+        return self.now_at
+
+    def _go(self, i: int) -> None:
+        self.now_at = i
+        when, words = self.stops[i]
+        self.setAccessibleDescription(f"{when.astimezone():%I:%M %p}".lstrip("0") + ": " + words)
 
     def _x(self, t) -> float:
         return 1 + (self.width() - 2) * (t - self.day.start).total_seconds() / max(1.0, (self.day.end - self.day.start).total_seconds())
@@ -1222,7 +1267,7 @@ class Tiles(QWidget):
         self._place()
 
 
-class BeforeAfter(QWidget):
+class BeforeAfter(KeyWalk, QWidget):
     """Single readings as dots on both sides of the moment a version was switched on, with the typical value of each side.
     Left and right arrow keys go from one reading to the next, the same as moving the mouse near it."""
 
@@ -1236,18 +1281,26 @@ class BeforeAfter(QWidget):
         self._at: list[tuple[QPointF, str]] = []
         self._hover = -1
         self.setMouseTracking(True)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setMinimumHeight(T.px(190))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
-        if self._at and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
-            self._hover = max(0, min(len(self._at) - 1, self._hover + (1 if event.key() == Qt.Key.Key_Right else -1)))
-            self.setToolTip(self._at[self._hover][1])
-            self.setAccessibleDescription(self._at[self._hover][1])
-            self.update()
+    def _parts(self) -> int:
+        return len(self.before) + len(self.after) + len(self.left) if self.since is not None else 0
+
+    def _place(self) -> int:
+        return self._hover
+
+    def _go(self, i: int) -> None:
+        if not self._at:                          # not drawn yet, so there is no dot to stand on
             return
-        super().keyPressEvent(event)
+        self._hover = min(i, len(self._at) - 1)
+        self.setToolTip(self._at[self._hover][1])
+        self.setAccessibleDescription(self._at[self._hover][1])
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        self._hover = -1
+        super().focusOutEvent(event)
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(T.px(420), T.px(190))
@@ -1256,6 +1309,7 @@ class BeforeAfter(QWidget):
         """before and after: (datetime, number) pairs. left: readings that do not count, drawn as open circles."""
         self.before, self.after, self.since, self.unit, self.left = before, after, since, unit, left or []
         self._hover = -1
+        self._walkable()
         self.setAccessibleName("Readings before and after. " + "; ".join(
             f"{len(rows)} {name}" + (f", typically {self.words(self.typical(rows))}" if rows else "") for name, rows in (("before", before), ("after", after)))
             + (f"; {len(self.left)} left out" if self.left else ""))
@@ -1281,7 +1335,8 @@ class BeforeAfter(QWidget):
             self.update()
 
     def leaveEvent(self, _event) -> None:  # noqa: N802
-        self._hover = -1
+        if not self.hasFocus():                   # the keyboard keeps its place when the mouse only passes by
+            self._hover = -1
         self.update()
 
     def paintEvent(self, _event) -> None:  # noqa: N802
@@ -1413,7 +1468,7 @@ class Shares(QWidget):
         p.end()
 
 
-class Bars(QWidget):
+class Bars(KeyWalk, QWidget):
     """Amounts per day as columns, with the largest one written out. Left and right arrow keys go from one day to the
     next, the same as moving the mouse over it."""
 
@@ -1424,22 +1479,30 @@ class Bars(QWidget):
         self.words: Callable[[float], str] = lambda v: f"${v:,.2f}"
         self.setMinimumHeight(T.px(120))
         self.setMouseTracking(True)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._hover = -1
 
     def set(self, rows: list[tuple[str, float]]) -> None:
         self.rows = rows
+        self._hover = min(self._hover, len(rows) - 1)
+        self._walkable()
         self.setAccessibleName(f"{self.name}. " + (", ".join(f"{a} {self.words(v)}" for a, v in rows if v) or "nothing yet") + (" Left and right arrow keys go from day to day." if rows else ""))
         self.update()
 
-    def keyPressEvent(self, event) -> None:  # noqa: N802
-        if self.rows and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
-            self._hover = max(0, min(len(self.rows) - 1, self._hover + (1 if event.key() == Qt.Key.Key_Right else -1)))
-            self.setToolTip(f"{self.rows[self._hover][0]}: {self.words(self.rows[self._hover][1])}")
-            self.setAccessibleDescription(self.toolTip())
-            self.update()
-            return
-        super().keyPressEvent(event)
+    def _parts(self) -> int:
+        return len(self.rows)
+
+    def _place(self) -> int:
+        return self._hover
+
+    def _go(self, i: int) -> None:
+        self._hover = i
+        self.setToolTip(f"{self.rows[i][0]}: {self.words(self.rows[i][1])}")
+        self.setAccessibleDescription(self.toolTip())
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        self._hover = -1
+        super().focusOutEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         i = int(event.position().x() / (self.width() / len(self.rows))) if self.rows else -1
@@ -1449,7 +1512,8 @@ class Bars(QWidget):
             self.update()
 
     def leaveEvent(self, _event) -> None:  # noqa: N802
-        self._hover = -1
+        if not self.hasFocus():                   # the keyboard keeps its place when the mouse only passes by
+            self._hover = -1
         self.update()
 
     def paintEvent(self, _event) -> None:  # noqa: N802
@@ -1470,6 +1534,10 @@ class Bars(QWidget):
             for i, (name, v) in enumerate(self.rows):
                 x = cell * i + (cell - bw) / 2
                 h = (base - top) * v / peak
+                if i == self._hover and self.hasFocus():           # a day with nothing spent has no column to light up
+                    p.setPen(QPen(T.colour("focus"), 2))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawRoundedRect(QRectF(x - T.px(3), base - h - T.px(3), bw + T.px(6), h + T.px(6)), T.px(4), T.px(4))
                 if v > 0:
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(T.colour("focus" if i == self._hover else "accent"))
