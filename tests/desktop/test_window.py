@@ -237,3 +237,23 @@ def test_a_result_shows_its_readings_and_an_early_sign_of_harm_is_loud(window):
     settle()
     assert "Early sign, day 3 of 7" in page.notes.itemAt(0).widget().text.text()
     until(lambda: page.chart.isVisible() and page.chart.property("pid") == p["id"])
+
+
+def test_the_workshop_shows_what_is_missing_and_hands_it_to_the_builder(window, answer):
+    b = window.pages["builder"]
+    window.go("builder", "workshop:Scout")
+    until(lambda: b.shop.guests)
+    assert [g.name for g in b.shop.guests] == ["Bookshelf", "Morpheus", "Scout"]
+    assert b.shop.steps_head.text() == "6 of 8 steps to a finished agent"
+    assert "never-shown" not in " ".join(v.text() for v in b.shop.facts.values)
+    answer(yes=True)
+    b.shop.b_stop.click()
+    until(lambda: "asked to stop" in b.shop.state.text())
+    b.shop.take_out()
+    until(lambda: [g.name for g in b.shop.guests] == ["Bookshelf", "Morpheus"])
+    b.shop.add_folder(str(window.root / "Scout"))
+    until(lambda: len(b.shop.guests) == 3)
+    b.shop._choose("Scout")
+    b.shop.finish()
+    until(lambda: getattr(b.view, "box", None) and b.view.typed.startswith("Make Scout a finished agent") and b.view.box.toPlainText() == b.view.typed)
+    assert b.tabs.currentIndex() == 0

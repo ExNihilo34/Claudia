@@ -15,6 +15,7 @@ from ..theme import T
 from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Meter, Pane, RowList, Scroll, Sheet, Status, Steps, ask_choice, button, clear, column,
                        confirm, label, row, stacked)
 from . import Page
+from .workshop import WorkshopView
 from .ask import Bubble
 
 STAGES = ["Contract", "Build", "Review", "Fix", "Verify", "Last look", "Release"]
@@ -131,7 +132,7 @@ class SessionView(QWidget):
         m.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
 
     # ------------------------------------------------------------------ following a session
-    def show_session(self, s) -> None:
+    def show_session(self, s, typed: str = "") -> None:
         self.session, self.seq = s, 0
         clear(self.talk)
         self.talk.addStretch(1)
@@ -141,7 +142,7 @@ class SessionView(QWidget):
         self.side_stack.setCurrentIndex(0)
         self.side_head.setText("Draft")
         self.side.setVisible(s.kind == "chat" and self.width() >= T.px(820))
-        self.in_build, self.cap, self.chatting, self.typed = False, 0.0, False, ""
+        self.in_build, self.cap, self.chatting, self.typed = False, 0.0, False, typed
         clear(self.answer_lay)
         self.name.setText(s.label + (" (practice)" if s.mock else ""))
         self.page.tabs.setCurrentIndex(0)
@@ -448,7 +449,7 @@ class BuilderPage(Page):
         self.tabs.setDrawBase(False)
         self.tabs.setExpanding(False)
         self.tabs.setAccessibleName("Parts of the builder")
-        for t in ("Now", "Plans", "Builds", "Lessons"):
+        for t in ("Now", "Plans", "Builds", "Lessons", "Workshop"):
             self.tabs.addTab(t)
         self.lay.addWidget(self.tabs)
         self.bad = Banner("", "bad", "Open the settings file", lambda: self.app.open_path(self.app.builder_config))
@@ -462,6 +463,8 @@ class BuilderPage(Page):
         self.stack.addWidget(self._plans())
         self.stack.addWidget(self._builds())
         self.stack.addWidget(self._lessons())
+        self.shop = WorkshopView(self)
+        self.stack.addWidget(self.shop)
         self.tabs.currentChanged.connect(self._tab)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._pump)
@@ -731,7 +734,7 @@ class BuilderPage(Page):
             self.follow(self.manager.start_improve_rollback())
 
     # ------------------------------------------------------------------ starting
-    def plan(self, attach: list[str] | None = None) -> None:
+    def plan(self, attach: list[str] | None = None, first: str = "") -> None:
         if not self.manager:
             return
         practice = self.practice.isChecked()
@@ -744,7 +747,7 @@ class BuilderPage(Page):
         if attach:
             s.body.addWidget(note)
         if s.exec():
-            self.follow(self.manager.start_chat(mock=practice, attach=attach or [], note=note.text().strip()))
+            self.follow(self.manager.start_chat(mock=practice, attach=attach or [], note=note.text().strip()), first)
 
     def upgrade(self) -> None:
         cards = [c for c in self.app.snap.cards if c.get("code")]
@@ -756,9 +759,9 @@ class BuilderPage(Page):
         if folder:
             self.plan([folder])
 
-    def follow(self, session) -> None:
+    def follow(self, session, first: str = "") -> None:
         self.now.setCurrentIndex(1)
-        self.view.show_session(session)
+        self.view.show_session(session, first)
         self.timer.start(200)
         self.app.update_counts()
 
@@ -778,6 +781,9 @@ class BuilderPage(Page):
         self.reload()
 
     def reload(self) -> None:
+        if self.stack.currentIndex() == 4:                  # only reads folders, so it works without the builder's settings
+            self.shop.reload()
+            return
         if not self.service:
             return
         if self.stack.currentIndex() == 1:
@@ -798,9 +804,14 @@ class BuilderPage(Page):
         self.reload()
 
     def show_snapshot(self, s: Snapshot) -> None:
-        pass
+        if self.stack.currentIndex() == 4:
+            self.shop.reload()
 
     def open_item(self, key: str) -> None:
+        if key.startswith("workshop"):
+            self.shop.name = key.partition(":")[2] or self.shop.name
+            self.tabs.setCurrentIndex(4)
+            return
         self.tabs.setCurrentIndex(2)
         self.reload()
         QTimer.singleShot(250, lambda: (self.run_list.pick(key), self._run(key), self.run_md.show_detail()))

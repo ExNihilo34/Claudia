@@ -1,4 +1,4 @@
-CLAUDIA 4.4.0 - USER GUIDE (plain language)
+CLAUDIA 4.5.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -82,6 +82,13 @@ BUILDING OR IMPROVING AN AGENT
   Or "Request a change" (Proposals page, any agent, or Ctrl+N): pick the agent, describe the change in plain words, press Send.
   Claudia files it, builds it with a hard cost cap, and the proposal moves along on the Proposals page. (Same as typing
   !evolve <agent>: <what to change> in Discord.)
+
+THE WORKSHOP (new in 4.5.0)
+  Builder page, tab Workshop: every agent that has no app of its own yet, found by itself in the fleet folder.
+  For each one you see whether it runs, what it reports, the newest lines of its log, and eight steps from a folder
+  with code to a finished agent. "Let the builder finish it" starts a conversation with the missing steps written down.
+  Start runs the agent's own start script; Stop writes the stop file the agent named. "Take out" only hides it here.
+  An agent can describe itself in a small file, shell.json, the same one the older desktop apps read.
 
 WORKING WITHOUT DISCORD (new in 3.1.0)
   Everything you could type in #claudia has a button in the window, and the Ask Claudia page shows

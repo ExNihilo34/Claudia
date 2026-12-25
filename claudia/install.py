@@ -276,6 +276,7 @@ UPDATE_SUMMARIES = {
     "4.2.0": "the Fleet page says what changed since you last looked, and Windows tells you when something new needs you",
     "4.3.0": "answers send the model about a third of what they did, and the Ask Claudia page shows what each one cost",
     "4.4.0": "Claudia warns early when a new version clearly makes things worse, and results come with a before and after chart",
+    "4.5.0": "the Builder page has a Workshop for agents that are still being made, with the steps each one still needs",
 }
 
 

@@ -235,6 +235,20 @@ def build(root: Path, now: datetime | None = None) -> Path:
             old = 5 if age is None else age
             _w(root / h / "logs" / f"{name.lower()}.log", _daily_log(name, local - timedelta(seconds=old)))
             os.utime(root / h / "logs" / f"{name.lower()}.log", (now.timestamp() - old,) * 2)
+    # two agents that are still being made
+    scout = root / "Scout"
+    _j(scout / "shell.json", {"name": "Scout", "role": "Finds weekend flight deals from nearby airports", "status": "data/status.json",
+                              "show": [{"label": "Deals today", "file": "data/status.json", "key": "deals.today"}], "stop_file": "STOP"})
+    _j(scout / "data" / "status.json", {"deals": {"today": 3, "best_price_usd": 148}, "airports": ["SFO", "OAK"], "api_key": "never-shown"})
+    _w(scout / "start_scout.bat", "@echo This is the demo.\n")
+    _w(scout / "README.md", "# Scout\nFinds weekend flight deals.\n")
+    _w(scout / "pyproject.toml", "[project]\nname = \"scout\"\nversion = \"0.3.0\"\n")
+    _w(scout / "scout.py", "print('demo')\n")
+    beat(scout / "health.json", "0.3.0", 5.0, now)
+    _w(scout / "logs" / "scout.log", "".join(f"{(local - timedelta(minutes=30 * (5 - i))):%Y-%m-%d %H:%M:%S} INFO scout: {m}\n" for i, m in enumerate(
+        ["looked at 2 airports", "1 deal under $200", "looked at 2 airports", "nothing new", "looked at 2 airports", "2 deals under $200"])))
+    _w(root / "Bookshelf_v0.1.0" / "README.md", "# Bookshelf\nKeeps a reading list.\n")
+    _w(root / "Bookshelf_v0.1.0" / "bookshelf.py", "print('demo')\n")
     # Claudia's own records
     for d in proposals(now):
         _j(home / "proposals" / "queue" / f"{d['id']}.json", d)
@@ -346,6 +360,7 @@ class Engine:
         for name, (h, code, version, age) in AGENTS.items():
             if age is None:
                 beat((self.root / h if name in ("Meowth", "Claudia") else self.root / code) / "health.json", version or __version__, 2.0)
+        beat(self.root / "Scout" / "health.json", "0.3.0", 2.0)
         inbox.process(self.ctx, self.home, run_question=self._answer)
 
     def start(self) -> "Engine":

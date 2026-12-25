@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.5.0-public.1 | 2026-12-24 | A workshop for agents that are still being made. Package version: 4.5.0.
+  - Builder has a Workshop tab: every agent without an app of its own, found by itself. It shows whether the agent
+    runs, what it reports, the end of its log, and eight steps from a folder with code to a finished agent.
+  - "Let the builder finish it" starts a planning conversation with the missing steps already written down.
+  - Start and Stop use the agent's own start script and stop file. Before a start the window reminds you that some
+    agents may run on one computer only.
+  - Reads the same `shell.json` as the Shell page of the older desktop apps, whose work this takes over. A list
+    replaces the numbered bays, so nothing has to wait for a free one.
+  - A shell.json can not point outside its agent's folder, also not through a link, and values whose name sounds
+    like a key are not shown.
+  - New claudia/workshop.py; tests/unit/test_v450_workshop.py.
+
 - v4.4.0-public.1 | 2026-12-24 | Results you can see, and an early word when a change does harm. Package version: 4.4.0.
   - From the second day after a version is switched on, Claudia looks once a day. When it is clearly making its
     number worse she says so once, on Discord and under "Needs you". She changes nothing: going back is your

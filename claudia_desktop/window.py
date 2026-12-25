@@ -124,6 +124,7 @@ class Palette(QDialog):
         out += [Item("x1", "Request a change", "Describe it and Claudia builds it", data=a.request_change),
                 Item("x2", "Emergency stop", "Zapp and Meowth", data=lambda: a.pages["fleet"].stop_all()),
                 Item("x3", "Plan a new agent", "Builder", data=lambda: (a.go("builder"), a.pages["builder"].plan())),
+                Item("x7", "Workshop", "Agents that are still being made", data=lambda: a.go("builder", "workshop")),
                 Item("x4", "Check Claudia", "Tools", data=lambda: (a.go("tools"), a.pages["tools"]._check())),
                 Item("x5", "Light or dark", "This window", data=lambda: a.set_look(theme="light" if T.name == "dark" else "dark")),
                 Item("x6", "Keyboard shortcuts", "Help", data=a.shortcuts)]

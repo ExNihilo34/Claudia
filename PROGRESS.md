@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 6: 4.5.0, a workshop for agents in the making (2026-12-24)
+
+**Improvement.** The old Shell page showed developing agents; now each one gets eight plain steps to a finished agent,
+and the missing ones become the request to the builder. **Design.** Step ladder, one list instead of bays.
+**Checks (PASS).** tests/unit/test_v450_workshop.py, tests/desktop; dark and light at 1280x820.
+**UNTESTED.** Start on Windows (the demo and the tests never start a program).
+
 ## Run 5: 4.4.0, results you can see, sooner (2026-12-24)
 
 **Improvement.** A harmful change used to run for 7 days before anybody heard of it. Simulation (300 each): seen on

@@ -30,6 +30,7 @@ with private details removed. A public edition is named after the private versio
 | 4.2.0-public.1 | 2026-12-24 | What is new since you last looked, and a notification when something needs you, also from the tray. | 7 new tests: nothing new right after looking, no repeat within half an hour, first start is silent. |
 | 4.3.0-public.1 | 2026-12-24 | A question is sent with what it is about; the price of an answer is shown. | tools/answer_cost.py, 12 questions on the demo fleet: 72,891 to 24,567 characters in total (66% less); 18 new tests that the needed facts are still there. |
 | 4.4.0-public.1 | 2026-12-24 | A daily look warns early when a change clearly does harm; results come with a chart of the readings. | 8 new tests. Simulated, 300 changes per line: harm of about 40% seen on day 2 to 3 in 70% (6 readings a day) to 92% (12 a day); changes that did nothing raised a false alarm in 2.7%. |
+| 4.5.0-public.1 | 2026-12-24 | A workshop: agents still being made, what each one lacks, and the builder one click away. | 15 new tests, among them paths and links that try to leave the folder. |
 
 ## Next candidates (best first; re-ranked every week)
 
