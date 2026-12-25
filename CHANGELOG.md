@@ -1,5 +1,11 @@
 # Claudia changelog (code folder)
 
+- v4.38.0-public.1 | 2026-12-24 | Ask Claudia remembers the last thing you typed, and offers what is new about her. Package version: 4.38.0.
+  - Up arrow in an empty box brings back your last message, ready to change and send again, the way a chat usually works.
+    It leaves a box you have already started typing in alone.
+  - A new button, "What's new about you?", asks the same thing the window tells you by itself after an update.
+  - claudia_desktop/pages/ask.py, tests/desktop/test_window.py.
+
 - v4.37.0-public.1 | 2026-12-24 | Today's hour-by-hour bars join the other charts in answering the keyboard. Package version: 4.37.0.
   - On History, Today: Tab onto an agent's row and use the left and right arrow keys to go through when it should start,
     when it did, when it stopped, and when a new version began, the same words the mouse would show at that point.

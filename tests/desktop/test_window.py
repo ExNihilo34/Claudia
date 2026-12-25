@@ -317,3 +317,33 @@ def test_ideas_like_this_one_are_one_click_away_and_can_lead_the_list(window):
     assert page.list.model().index(0, 0).data().startswith("NineS")
     press(page, "Best first")
     assert page.best.text() == "Newest first"
+
+
+def test_up_arrow_in_an_empty_box_brings_back_the_last_message(window):
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtCore import QEvent
+    window.go("ask")
+    page = window.pages["ask"]
+    page.send("what is the fleet doing?")
+    until(lambda: not window.desk.busy())
+    assert page.box.toPlainText() == ""
+    up = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Up, Qt.KeyboardModifier.NoModifier)
+    assert page.eventFilter(page.box, up) is True
+    assert page.box.toPlainText() == "what is the fleet doing?"
+
+
+def test_up_arrow_with_words_already_typed_does_nothing_special(window):
+    window.go("ask")
+    page = window.pages["ask"]
+    page.box.setPlainText("already typing")
+    from PySide6.QtCore import Qt, QEvent
+    from PySide6.QtGui import QKeyEvent
+    up = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Up, Qt.KeyboardModifier.NoModifier)
+    assert page.eventFilter(page.box, up) is False
+    assert page.box.toPlainText() == "already typing"
+
+
+def test_a_button_offers_what_is_new(window):
+    from claudia_desktop.pages.ask import QUICK
+    assert any(cmd == "!whatsnew" for _, cmd in QUICK)

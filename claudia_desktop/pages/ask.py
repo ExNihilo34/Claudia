@@ -17,7 +17,8 @@ from ..widgets import Banner, Flow, Pane, Scroll, button, clear, column, label, 
 from . import Page
 
 QUICK = [("How is the fleet?", "!fleet"), ("What waits for me?", "!queue"), ("What have you spent?", "!usage"), ("Recent changes", "!changes"),
-         ("What keeps going wrong?", "!problems"), ("How is today going?", "!today"), ("How was the week?", "!week"), ("Are the backups good?", "!backups"), ("Everything you can do", "!help")]
+         ("What keeps going wrong?", "!problems"), ("How is today going?", "!today"), ("How was the week?", "!week"), ("Are the backups good?", "!backups"),
+         ("What's new about you?", "!whatsnew"), ("Everything you can do", "!help")]
 SHOWN = 120
 
 
@@ -96,7 +97,16 @@ class AskPage(Page):
             if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
                 self.send()
                 return True
+            if e.key() == Qt.Key.Key_Up and not self.box.toPlainText() and self._mine():
+                self.box.setPlainText(self._mine())
+                self.box.selectAll()
+                return True
         return super().eventFilter(obj, event)
+
+    def _mine(self) -> str:
+        """The owner's last message, to edit and send again. Empty when there is none yet."""
+        rows = [r for r in inbox.said(self.app.home, 40) if r.get("who") == "owner"]
+        return str(rows[-1]["text"]) if rows else ""
 
     def show_snapshot(self, s: Snapshot) -> None:
         self.state.setVisible(not s.claudia.ready)

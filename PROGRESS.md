@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 39: 4.38.0, Ask Claudia remembers the last message (2026-12-25)
+
+**Improvement.** Rephrasing a question a second time meant typing it again from nothing. Up arrow now does what most
+chats do. **Design.** One more button beside the others, nothing new to learn. **Checks (PASS).**
+tests/desktop/test_window.py.
+
 ## Run 38: 4.37.0, the last chart, by keyboard (2026-12-25)
 
 **Improvement.** The one chart left out of 4.36.0 was the hardest: a continuous day instead of separate parts. It now

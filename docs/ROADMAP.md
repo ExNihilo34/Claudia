@@ -63,6 +63,7 @@ with private details removed. A public edition is named after the private versio
 | 4.35.0-public.1 | 2026-12-24 | Hearing what a build step is for works from the keyboard too, not only by hovering with a mouse. | 2 new: arrow keys move the highlighted step and read its words, a plain progress row without words stays out of the way. |
 | 4.36.0-public.1 | 2026-12-24 | Every chart answers the keyboard too: arrow keys go through it, the same words a mouse would show. | 4 new: the seven-day strip, spending bars, and the before-and-after chart each answer arrow keys with the right words; an empty strip does nothing rather than crash. |
 | 4.37.0-public.1 | 2026-12-24 | Today's hour-by-hour bars answer the keyboard too, finishing the set started with a build's steps. | 1 new: today's bar stops at every start, stop and new version in order, each with its own words. |
+| 4.38.0-public.1 | 2026-12-24 | Up arrow in Ask Claudia brings back your last message, and a button asks what is new about her. | 3 new: Up arrow fills an empty box with the last message, it leaves a box alone that already has words in it, the new button is offered. |
 
 ## Next candidates (best first; re-ranked every week)
 

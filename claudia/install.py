@@ -309,6 +309,7 @@ UPDATE_SUMMARIES = {
     "4.35.0": "hearing what a build step is for now also works from the keyboard",
     "4.36.0": "every chart in the window can now also be explored with the keyboard",
     "4.37.0": "today's hour-by-hour picture can now also be explored with the keyboard",
+    "4.38.0": "Up arrow in Ask Claudia now brings back your last message",
 }
 
 
