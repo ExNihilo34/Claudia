@@ -81,7 +81,7 @@ class ToolsPage(Page):
             ("Start with Windows", [("on", "Start Claudia when I log on", "Adds a task to Windows Task Scheduler that starts her out of sight.", lambda: self._cli("install-startup", "Start Claudia whenever you log on?")),
                                     ("off", "Stop starting her by herself", "Removes that task. Claudia keeps running until you close her.", lambda: self._cli("uninstall-startup", "Remove the task?"))]),
             ("Folders", [("home", "Claudia's folder", "Settings, records and logs.", lambda: self.app.open_path(self.app.home)),
-                         ("backups", "Backups", "One zip for every version that was replaced.", lambda: self.app.open_path(self.app.reader.backups_dir())),
+                         ("backups", "Backups", "The versions that were kept, and whether each zip opens.", lambda: self.app.go("history", "backups")),
                          ("runs", "Build folders", "Everything each build wrote.", lambda: self.app.open_path(self.app.reader.runs_dir()))])):
             p = Pane(8, 18)
             p.lay.addWidget(label(title, "head"))

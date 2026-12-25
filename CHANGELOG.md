@@ -1,5 +1,18 @@
 # Claudia changelog (code folder)
 
+- v4.21.0-public.1 | 2026-12-24 | Backups you can trust. Package version: 4.21.0.
+  - History has a third part, "Backups": every version that was kept, whether its zip opens, and the room on the disk.
+    Every file in every zip is read against the checksum stored beside it, so a zip that was cut short or went bad shows
+    up now and not on the day it is needed. A zip that has not changed is read once.
+  - "Back up now" packs an agent's running version at any time. "Take a copy out" unpacks a kept version into a folder of
+    its own beside the zip, to look at or to copy files from. "Go back" is on the same line.
+  - Defect fixed: Claudia zipped the old version before a switch and never looked at the zip. Now she reads it back, and
+    when it does not open nothing is switched and no older backup is thrown out.
+  - Once a day she looks at all of them and says so when one is damaged or less than 5 GB is free.
+  - !backups [agent] and !backup <agent> (owner only); python -m claudia backups. Keys are never in a backup.
+  - Quiet buttons that cannot be pressed are grey again; they kept the colour of the ones that can.
+  - claudia/vault.py, tests/unit/test_v4210_backups.py, tests/desktop/test_backups_shown.py.
+
 - v4.20.0-public.1 | 2026-12-24 | Quiet hours, and settings that do what they say. Package version: 4.20.0.
   - Settings has "Quiet hours", drawn on a bar of the day. Between them Claudia collects her news and posts one message
     in the morning, with the time beside each line. An agent with real money going down or stopping, and a switch that

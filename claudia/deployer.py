@@ -484,6 +484,11 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
         stamp = _utc(result.started_at).strftime("%Y-%m-%d")
         zip_path = bdir / f"{entry.name}_v{result.old_version}_{_utc(result.started_at):%Y-%m-%d_%H%M%S}.zip"
         ops.guard.zip_folder(old_folder, zip_path)
+        if zip_path.is_file() and old_folder.is_dir():          # 4.21.0: never switch on the strength of a backup that does not open
+            from claudia import vault
+            wrong, files = vault.test(zip_path)
+            if wrong and (files or any(old_folder.iterdir())):
+                raise DeployError(f"The backup of {entry.name} v{result.old_version} is no good. {wrong} Nothing was switched.")
         result.backup = str(zip_path)
         result.events.append(f"backup {zip_path.name}")
         if bdir.is_dir():

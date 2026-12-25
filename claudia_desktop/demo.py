@@ -13,6 +13,7 @@ import os
 import shutil
 import tempfile
 import threading
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -317,6 +318,14 @@ def build(root: Path, now: datetime | None = None) -> Path:
                                               "ts": _iso(now - timedelta(days=days)), "ok": ok,
                                               **({} if ok else {"reason": "no heartbeat within 15 minutes"})})
     _j(home / "evolve" / "deploys.json", deploys)
+    for agent, version, days in (("Key", "2.1.0", 22), ("Key", "2.2.0", 3), ("NineS", "2.8.0", 27), ("NineS", "2.9.0", 14), ("NineS", "2.9.0", 11), ("Zapp", "6.0.0", 19), ("Cerberus", "1.4.0", 60)):
+        p = root / "backups" / agent / f"{agent}_v{version}_{now - timedelta(days=days):%Y-%m-%d_%H%M%S}.zip"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+            for name in ("README.md", "CHANGELOG.md", "app.py", "settings.example.json"):
+                z.writestr(name, f"{agent} {version}, made up for the demo\n" * 400)
+        if (agent, version) == ("NineS", "2.8.0"):                       # one that was cut short
+            p.write_bytes(p.read_bytes()[:-60])
     _w(home / "logs" / "usage.jsonl", "\n".join(json.dumps(
         {"ts": _iso(now - timedelta(hours=7 * i + 1)), "stage": ("answer", "triage", "scribe", "meeting")[i % 4], "model": "claude-sonnet-5-5",
          "input_tokens": 2100, "output_tokens": 260, "cost": round(0.006 + (i % 5) * 0.004, 4)}) for i in range(60, -1, -1)) + "\n")

@@ -24,6 +24,8 @@ HELP = """Commands (owner-only ones marked *):
 !changes [agent] - every change to the agents, wherever it was made (chats, Claude Code, apps, me)
 !problems [agent] - what keeps going wrong: the same problem in a log, counted over 7 days
 !week [1-4] - the last 7 days in one message, or the week that many weeks back
+!backups [agent] - the kept versions: whether each zip opens, and room on the disk
+!backup <agent>* - pack an agent's running version now
 !builds - the builder: recent builds and this week's spend
 !meeting [plans|memory] - the agents' meeting room: who is there, today's talk, plans, my notes (read-only)
 !estop zapp|meowth|all* - EMERGENCY STOP for the trading agents (stops only; sells nothing; works even when I'm frozen)
@@ -665,6 +667,40 @@ def _cmd_week(ctx: Context, args: str) -> str:
     return week.look([(a.name, {Path(a.home), Path(a.code)}) for a in agents], base, found, ctx.now(), int(word or 0)).text()
 
 
+def _backups(ctx: Context) -> tuple[list, Path]:
+    base = Path(ctx.settings.base_dir)
+    return _live_fleet(ctx), Path(getattr(ctx.settings, "backups_dir", None) or base.parent / "backups")
+
+
+def _cmd_backups(ctx: Context, args: str) -> str:
+    from . import vault
+    agents, folder = _backups(ctx)
+    rows, name = vault.everyone([(a.name, a.version) for a in agents], folder), args.strip()
+    if name:
+        rows = [r for r in rows if r[0].lower() == name.lower()]
+        if not rows:
+            return f"No agent named '{name}'. I can see: {', '.join(a.name for a in agents) or 'none'}."
+    return vault.text(vault.shelves(rows, folder), vault.room(folder), ctx.now(), name)
+
+
+def _cmd_backup(ctx: Context, args: str) -> str:
+    from . import fleet, vault
+    name = args.strip()
+    if not name:
+        return "Usage: !backup <agent>. `!backups` lists the ones there are."
+    agents, folder = _backups(ctx)
+    agent = fleet.find(agents, name)
+    if agent is None:
+        return f"No agent named '{name}'. I can see: {', '.join(a.name for a in agents) or 'none'}."
+    try:
+        got = vault.make(agent.name, agent.version, Path(agent.code), folder, ctx.guard, ctx.now())
+    except OSError as exc:
+        return f"No backup of {agent.name}: {exc.strerror or exc.__class__.__name__}. Nothing was changed."
+    if got is None:
+        return f"[DRY RUN] Would pack {agent.name} {agent.version}; nothing was written."
+    return f"Packed {agent.name} {agent.version}: {got.files} files, {vault.size_text(got.size)}, and it opens. Keys are left out. {got.path.name}"
+
+
 def _cmd_changes(ctx: Context, args: str) -> str:
     from . import changes, fleet
     agents = _live_fleet(ctx)
@@ -869,7 +905,7 @@ HANDLERS: dict[str, Callable[[Context, str], str]] = {
     "freeze": _cmd_freeze, "unfreeze": _cmd_unfreeze, "rollback": _cmd_rollback, "deploy": _cmd_deploy,
     "measure": _cmd_measure, "usage": _cmd_usage, "help": _cmd_help,
     "spend": _cmd_usage, "budgets": _cmd_usage,
-    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "week": _cmd_week, "builds": _cmd_builds, "estop": _cmd_estop,
+    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "week": _cmd_week, "backups": _cmd_backups, "backup": _cmd_backup, "builds": _cmd_builds, "estop": _cmd_estop,
     "meeting": _cmd_meeting,
     "settings": _cmd_settings, "mode": _cmd_mode, "edit": _cmd_edit,
     "topup": _cmd_topup, "package": _cmd_package, "resume": _cmd_resume,

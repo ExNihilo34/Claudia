@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 22: 4.21.0, backups you can trust (2026-12-24)
+
+**Defect.** The zip made before a switch was never read back. **Improvement.** Backups tab, back up now, take a copy out,
+daily look, room on the disk. **Design.** Headline, disk bar and one line per version. **Checks (PASS).**
+tests/unit/test_v4210_backups.py, tests/desktop/test_backups_shown.py.
+
 ## Run 21: 4.20.0, quiet hours, and settings that work (2026-12-24)
 
 **Defect.** Six fields in Settings were saved and never read. **Improvement.** Quiet hours. **Design.** A bar of the day

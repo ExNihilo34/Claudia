@@ -46,6 +46,7 @@ with private details removed. A public edition is named after the private versio
 | 4.18.0-public.1 | 2026-12-24 | After a fix goes live its problem is counted again, so "did it work?" has an answer. | 15 new tests, among them: an agent that was switched off has not been cured. |
 | 4.19.0-public.1 | 2026-12-24 | Builds and switches that a restart cut off are settled at the next start, their cost counted. | 12 new tests for builds and switches that a restart cut off. |
 | 4.20.0-public.1 | 2026-12-24 | Quiet hours with one message in the morning; six settings that had no effect now work. | 21 new tests for quiet hours and for the settings that had no effect. |
+| 4.21.0-public.1 | 2026-12-24 | Backups: each zip is read to the end, before a switch and once a day; back up now, take a copy out. | 17 new tests for the backups: cut, flipped, empty and unsafe zips, a full disk, and a switch that stops. |
 
 ## Next candidates (best first; re-ranked every week)
 

@@ -37,16 +37,16 @@ _EPS = 1e-9
 # 3.0.0: fleet/changes/builds only read. estop is not read-only, but it can only make a trading agent stop,
 # so a freeze or a STOP file (which exist to prevent actions) must never block it.
 READ_ONLY_ACTIONS = frozenset({"queue", "status", "why", "usage", "help", "chat", "doctor", "freeze",
-                               "fleet", "changes", "problems", "week", "builds", "estop", "meeting"})
+                               "fleet", "changes", "problems", "week", "builds", "estop", "meeting", "backups"})
 # Unfreezing must be possible while frozen, but never while a STOP file exists.
-FROZEN_ALLOWED = READ_ONLY_ACTIONS | {"unfreeze"}
+FROZEN_ALLOWED = READ_ONLY_ACTIONS | {"unfreeze", "backup"}
 
 # Actions that use Claudia's own model and therefore pause when the monthly model cap is reached.
 MODEL_ACTIONS = frozenset({"chat", "scribe", "triage", "ask", "question"})
 # The owner's controls that must keep working at the model cap (R16 and the failure handling list).
 MODEL_CAP_EXEMPT = frozenset({"status", "freeze", "unfreeze", "rollback", "topup", "package", "approve",
                               "reject", "resume", "usage", "budgets", "spend", "help", "doctor", "fleet",
-                              "changes", "problems", "week", "builds", "estop", "queue", "why", "settings", "mode"})
+                              "changes", "problems", "week", "backups", "backup", "builds", "estop", "queue", "why", "settings", "mode"})
 
 
 class LimitError(Exception):

@@ -126,6 +126,8 @@ def _build_parser() -> argparse.ArgumentParser:
     c.add_argument("agent", nargs="?", default="", metavar="weeks back", help="0 to 4")
     c = sub.add_parser("problems", help="what keeps going wrong, counted from the agents' logs (read-only)")
     c.add_argument("agent", nargs="?", default="")
+    c = sub.add_parser("backups", help="the kept versions, whether each zip opens, and room on the disk (read-only)")
+    c.add_argument("agent", nargs="?", default="")
     sub.add_parser("builds", help="the builder's recent builds and weekly spend (read-only)")
     cp = sub.add_parser("compare", help="what a new version folder changes against an old one (read-only)")
     cp.add_argument("old")
@@ -173,7 +175,7 @@ def _run(args: argparse.Namespace, settings) -> int:
         print(uninstall_startup())
         return 0
 
-    if cmd in ("fleet", "changes", "problems", "week", "builds", "estop"):
+    if cmd in ("fleet", "changes", "problems", "week", "backups", "builds", "estop"):
         # These need no Discord and no keys: they read the agents' own files (estop writes one stop file).
         from types import SimpleNamespace
 

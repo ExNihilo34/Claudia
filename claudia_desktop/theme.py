@@ -142,6 +142,7 @@ QPushButton[kind="stop"]:hover {{ border-color: {c['text']}; }} QPushButton[kind
 QPushButton[kind="quiet"] {{ background: transparent; border-color: transparent; color: {c['accent']}; padding: {x(6)}px {x(8)}px; text-align: left; }}
 QPushButton[kind="quiet"]:hover {{ background: {c['surface2']}; }}
 QPushButton[kind="quiet"]:focus {{ border: 2px solid {c['focus']}; padding: {x(6) - 1}px {x(8) - 1}px; }}
+QPushButton[kind="quiet"]:disabled {{ color: {c['muted']}; border-color: transparent; }}
 QPushButton[kind="chip"] {{ border-radius: {x(12)}px; padding: {x(4)}px {x(12)}px; background: transparent; }}
 QPushButton[kind="chip"]:checked {{ background: {c['select']}; border-color: {c['accent']}; color: {c['text']}; }}
 QPushButton[kind="chip"]:focus {{ border: 2px solid {c['focus']}; padding: {x(4) - 1}px {x(12) - 1}px; }}

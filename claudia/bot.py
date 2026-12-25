@@ -182,6 +182,18 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
         except Exception:  # noqa: BLE001
             log.exception("graduation promotion failed")
 
+    if ctx.state.due("backups", now, 24):         # 4.21.0: does every backup open, is there room for the next
+        try:
+            from . import vault
+            from .commands import _backups
+            agents, folder = _backups(ctx)
+            for key, text in vault.tick(vault.everyone([(a.name, a.version) for a in agents], folder), folder, now):
+                ctx.say(text, key=key)
+            ctx.state.mark_run("backups", now)
+            ctx.state.save()
+        except Exception:  # noqa: BLE001
+            log.exception("looking at the backups failed")
+
     if ctx.state.due("reminder", now, float(getattr(settings, "reminder_hours", None) or 24)):
         try:
             text = reminder_text(ctx.store)

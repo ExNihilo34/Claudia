@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import aftercare, builds, changes, emergency, fleet, inbox, link, quiet, telemetry, uptime
+from claudia import aftercare, builds, changes, emergency, fleet, inbox, link, quiet, telemetry, uptime, vault
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -156,6 +156,7 @@ class Snapshot:
     writer: str = "claude"                                  # who writes Claudia's words: "claude" or "oracle"
     care: dict[str, aftercare.Care] = field(default_factory=dict)       # agents in the first days of a new version
     uptime: dict[str, list] = field(default_factory=dict)   # agent name -> what it did over the last 7 days
+    space: tuple[int, int] | None = None                    # (free, total) bytes on the disk with the backups
     problems: list[str] = field(default_factory=list)       # files that could not be read, in plain words
 
     def card(self, name: str) -> dict | None:
@@ -271,6 +272,7 @@ class Reader:
         s.summary = part("the change history", lambda: changes.summary(shown, now=now), {})
         s.proposals = part("the proposals", self._proposals, [])
         s.problems += self.hurt[:5]
+        s.space = part("the room on the disk", lambda: vault.room(self.backups_dir()), None)
         s.deploys = part("the deploy record", lambda: self.cached("deploys", [home / "evolve" / "deploys.json"], self._deploys), [])
         cfg = part("claudia.toml", lambda: self.cached("cfg", [home / "config" / "claudia.toml"], self._limits), {})
         s.month_cap, s.evolve_cap, s.job_cap = cfg.get("month"), cfg.get("week"), cfg.get("job")
@@ -355,6 +357,8 @@ def attention(s: Snapshot) -> list[Attention]:
                              if s.claudia.frozen else "A STOP file is in her folder. Remove it to let her work again.", "warn"))
     if s.claudia.discord:
         out.append(Attention("claudia", "Claudia", "Claudia has no line to Discord", f"{s.claudia.discord} Everything in this window works.", "warn"))
+    if vault.tight(s.space):
+        out.append(Attention("claudia", "Claudia", "The disk is nearly full", f"{vault.size_text(s.space[0])} free where the backups are. A backup, a build or a log may stop fitting.", "warn"))
     for c in s.cards:
         if c["name"] == "Claudia":
             continue
