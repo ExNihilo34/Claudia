@@ -9,7 +9,7 @@ QUESTIONS = {"fleet": "How is the fleet?", "queue": "What waits for me?", "usage
              "changes": "Recent changes", "problems": "What keeps going wrong?", "today": "How is today going?", "week": "How was the week?",
              "backups": "Are the backups good?", "whatsnew": "What's new about you?", "help": "Everything you can do", "builds": "Recent builds", "note": "Your notes",
              "status": "How are you?", "settings": "What are the settings?", "freeze": "Pause new work", "unfreeze": "Resume work"}
-ABOUT = {"fleet": "How is {}?", "changes": "Recent changes to {}", "problems": "What keeps going wrong with {}?", "restart": "Restart {}", "backup": "Back up {}",
+ABOUT = {"fleet": "How is {}?", "changes": "Recent changes to {}", "find": "Find: {}", "problems": "What keeps going wrong with {}?", "restart": "Restart {}", "backup": "Back up {}",
          "settings": "What are the settings of {}?", "estop": "Emergency stop: {}"}
 DECISIONS = {"approve": "Approve", "reject": "Reject", "deploy": "Switch on", "resume": "Resume the build", "measure": "Measure", "why": "Why this tier?",
              "topup": "Add budget", "package": "Package for an assistant", "edit": "Edit", "mode": "Choose models", "diff": "What would change?"}

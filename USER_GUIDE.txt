@@ -1,4 +1,4 @@
-CLAUDIA 4.59.0 - USER GUIDE (plain language)
+CLAUDIA 4.60.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -38,7 +38,7 @@ THE WINDOW (new in 4.0.0)
   Settings   Limits, models, reminders and keys, in plain words. A change is tested before it is saved and the
              old settings are zipped first (backups\Claudia\settings). Restart Claudia to use new settings.
 
-  Keyboard: Ctrl+K goes anywhere, Ctrl+1 to Ctrl+9 the pages, Ctrl+N request a change, Ctrl+F search,
+  Keyboard: Ctrl+K goes anywhere and finds what happened, Ctrl+1 to Ctrl+9 the pages, Ctrl+N request a change, Ctrl+F search,
   Ctrl+Shift+S emergency stop, Ctrl++ and Ctrl+- text size, F5 read again, F1 shows this list.
   If Claudia is not running the buttons are grey and say why. A click she does not pick up within 25 seconds is
   taken back, so nothing happens later by surprise.
@@ -63,6 +63,7 @@ DISCORD (#claudia)
   !week [1-4]       the last week in one message, or an earlier one
   !backups [agent]  the kept versions, and whether each one still opens
   !backup <agent>   pack an agent's running version now
+  !find <words>     everything that holds these words: versions, ideas, what was said, notes
   !note <agent> ..  what Claudia should keep in mind about an agent (- takes it away)
   !builds           the builder: spend this week and recent builds
   !meeting          the agents' meeting room: who is there and today's talk (also: !meeting plans,
@@ -85,6 +86,10 @@ SINCE YOU LAST LOOKED (new in 4.2.0)
 THE SMALL WINDOW (new in 4.58.0)
   Ctrl+M, or "Small window" on the Fleet page: every agent at a glance, on top of whatever you work in. "As a strip" lays it
   along the edge of a wide screen. Drag it anywhere; it stays there and is back the next time. A click on an agent opens it.
+
+FIND WHAT HAPPENED (new in 4.60.0)
+  Ctrl+K, then any words: every version of every agent, every idea and how it ended, everything you and Claudia said, and your
+  notes, newest first. Enter opens it where it stands. In Discord: !find <words>. Nothing is sent to an AI model for this.
 
 YOUR NOTES ABOUT AN AGENT (new in 4.57.0)
   Fleet page, "Add a note…": what Claudia should keep in mind, such as "Nothing new for Key before January". The note goes along

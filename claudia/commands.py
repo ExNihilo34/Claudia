@@ -28,6 +28,7 @@ HELP = """Commands (owner-only ones marked *):
 !backups [agent] - the kept versions: whether each zip opens, and room on the disk
 !backup <agent>* - pack an agent's running version now
 !note <agent> [words | -]* - what I should keep in mind about an agent (- takes it away)
+!find <words>* - everything that holds these words: versions, ideas, what was said, notes
 !builds - the builder: recent builds and this week's spend
 !meeting [plans|memory] - the agents' meeting room: who is there, today's talk, plans, my notes (read-only)
 !estop zapp|meowth|all* - EMERGENCY STOP for the trading agents (stops only; sells nothing; works even when I'm frozen)
@@ -777,6 +778,21 @@ def _cmd_note(ctx: Context, args: str) -> str:
     return f"The note about {agent.name} is gone." if gone else f"I keep that in mind about {agent.name}: with every answer, every idea I score and every change I build for it."
 
 
+def _cmd_find(ctx: Context, args: str) -> str:
+    """4.60.0: what was that again? Reads what is on this computer, asks no model."""
+    from . import changes, find, inbox, ownernote
+    words = " ".join(args.split())
+    if len(words) < 2:
+        return "Say what to look for, such as `!find shopping list`."
+    agents, base = _live_fleet(ctx), Path(ctx.settings.base_dir)
+    made = changes.collect(agents, base.parent, base, backups_dir=getattr(ctx.settings, "backups_dir", None))
+    said = inbox.everything(base)
+    if said and said[-1].get("who") == "owner" and words.lower() in str(said[-1].get("text")).lower():
+        said = said[:-1]                                    # this very question
+    ideas = [p.to_dict() for p in ctx.store.all()]
+    return find.discord_text(find.gather(made, ideas, said, ownernote.everyone(base, [a.name for a in agents])), words)
+
+
 def _cmd_changes(ctx: Context, args: str) -> str:
     from . import changes, fleet
     agents = _live_fleet(ctx)
@@ -1002,7 +1018,7 @@ HANDLERS: dict[str, Callable[[Context, str], str]] = {
     "freeze": _cmd_freeze, "unfreeze": _cmd_unfreeze, "rollback": _cmd_rollback, "deploy": _cmd_deploy,
     "measure": _cmd_measure, "usage": _cmd_usage, "help": _cmd_help,
     "spend": _cmd_usage, "budgets": _cmd_usage,
-    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "today": _cmd_today, "week": _cmd_week, "backups": _cmd_backups, "backup": _cmd_backup, "note": _cmd_note, "builds": _cmd_builds, "estop": _cmd_estop,
+    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "today": _cmd_today, "week": _cmd_week, "backups": _cmd_backups, "backup": _cmd_backup, "note": _cmd_note, "find": _cmd_find, "builds": _cmd_builds, "estop": _cmd_estop,
     "meeting": _cmd_meeting,
     "settings": _cmd_settings, "mode": _cmd_mode, "edit": _cmd_edit,
     "topup": _cmd_topup, "package": _cmd_package, "resume": _cmd_resume,

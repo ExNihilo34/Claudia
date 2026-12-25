@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -51,11 +52,23 @@ class UsageRecord:
 
     @classmethod
     def from_json(cls, line: str) -> "UsageRecord":
+        """One line of the record. ValueError for anything that is no such line: a cost that is no number must never
+        make its way into a sum that a limit is compared with."""
         d = json.loads(line)
-        return cls(ts=d["ts"], run_id=d.get("run_id", ""), stage=d.get("stage", ""),
-                   role=d.get("role", ""), provider=d.get("provider", ""), model=d["model"],
-                   usage=Usage.from_dict(d), cost_usd=float(d.get("cost_usd", 0.0)),
-                   mock=bool(d.get("mock", False)), truncated=bool(d.get("truncated", False)))
+        try:
+            cost, model, ts = float(d.get("cost_usd", 0.0)), d["model"], d["ts"]
+            datetime.fromisoformat(ts)
+            if not (math.isfinite(cost) and cost >= 0 and isinstance(model, str) and model):
+                raise ValueError("not a cost of a model")
+            used = Usage.from_dict(d)
+            if not all(0 <= n < 10 ** 12 for n in used.to_dict().values()):
+                raise ValueError("not a number of tokens")
+            return cls(ts=ts, run_id=str(d.get("run_id") or ""), stage=str(d.get("stage") or ""),
+                       role=str(d.get("role") or ""), provider=str(d.get("provider") or ""), model=model,
+                       usage=used, cost_usd=cost,
+                       mock=bool(d.get("mock", False)), truncated=bool(d.get("truncated", False)))
+        except (AttributeError, KeyError, OverflowError, TypeError) as exc:
+            raise ValueError(f"not a line of the record: {type(exc).__name__}") from None
 
 
 class UsageTracker:
@@ -73,21 +86,27 @@ class UsageTracker:
         self._clock = clock
         self._lock = threading.Lock()
         self._reserved: dict[str, float] = {}
+        self.lost = 0                       # lines of the record that could not be read the last time, so their cost is missing
+        self.read = 0
         self.file.parent.mkdir(parents=True, exist_ok=True)
 
     def records(self, since: datetime | None = None) -> list[UsageRecord]:
         if not self.file.exists():
             return []
-        out = []
-        for line in self.file.read_text(encoding="utf-8").splitlines():
+        out, lost, read = [], 0, 0
+        for line in self.file.read_text(encoding="utf-8", errors="replace").splitlines():
             if not line.strip():
                 continue
             try:
                 rec = UsageRecord.from_json(line)
-            except (json.JSONDecodeError, KeyError, ValueError):
+            except ValueError:
+                lost += 1
                 continue
-            if since is None or datetime.fromisoformat(rec.ts) >= since:
+            read += 1
+            when = datetime.fromisoformat(rec.ts)
+            if since is None or (when.astimezone().replace(tzinfo=None) if when.tzinfo and not since.tzinfo else when) >= since:
                 out.append(rec)
+        self.lost, self.read = lost, read
         return out
 
     def current_week_start(self) -> datetime:
@@ -115,6 +134,11 @@ class UsageTracker:
             return
         with self._lock:
             spent = self.week_spend().get(model, 0.0) + self._reserved.get(model, 0.0)
+            if self.lost > max(2, self.read):               # a line cut off by a crash is normal; this is not
+                raise WeeklyLimitExceeded(
+                    f"{model}: most of the record of what was spent cannot be read ({self.file}), so the weekly limit cannot be "
+                    f"kept. Rename that file to start a new record; its costs of this week are then no longer counted."
+                )
             if spent + projected_usd > limit:
                 raise WeeklyLimitExceeded(
                     f"{model}: ${spent:.2f} spent (or in flight) this week of ${limit:.2f} weekly limit; "

@@ -212,6 +212,15 @@ class HistoryPage(Page):
             self.tabs.setCurrentIndex(TABS[key])
             return
         self.tabs.setCurrentIndex(CHANGES)
+        if key[:2] in ("c:", "d:"):                         # one single change
+            for box in (self.agent, self.kind):
+                box.setCurrentIndex(0)
+            self.search.clear()
+            if self.list.pick(key):
+                self.list.scrollTo(self.list.currentIndex(), self.list.ScrollHint.PositionAtCenter)
+                self.md.show_detail()
+            self.list.setFocus()
+            return
         i = self.agent.findData(key)
         if i >= 0:
             self.search.clear()

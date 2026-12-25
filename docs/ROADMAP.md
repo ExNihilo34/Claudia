@@ -85,6 +85,7 @@ with private details removed. A public edition is named after the private versio
 | 4.57.0-public.1 | 2026-12-24 | What the owner wants kept in mind about an agent goes along with every answer, score and build about it. | 9 new: written, read and taken away, no key and no way out of the folder, owner only, scoring, the card, the build and its rules, the help file, the page. |
 | 4.58.0-public.1 | 2026-12-24 | A small window, always on top, as a list or a strip: every agent at a glance while working in something else. | 5 new: worst first and in words, clicks lead to the big window, the strip and its place, a new look, there again next time and closed by Esc. |
 | 4.59.0-public.1 | 2026-12-24 | Every page fits the smallest window with words of any size, and problems are said without program names. | 7 new: every page, tab and opened detail measured at three sizes of words, the smallest window, a problem in plain words. |
+| 4.60.0-public.1 | 2026-12-24 | Ctrl+K finds any version, idea, message or note by a word of it, and opens it where it stands. Damaged build records hide nothing else and never switch a limit off. | 38 new: every kind found and opened, words only in the small print, long texts cut between words, owner only, twenty kinds of damaged cost lines, damaged plans, a record that is mostly gone. |
 
 ## Next candidates (best first; re-ranked every week)
 

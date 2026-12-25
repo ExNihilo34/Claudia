@@ -13,12 +13,12 @@ import json
 import os
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import aftercare, builds, changes, emergency, files, fleet, inbox, link, one, ownernote, quiet, restarts, telemetry, uptime, vault
+from claudia import aftercare, builds, changes, emergency, files, find, fleet, inbox, link, one, ownernote, quiet, restarts, telemetry, uptime, vault
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -471,6 +471,19 @@ class News:
 
 def _mark(change: changes.Change) -> str:
     return hashlib.sha256(change.key.encode("utf-8")).hexdigest()[:12]
+
+
+def past(s: Snapshot, home: Path) -> list[find.Past]:
+    """Everything that happened, to look through; `place` says where the window shows it."""
+    keys = {(d["agent"], parse_ts(d.get("ts"))): f"d:{d['agent']}:{d['ts']}" for d in s.deploys if d.get("ts")}
+    rows = find.gather([c for c in s.changes if c.kind != "measurement"], s.proposals, inbox.everything(home), ownernote.everyone(home, [c["name"] for c in s.cards]))
+    switched = {c.key: keys.get((c.agent, c.when), "") for c in s.changes if c.kind == "deploy"}
+    return [replace(x, key=switched.get(x.key) or f"c:{x.key}") if x.kind == "change" else x for x in rows]
+
+
+def place(x: find.Past) -> tuple[str, str]:
+    """(page, item) that shows it. Something said has no item: the conversation is searched for the words."""
+    return {"change": "history", "proposal": "proposals", "note": "fleet"}.get(x.kind, "ask"), x.key
 
 
 def seen_now(s: Snapshot) -> dict:

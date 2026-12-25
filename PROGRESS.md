@@ -2,6 +2,14 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 61: 4.60.0, find what happened (2026-12-24)
+
+**Seen** by damaging the builder's files 834 times: one bad line in its cost record broke the whole Builder page, and a cost
+that is no number would have passed the weekly limit. **Design.** Ctrl+K has headings, marks the words and shows the piece of text
+around them. **Improvement.** Versions, ideas, the conversation and notes are searched together. **Checks (PASS).** 38 new tests;
+535 more damaged rounds without an error; 26,148 things gathered in 650 ms (median of 7, 554 to 823) in the background and searched
+in 106 ms (101 to 114); looked at in dark, light and contrast.
+
 ## Run 60: 4.59.0, nothing cut off (2026-12-24)
 
 **Seen** by measuring every page at 640 pixels: seven places needed more width than they had. **Design.** Tools wrap, words stand

@@ -258,13 +258,14 @@ class BuilderService:
             for f in sorted(d.glob("*.json"), reverse=True):
                 try:
                     data = json.loads(f.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
+                except (OSError, ValueError):
                     continue
-                spec = data.get("spec", data) if isinstance(data, dict) else {}
-                out.append({"path": str(f), "file": f.name, "name": spec.get("name", ""), "version": spec.get("version", ""),
-                            "summary": spec.get("summary", ""), "tier": spec.get("side_effect_tier", 0),
-                            "requirements": len(spec.get("requirements") or []),
-                            "attachments": (data.get("attachments") or {}).get("paths", []) if isinstance(data, dict) else []})
+                spec = data.get("spec", data) if isinstance(data, dict) else None
+                if not isinstance(spec, dict):
+                    continue                            # no plan: it must not hide the others
+                with_it = data.get("attachments")
+                paths = with_it.get("paths") if isinstance(with_it, dict) else []
+                out.append({**self._spec_row(f, spec), "attachments": [str(p) for p in paths] if isinstance(paths, list) else []})
         from triumvirate.improve import benchmarks_dir
         bench = benchmarks_dir(cfg.app_root)
         pilots = []
@@ -272,12 +273,17 @@ class BuilderService:
             for f in sorted(bench.glob("*.json")):
                 try:
                     spec = json.loads(f.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
+                except (OSError, ValueError):
                     continue
-                pilots.append({"path": str(f), "file": f.name, "name": spec.get("name", ""), "version": spec.get("version", ""),
-                               "summary": spec.get("summary", ""), "tier": spec.get("side_effect_tier", 0),
-                               "requirements": len(spec.get("requirements") or []), "pilot": f.name.startswith("pilot")})
+                if isinstance(spec, dict):
+                    pilots.append({**self._spec_row(f, spec), "pilot": f.name.startswith("pilot")})
         return {"specs": out, "benchmarks": pilots}
+
+    @staticmethod
+    def _spec_row(f: Path, spec: dict) -> dict:
+        needs, tier = spec.get("requirements"), spec.get("side_effect_tier")
+        return {"path": str(f), "file": f.name, "name": str(spec.get("name") or ""), "version": str(spec.get("version") or ""),
+                "summary": str(spec.get("summary") or ""), "tier": tier if isinstance(tier, int) else 0, "requirements": len(needs) if isinstance(needs, list) else 0}
 
     def estimate(self, spec_path: str, provider_mode: str | None = None) -> dict:
         """What building this specification should cost, in the provider mode the build would really use."""
@@ -296,7 +302,10 @@ class BuilderService:
             raise ServiceError(f"could not read the specification: {exc}") from exc
         mode = _resolve_mode(cfg, provider_mode, _spec_file_mode(p))
         cfg = _apply_mode(cfg, mode)
-        est = estimate_build(spec, cfg, PriceBook(cfg.pricing))
+        try:
+            est = estimate_build(spec, cfg, PriceBook(cfg.pricing))
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ServiceError("this plan is damaged, so no price can be given for it; plan the agent again") from exc
         tracker = usage_tracker(cfg)
         cap = float(cfg.get("budget", "max_usd_per_run", 15.0))
         payload = estimate_payload(est, conversation_usd=0.0, run_budget=cap, tracker=tracker)

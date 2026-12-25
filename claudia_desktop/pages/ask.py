@@ -295,6 +295,11 @@ class AskPage(Page):
         self.box.selectAll()
         self.box.setFocus()
 
+    def look_for(self, words: str) -> None:
+        """What was said with these words."""
+        self.search.setText(words)
+        self.search.setFocus()
+
     def find(self) -> None:
         self.search.setFocus()
         self.search.selectAll()

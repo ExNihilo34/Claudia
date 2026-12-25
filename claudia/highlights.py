@@ -41,7 +41,7 @@ ALL = (
     Highlight("4.53.0", "tools", "Is this computer ready?",
               "Tools, \"Check this computer\": what is in Claudia's way, from full disks to messages Windows holds back. It changes nothing.", "tools"),
     Highlight("4.0.0", "keys", "Everything from the keyboard",
-              "Ctrl+K goes anywhere: a page, an agent, a proposal or a single setting. F1 lists the rest.", "", "shortcuts"),
+              "Ctrl+K goes anywhere, and finds what happened by any word of it: a version, an idea, something said. F1 lists the rest.", "", "shortcuts"),
 )
 
 

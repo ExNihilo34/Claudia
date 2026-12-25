@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import shiboken6
@@ -12,7 +13,7 @@ from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QDesktopSer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLineEdit, QMainWindow,
                                QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget)
 
-from claudia import __version__
+from claudia import __version__, find
 
 from . import core, theme
 from .icons import app_icon
@@ -63,6 +64,7 @@ class _Pages(dict):
     def built(self):
         """Only the pages that exist already: nothing is built just to look through them."""
         return dict.values(self)
+SORTS = {"change": "Change", "proposal": "Idea", "said": "Said", "note": "Note"}
 REFRESH_MS = 5000
 HOLD_MS = 6000               # how long a rejection can be taken back before it is sent
 
@@ -118,7 +120,7 @@ class Toast(QFrame):
 
 
 class Palette(QDialog):
-    """Ctrl+K: go anywhere, do anything, by typing part of its name."""
+    """Ctrl+K: go anywhere, do anything, and find anything that happened, by typing a word of it."""
 
     def __init__(self, app: "Window"):
         super().__init__(app)
@@ -128,8 +130,9 @@ class Palette(QDialog):
         self.app = app
         lay = column(self, 8, 12)
         self.box = QLineEdit()
-        self.box.setPlaceholderText("Go to a page, an agent or a proposal, or do something")
-        self.box.setAccessibleName("Go to")
+        self.box.setPlaceholderText("Go to a page or an agent, do something, or find what happened")
+        self.box.setAccessibleName("Go to, or find")
+        self.box.setMaxLength(200)
         self.list = RowList("Results", lines=1)
         self.none = label("Nothing matches.", "muted")
         lay.addWidget(self.box)
@@ -137,11 +140,17 @@ class Palette(QDialog):
         lay.addWidget(self.list, 1)
         self.setStyleSheet(f"QDialog {{ background: {T.c['surface']}; border: 1px solid {T.c['control']}; }}")
         self.all = self._everything()
-        self.box.textChanged.connect(self._filter)
+        self.past: list[find.Past] | None = None            # read in the background; the pages are there at once
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(lambda: self._filter(self.box.text()))
+        snap, home = app.snap, app.home
+        app.worker.run(f"past{id(self)}", lambda: core.past(snap, home), self._read, self._not_read)
+        self.box.textChanged.connect(lambda t: self.timer.start(90) if len(self.past or ()) > 5000 else self._filter(t))
         self.box.returnPressed.connect(self._go)
         self.list.opened.connect(lambda _: self._go())
         self.box.installEventFilter(self)
-        self.resize(T.px(560), T.px(420))
+        self.resize(min(T.px(680), app.width() - T.px(40)), min(T.px(560), app.height() - T.px(120)))
         self.move(app.mapToGlobal(app.rect().center()).x() - self.width() // 2, app.mapToGlobal(app.rect().topLeft()).y() + T.px(90))
         self._filter("")
 
@@ -176,17 +185,47 @@ class Palette(QDialog):
         out += [Item("s" + f.where, f.label, f"Setting, {title}", data=lambda w=f.where: a.go("settings", w)) for title, _words, fields in GROUPS for f in fields]
         out += [Item("h" + c["name"], f"{c['name']} help file", "To give to Claude", data=lambda n=c["name"]: a.help_file(n)) for c in s.cards]
         out += [Item("l" + c["name"], f"{c['name']} log", "Logs", data=lambda n=c["name"]: a.go("logs", n)) for c in s.cards]
-        out += [Item("q" + p["id"], f"{p.get('target_agent')}: {p.get('change')}", core.STATUS_WORDS.get(p.get("status"), ""), data=lambda i=p["id"]: a.go("proposals", i)) for p in s.proposals[:200]]
         return out
 
+    def _read(self, past: list[find.Past]) -> None:
+        if shiboken6.isValid(self):
+            self.past = past
+            self._filter(self.box.text())
+
+    def _not_read(self, _e: Exception) -> None:
+        if shiboken6.isValid(self):
+            self.past = []
+            self._filter(self.box.text())
+
     def _filter(self, text: str) -> None:
-        words = text.lower().split()
+        words = find.split(text)
         rows = [it for it in self.all if all(w in f"{it.title} {it.detail}".lower() for w in words)]
         rows.sort(key=lambda it: 0 if not words or it.title.lower().startswith(words[0]) else 1)
-        self.list.show_items(rows[:40])
+        looks = len("".join(words)) > 1                       # one letter is in everything
+        got = find.look(self.past or (), text) if looks else []
+        if got:
+            rows = rows[:8]
+        if words and rows:
+            rows[0] = replace(rows[0], above="Go to")
+        there = len(rows)
+        for i, x in enumerate(got[:60]):
+            many = f"{len(got):,}" + (", the newest 60 shown" if len(got) > 60 else "")
+            rows.append(Item(f"f{i}{x.kind}{x.key}", x.title, x.shown(words), ", ".join(p for p in (SORTS[x.kind], core.local(x.when, "%b %d") if x.when else "") if p),
+                             above="" if i else f"What happened ({many})", marks=tuple(words), data=lambda x=x: self._open(x, text)))
+        if looks and len(text.strip()) > 2:
+            said = " ".join(text.split())
+            rows.append(Item("ask", f"Ask Claudia: “{said}”", "Puts it in the question box, where you send it", above="Not what you meant?", data=lambda: self.app.go("ask", said)))
+        self.list.show_items(rows[:140])
         if rows:
             self.list.setCurrentIndex(self.list.items.index(0))
-        self.none.setVisible(not rows)
+        self.none.setText("Looking…" if looks and self.past is None else "Nothing here holds these words.")
+        self.none.setVisible(not there and not got)
+
+    def _open(self, x: find.Past, text: str) -> None:
+        page, item = core.place(x)
+        self.app.go(page, item)
+        if page == "ask":
+            self.app.pages["ask"].look_for(" ".join(text.split()))
 
     def _go(self) -> None:
         it = self.list.current()
@@ -377,7 +416,7 @@ class Window(QMainWindow):
     def shortcuts(self) -> None:
         from .widgets import Facts
         s = Sheet(self, "Keyboard shortcuts", ok="Close", cancel="")
-        s.body.addWidget(Facts([("Go anywhere", "Ctrl+K"), ("Pages", "Ctrl+1 to Ctrl+9"), ("Search this page", "Ctrl+F"), ("Next and last trouble in a log", "F3, Shift+F3"), ("Request a change", "Ctrl+N"),
+        s.body.addWidget(Facts([("Go anywhere, find anything", "Ctrl+K"), ("Pages", "Ctrl+1 to Ctrl+9"), ("Search this page", "Ctrl+F"), ("Next and last trouble in a log", "F3, Shift+F3"), ("Request a change", "Ctrl+N"),
                                 ("The next thing that needs you", "Ctrl+J"),
                                 ("The small window, always on top", "Ctrl+M"),
                                 ("Emergency stop", "Ctrl+Shift+S"), ("Take back a rejection", "Ctrl+Z"), ("Read everything again", "F5"), ("Larger, smaller, normal text", "Ctrl++  Ctrl+-  Ctrl+0"),

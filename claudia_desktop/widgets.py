@@ -441,6 +441,8 @@ class Item:
     tone: str = ""                 # status shape in front; "" = none
     say: str = ""                  # what a screen reader says after the title
     data: Any = field(default=None, compare=False)
+    above: str = ""                # a heading over this row, where a new part of the list begins
+    marks: tuple[str, ...] = ()    # words to make stand out, in small letters
 
 
 class Items(QAbstractListModel):
@@ -458,7 +460,7 @@ class Items(QAbstractListModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return it.title
         if role == Qt.ItemDataRole.AccessibleTextRole:
-            return ". ".join(x for x in (it.title, it.side, it.say, it.detail) if x)
+            return ". ".join(x for x in (it.above, it.title, it.side, it.say, it.detail) if x)
         if role == Qt.ItemDataRole.UserRole:
             return it
         if role == Qt.ItemDataRole.ToolTipRole and len(it.detail) > 60:
@@ -477,7 +479,11 @@ class _RowPainter(QStyledItemDelegate):
         h = big.height() + T.px(18)
         if it is not None and it.detail:
             h += T.px(3) + small.lineSpacing() * self._used(it, small)
-        return QSize(T.px(120), h)
+        return QSize(T.px(120), h + (self._head(index) if it is not None and it.above else 0))
+
+    @staticmethod
+    def _head(index) -> int:
+        return QFontMetrics(T.font(12, 600)).height() + T.px(6 if index.row() == 0 else 14)
 
     def _used(self, it: Item, fm: QFontMetrics) -> int:
         if self.lines == 1:
@@ -493,6 +499,12 @@ class _RowPainter(QStyledItemDelegate):
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(option.rect).adjusted(2, 1, -2, -1)
+        if it.above:
+            tall = self._head(index)
+            p.setFont(T.font(12, 600))
+            p.setPen(T.colour("accent"))
+            p.drawText(QPointF(r.left() + T.px(12), r.top() + tall - T.px(5) - p.fontMetrics().descent()), it.above)
+            r.setTop(r.top() + tall)
         chosen = bool(option.state & QStyle.StateFlag.State_Selected)
         hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
         focus = bool(option.state & QStyle.StateFlag.State_HasFocus) and self.parent().hasFocus()
@@ -522,20 +534,40 @@ class _RowPainter(QStyledItemDelegate):
             right -= w + T.px(10)
         p.setFont(title_font)
         p.setPen(T.colour("text"))
-        p.drawText(QPointF(x, y + fm.ascent()), fm.elidedText(it.title, Qt.TextElideMode.ElideRight, int(right - x)))
+        _marked(p, x, y + fm.ascent(), fm.elidedText(it.title, Qt.TextElideMode.ElideRight, int(right - x)), it.marks)
         if it.detail:
             p.setFont(small)
             p.setPen(T.colour("muted") if not chosen else T.colour("text"))
             top = y + fm.height() + T.px(3)
             box = QRectF(x, top, r.right() - T.px(12) - x, r.bottom() - top)
             if self._used(it, fs) == 1:
-                p.drawText(QPointF(x, top + fs.ascent()), fs.elidedText(it.detail, Qt.TextElideMode.ElideRight, int(box.width())))
+                _marked(p, x, top + fs.ascent(), fs.elidedText(it.detail, Qt.TextElideMode.ElideRight, int(box.width())), it.marks)
             else:
                 opt = QTextOption()
                 opt.setWrapMode(QTextOption.WrapMode.WordWrap)
                 p.setClipRect(box)
                 p.drawText(box, _fit(it.detail, fs, int(box.width()), self._used(it, fs)), opt)
         p.restore()
+
+
+def _marked(p: QPainter, x: float, y: float, text: str, marks: tuple[str, ...]) -> None:
+    """One line of text, with the words that were looked for on a tinted ground: not by colour of the letters alone."""
+    p.drawText(QPointF(x, y), text)
+    fm, low, tint = p.fontMetrics(), text.lower(), T.colour("accent")
+    tint.setAlpha(52)
+    for m in marks if len(low) == len(text) else ():
+        i = low.find(m)
+        while i >= 0:
+            a, b = fm.horizontalAdvance(text[:i]), fm.horizontalAdvance(text[:i + len(m)])
+            box = QRectF(x + a - 1, y - fm.ascent(), b - a + 2, fm.height())
+            p.save()
+            p.fillRect(box, tint)
+            p.fillRect(QRectF(box.left(), box.bottom() - T.px(1), box.width(), T.px(1)), T.colour("accent"))
+            p.setClipRect(box)
+            p.setPen(T.colour("text"))
+            p.drawText(QPointF(x, y), text)
+            p.restore()
+            i = low.find(m, i + len(m))
 
 
 def _fit(text: str, fm: QFontMetrics, width: int, lines: int) -> str:

@@ -1,5 +1,19 @@
 # Claudia changelog (code folder)
 
+- v4.60.0-public.1 | 2026-12-24 | Ctrl+K finds what happened, by any word of it. Package version: 4.60.0.
+  - Type a word or two after Ctrl+K: pages and agents come first as before, then everything that holds the words: each version of
+    each agent, each idea and how it ended, what you and Claudia said, and your notes. Newest first, the words marked, and Enter
+    opens it where it stands. Nothing found? The last line puts your words into the question box for Claudia.
+  - In Discord: !find <words>, for the owner only. No AI model is asked, so it is free and works at the monthly limit.
+  - Repaired: one damaged line in the builder's record of costs, or one damaged plan, made the whole Builder page say that it
+    could not read anything. The rest is shown now.
+  - Repaired: a cost in that record that is no number could have switched the weekly limit of a model off without a word. Such a
+    line is left out, and when most of the record cannot be read the builder stops and says which file it is.
+  - Repaired: !whatsnew was refused while Claudia was paused, although it only reads.
+  - claudia/find.py, claudia/commands.py, claudia/inbox.py, claudia/saying.py, claudia/limits.py, claudia/auth.py,
+    claudia_desktop/window.py, claudia_desktop/widgets.py, claudia_desktop/core.py, claudia_desktop/pages/history.py,
+    claudia_desktop/pages/ask.py, triumvirate/usage.py, triumvirate/ledger.py, triumvirate/service.py.
+
 - v4.59.0-public.1 | 2026-12-24 | Nothing is cut off, however small the window or large the words. Package version: 4.59.0.
   - Every page was measured in the smallest window with words at 100, 130, 150 and 175 %. Seven places needed more width than
     they had, so buttons, boxes and lists were cut at the edge: the Logs page and its tools, the Builder's first page and its two

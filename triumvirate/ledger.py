@@ -33,7 +33,7 @@ class Ledger:
         if not self.calls_file.exists():
             return []
         out = []
-        for line in self.calls_file.read_text(encoding="utf-8").splitlines():
+        for line in self.calls_file.read_text(encoding="utf-8", errors="replace").splitlines():
             if not line.strip():
                 continue
             try:
@@ -46,13 +46,15 @@ class Ledger:
         if not self.events_file.exists():
             return []
         out = []
-        for x in self.events_file.read_text(encoding="utf-8").splitlines():
+        for x in self.events_file.read_text(encoding="utf-8", errors="replace").splitlines():
             if not x.strip():
                 continue
             try:
-                out.append(json.loads(x))
-            except json.JSONDecodeError:
+                row = json.loads(x)
+            except ValueError:
                 continue
+            if isinstance(row, dict):
+                out.append(row)
         return out
 
     def truncated_calls(self) -> list[UsageRecord]:
