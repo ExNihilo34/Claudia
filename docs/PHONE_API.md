@@ -3,7 +3,7 @@
 How the Claudia app on the iPhone talks to Claudia on the PC. Added in 4.46.0.
 
 - **Off until it is switched on** in Claudia's window: Settings, "iPhone". It listens only on the PC's own Tailscale address
-  (100.64.0.0/10), never on the home network or the internet. Port 8486; the QR code says it, so never
+  (100.64.0.0/10), never on the home network or the internet. Port 8496, or the next free one; the QR code says it, so never
   build it into the app.
 - **Plain HTTP inside Tailscale.** Tailscale encrypts everything between the two devices, so there is no certificate to manage.
 - **JSON in, JSON out**, UTF-8. Times are ISO 8601 in UTC. Unknown fields must be ignored; fields are only ever added within version 1.
@@ -19,7 +19,7 @@ possible now), 413 (too long), 429 (too many wrong tries; wait a minute) or 500 
 
 The window shows a QR code and the same thing in words. The QR code holds:
 
-    claudia://pair?host=100.101.102.103&port=8486&code=K7QM-4XRT&name=MY-PC
+    claudia://pair?host=100.101.102.103&port=8496&code=K7QM-4XRT&name=MY-PC
 
 The code works once, for five minutes, and is void after five wrong tries. If the answer to `pair` is lost, the code is used up:
 ask the window for a new one.

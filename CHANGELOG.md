@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.47.0-public.1 | 2026-12-24 | The line to the iPhone takes no other program's port, and says what is in the way. Package version: 4.47.0.
+  - The port is 8496 now. 8486, which 4.46.0 used, belongs to another program of the fleet.
+  - Before Claudia opens a port she looks whether a program answers there already. Windows would let two programs share
+    one, and Claudia would quietly have taken what Tailscale sends to the other.
+  - If the port is taken she uses the next free one. Once a phone is connected the port stays the same, and the window
+    says plainly when another program has taken it.
+  - While the QR code is shown, the window says when your iPhone has reached this computer.
+  - If nothing arrives within 20 seconds it says what may be in the way, with one button for the Windows firewall. It lets
+    in this one port, and only your Tailscale devices. Windows asks you before anything is changed.
+  - claudia/phone.py, claudia_desktop/phone_view.py, docs/PHONE_API.md, tests/unit/test_v4470_port.py,
+    tests/desktop/test_phone_pane.py.
+
 - v4.46.0-public.1 | 2026-12-24 | Claudia's side of the new iPhone app. Package version: 4.46.0.
   - New: "iPhone" on the Settings page. Switch it on, choose "Connect an iPhone", and point the Claudia app at the QR code.
     The phone then shows your agents, talks to Claudia, takes your decisions, restarts agents and can stop Zapp and Meowth.

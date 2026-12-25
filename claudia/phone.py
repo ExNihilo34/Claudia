@@ -22,6 +22,7 @@ import os
 import re
 import secrets
 import socket
+import subprocess
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -35,7 +36,9 @@ from . import emergency, files, fleet, inbox, restarts
 log = logging.getLogger(__name__)
 
 API = 1
-PORT = 8486
+PORT = 8496                                               # 8484 to 8487 are used by other agents of the fleet
+PORTS = 10                                                # that many are tried, as long as no phone knows one
+RULE = "Claudia iPhone"                                   # her rule in the Windows firewall
 WANTED, STATE = "phone.json", "phone_state.json"
 TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 CODE_LETTERS = "23456789ABCDEFGHJKMNPQRSTVWXYZ"          # nothing that looks like something else
@@ -95,6 +98,42 @@ def tailscale_address() -> str | None:
     except OSError:
         pass
     return next((a for a in found if ipaddress.ip_address(a) in TAILSCALE), None)
+
+
+def taken(address: str, port: int) -> bool:
+    """Does a program answer there already? Windows would let us open the same port next to one that listens on all
+    addresses, and quietly take away what Tailscale sends it, so this is asked first."""
+    for host in {address, "127.0.0.1"}:
+        try:
+            socket.create_connection((host, port), timeout=0.4).close()
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def firewall_command(port: int) -> str:
+    """Lets in this port only, and only from Tailscale. Written so that asking twice leaves one rule."""
+    netsh = "netsh advfirewall firewall"
+    return f'{netsh} delete rule name="{RULE}" & {netsh} add rule name="{RULE}" dir=in action=allow protocol=TCP localport={int(port)} remoteip={TAILSCALE} profile=any'
+
+
+def let_through(port: int) -> bool:
+    """Ask Windows, with its own question ("Do you want to allow this app to make changes?"), to add the rule. False: it was not allowed to."""
+    import ctypes
+    ctypes.windll.shell32.ShellExecuteW.restype = ctypes.c_void_p
+    got = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", f"/c {firewall_command(port)}", None, 0)
+    return (got or 0) > 32
+
+
+def rule_there(port: int) -> bool:
+    """Is her rule in the Windows firewall, for this port? Reading it needs no permission."""
+    try:
+        got = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={RULE}"], capture_output=True, text=True, errors="replace", timeout=10,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return got.returncode == 0 and re.search(rf"\b{int(port)}\b", got.stdout) is not None
 
 
 # ------------------------------------------------------------------------------------------------ the window's side
@@ -249,6 +288,8 @@ class Link:
         self.port = port
         saved = _read(self.home / "logs" / STATE)
         self.phones, self.used = _phones(saved), [str(x) for x in saved.get("used") or []][-20:]
+        self.last = saved["last"] if isinstance(saved.get("last"), int) and 0 < saved["last"] < 65536 else 0        # the port the phones know
+        self.knock = str(saved.get("knock") or "")                                                                  # when somebody last came to the door
 
     # ------------------------------------------------------------ on and off
     def look(self) -> None:
@@ -259,23 +300,44 @@ class Link:
                 self.phones = [p for p in self.phones if p["id"] not in gone]
                 self.save()
         try:
-            port = min(65535, max(1024, int(want["port"]))) if "port" in want else self.port
+            fixed = min(65535, max(1024, int(want["port"]))) if "port" in want else 0
         except (TypeError, ValueError):
-            port = self.port
+            fixed = 0
+        port = fixed or self.port
         where = self.address() if want.get("on") else None
         if self.server and self.bound != (where, port):                     # switched off, or Tailscale gave this computer another address
             self.stop()
         why = "" if where else "Tailscale is not running on this computer." if want.get("on") else "off"
         if where and self.server is None:
-            try:
-                self.server, self.bound = _Server((where, port), _Handler), (where, port)
-                self.server.link = self
-                threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.5}, name="claudia-phone", daemon=True).start()
-                log.info("The line to the iPhone is open on %s:%s", where, port)
-            except OSError as exc:
-                why = f"Port {port} cannot be opened ({exc.strerror or type(exc).__name__})."
+            why = self._open(where, port, [port] if fixed or not port else [self.last] if self.last and self.phones else
+                             [*([self.last] if self.last else []), *(p for p in range(port, min(port + PORTS, 65536)) if p != self.last)])
         if why != self.why or not (self.home / "logs" / STATE).is_file():
             self.why = why
+            self.save()
+
+    def _open(self, where: str, port: int, ports: list[int]) -> str:
+        """Listen on the first of these that is free. Returns why not, or an empty string."""
+        why = ""
+        for p in ports:
+            if p and taken(where, p):
+                why = why or f"Another program on this computer uses port {p}."
+                continue
+            try:
+                self.server = _Server((where, p), _Handler)
+            except OSError as exc:
+                why = why or f"Port {p} cannot be opened ({exc.strerror or type(exc).__name__})."
+                continue
+            self.bound, self.server.link, self.last = (where, port), self, self.server.server_address[1]
+            threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.5}, name="claudia-phone", daemon=True).start()
+            log.info("The line to the iPhone is open on %s:%s", where, self.last)
+            return ""
+        return f"{why} Your iPhone looks for Claudia there. Close that program, or remove the phone here and connect it again." if len(ports) == 1 and self.phones else why
+
+    def knocked(self, ip: str) -> None:
+        """Somebody from the Tailscale network got through to this computer: so the firewall lets phones in."""
+        now, last = self.clock(), fleet.parse_ts(self.knock)
+        if ip != self.bound[0] and (last is None or now - last > timedelta(seconds=5)):
+            self.knock = now.isoformat()
             self.save()
 
     def stop(self) -> None:
@@ -290,7 +352,7 @@ class Link:
         with self.lock:
             host, port = self.server.server_address[:2] if self.server else ("", 0)
             try:
-                _write(self.home / "logs" / STATE, {"host": host, "port": port, "why": self.why, "at": self.clock().isoformat(), "phones": self.phones, "used": self.used[-20:]})
+                _write(self.home / "logs" / STATE, {"host": host, "port": port, "why": self.why, "at": self.clock().isoformat(), "last": self.last, "knock": self.knock, "phones": self.phones, "used": self.used[-20:]})
             except OSError as exc:
                 log.warning("could not write down the phones: %s", exc)
 
@@ -461,7 +523,10 @@ class _Server(ThreadingHTTPServer):
         super().__init__(*a)
 
     def verify_request(self, request: Any, client_address: Any) -> bool:
-        return self.link.inside(client_address[0])
+        if not self.link.inside(client_address[0]):
+            return False
+        self.link.knocked(client_address[0])
+        return True
 
     def process_request(self, request: Any, client_address: Any) -> None:
         if not self.room.acquire(blocking=False):

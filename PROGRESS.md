@@ -2,6 +2,14 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 48: 4.47.0, the port of the iPhone line (2026-12-24)
+
+**Defect,** found by the thread that builds the iPhone app: 8486 is in use in the fleet, and Windows can let a second program open a
+port that another one holds on all addresses. **Improvement.** Ask first, move on while no phone knows the port, tell it
+otherwise. **Design.** The sheet with the QR code says when the phone has arrived, and after 20 seconds what may be in the way,
+with one button. **Checks (PASS).** 10 new tests, one with a real second program on the port; the sheet looked at in dark 100 %
+and light 130 %. **UNTESTED.** The firewall button on real Windows.
+
 ## Run 47: 4.46.0, the PC side of the iPhone app (2026-12-24)
 
 **Asked for** by the owner on 2026-12-24 (the app itself is made elsewhere; docs/PHONE_API.md is the contract, version 1).

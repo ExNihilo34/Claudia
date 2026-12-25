@@ -325,6 +325,7 @@ UPDATE_SUMMARIES = {
     "4.44.0": "a request from the window can no longer run twice, or be called undelivered while it runs",
     "4.45.0": "only one Claudia runs at a time, she can restart herself, and a restart is followed until the agent is really back",
     "4.46.0": "an iPhone pane in Settings: the Claudia app on the iPhone can see the agents, talk to her, decide and stop Zapp and Meowth, only over Tailscale and off until it is switched on",
+    "4.47.0": "the iPhone line never uses a port of another program, and the window helps when the phone cannot get through",
 }
 
 

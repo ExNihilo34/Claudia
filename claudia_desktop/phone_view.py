@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import socket
+import sys
+import time
 from datetime import datetime, timezone
 
+import shiboken6
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QCheckBox, QSizePolicy, QVBoxLayout, QWidget
@@ -14,6 +17,13 @@ from claudia import fleet, phone
 from . import qr
 from .theme import T
 from .widgets import Pane, Sheet, Status, button, clear, column, confirm, label, row
+
+
+HELP_AFTER_S = 20                                          # nobody at the door for that long: say what may be in the way
+
+
+def windows() -> bool:
+    return sys.platform == "win32"
 
 
 class QrCode(QWidget):
@@ -84,8 +94,14 @@ class ConnectSheet(Sheet):
         both.setStretch(1, 1)
         self.box.setLayout(both)
         self.body.addWidget(self.box)
-        self.ask = label("If Windows asks whether Python may be reached, allow it for private networks.", "muted")
+        self.ask = label("If Windows asks whether Python may be reached, allow it for private networks." if windows() else "", "muted")
+        self.through = button("Let my iPhone through…", self._let_through)
+        self.through.setToolTip("Opens this one port in the Windows firewall, for your Tailscale devices only. Windows asks you first.")
+        self.through.hide()
+        self.ask.setVisible(bool(self.ask.text()))
         self.body.addWidget(self.ask)
+        self.body.addWidget(self.through, 0, Qt.AlignmentFlag.AlignLeft)
+        self.opened, self.asked = datetime.now(timezone.utc), False
         self.timer = QTimer(self)
         self.timer.setInterval(500)
         self.timer.timeout.connect(self.look)
@@ -107,13 +123,17 @@ class ConnectSheet(Sheet):
             self.how.setText("It shows your agents now. You can remove it at any time on the Settings page.")
             self.box.hide()
             self.ask.hide()
+            self.through.hide()
             self.timer.stop()
             self._fit()
             return
         tone, words = phone.words(home, self.app.snap.claudia.ready)
         left = int((self.until - now).total_seconds())
         if tone == "good":
-            tone, words = ("good", "Ready for one iPhone.") if left > 0 else ("warn", "This code has run out. Ask for a new one.")
+            knock = fleet.parse_ts(s.get("knock"))
+            here = knock is not None and knock >= self.opened
+            tone, words = ("warn", "This code has run out. Ask for a new one.") if left <= 0 else ("good", "Your iPhone reaches this computer. Now it needs the code." if here else "Ready for one iPhone.")
+            self._help(here, (now - self.opened).total_seconds())
         self._say(tone, words)
         ready = tone == "good"
         text = phone.link_text(s["host"], s["port"], self.code, socket.gethostname()) if ready else ""
@@ -123,6 +143,46 @@ class ConnectSheet(Sheet):
             self.typed.setText(self.code if ready else "…")
             self.where.setText(f"{s['host']} : {s['port']}" if ready else "…")
         self.left.setText(f"Works once, for {left // 60}:{left % 60:02d}." if ready else "")
+
+    def _help(self, here: bool, waited: float) -> None:
+        """What may be in the way, once nobody has come for a while."""
+        if self.asked or self.app.demo:
+            return
+        late = not here and waited > HELP_AFTER_S
+        words = "" if here else self.ask.text() if not late else (
+            "Nothing has reached this computer yet. Does the phone have Tailscale switched on? If so, the Windows firewall may be in the way." if windows() else
+            "Nothing has reached this computer yet. Does the phone have Tailscale switched on? If so, look at this computer's firewall.")
+        if words != self.ask.text() or self.through.isHidden() == (late and windows()):
+            self.ask.setText(words)
+            self.ask.setVisible(bool(words))
+            self.through.setVisible(late and windows())
+            self._fit()
+
+    def _let_through(self) -> None:
+        port = int(phone.state(self.app.home).get("port") or phone.PORT)
+        self.asked = True
+        self.through.setEnabled(False)
+        if not phone.let_through(port):
+            return self._told(False)
+        self.ask.setText("Windows is adding the rule…")
+
+        def wait() -> bool:
+            for _ in range(20):
+                if phone.rule_there(port):
+                    return True
+                time.sleep(0.5)
+            return False
+        self.app.worker.run("firewall", wait, self._told, lambda _e: self._told(False))
+
+    def _told(self, ok: bool) -> None:
+        if not shiboken6.isValid(self) or not self.isVisible():
+            return
+        self.through.setEnabled(True)
+        self.through.setVisible(not ok)
+        self.ask.setText("Windows lets your iPhone through now. Try it again on the phone." if ok else
+                         "Windows did not add the rule. You can also open Windows Security, Firewall, \"Allow an app through firewall\", and tick Python for private networks.")
+        self.app.say(self.ask.text())
+        self._fit()
 
     def _say(self, tone: str, words: str) -> None:
         self.shape.set(tone)

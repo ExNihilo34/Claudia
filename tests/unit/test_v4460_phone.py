@@ -112,14 +112,6 @@ def test_a_new_address_moves_the_line(home, now):
     x.stop()
 
 
-def test_a_port_in_use_is_told(home, link):
-    phone.switch(home, True)
-    link.look()
-    other = phone.Link(Ctx(), home, address=lambda: "127.0.0.1", port=link.server.server_address[1])
-    other.look()
-    assert other.server is None and "cannot be opened" in other.why
-
-
 def test_only_tailscale_addresses_are_let_in(home):
     x = phone.Link(Ctx(), home)
     assert x.inside("100.64.0.1") and x.inside("100.127.255.254")
@@ -393,7 +385,7 @@ def test_the_qr_code_is_the_one_everybody_else_draws():
     """Compared once with two other QR programs and read back with a third; these fingerprints keep it that way."""
     import hashlib
     got = {}
-    for text in ("HELLO", phone.link_text("100.101.102.103", 8486, "K7QM-4XRT", "MY-PC"), "x" * 200):
+    for text in ("HELLO", phone.link_text("100.101.102.103", 8496, "K7QM-4XRT", "MY-PC"), "x" * 200):
         m = qr.matrix(text)
         assert len(m) == len(m[0]) and (len(m) - 17) % 4 == 0
         got[len(text)] = (len(m), hashlib.sha256("".join("#" if d else "." for r in m for d in r).encode()).hexdigest()[:16])
@@ -402,4 +394,4 @@ def test_the_qr_code_is_the_one_everybody_else_draws():
         qr.matrix("x" * 400)
 
 
-FIXED = {5: (21, "e53e2c0ed45347c2"), 71: (37, "4748c4e3ec5bff59"), 200: (57, "cdf97e33b3526945")}
+FIXED = {5: (21, "e53e2c0ed45347c2"), 71: (37, "42ce4e7c784774f2"), 200: (57, "cdf97e33b3526945")}

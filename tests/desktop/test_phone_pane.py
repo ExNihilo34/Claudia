@@ -96,3 +96,40 @@ def test_the_pane_is_found_by_searching(window, pane):
     settle()
     assert not pane.isVisible()
     page.search.setText("")
+
+
+def test_when_nobody_comes_the_sheet_says_what_may_be_in_the_way(window, pane, home, monkeypatch):
+    """4.47.0: the Windows firewall, with one button that opens one port."""
+    from datetime import timedelta
+
+    from claudia_desktop import phone_view
+    monkeypatch.setattr(phone_view, "windows", lambda: True)
+    monkeypatch.setattr(window, "demo", False)
+    asked, there = [], [False]
+    monkeypatch.setattr(phone, "let_through", lambda port: asked.append(port) or True)
+    monkeypatch.setattr(phone, "rule_there", lambda port: there[0])
+    monkeypatch.setattr(phone_view.time, "sleep", lambda s: None)
+    s = ConnectSheet(window)
+    s.show()
+    until(lambda: s.shown)
+    assert s.ask.text().startswith("If Windows asks") and not s.through.isVisible()
+    s.opened -= timedelta(seconds=30)
+    s.look()
+    assert s.ask.text().startswith("Nothing has reached this computer yet.") and s.through.isVisible()
+    QTest.mouseClick(s.through, Qt.MouseButton.LeftButton)
+    until(lambda: "did not add the rule" in s.ask.text())
+    there[0] = True
+    QTest.mouseClick(s.through, Qt.MouseButton.LeftButton)
+    until(lambda: s.ask.text().startswith("Windows lets your iPhone through now."))
+    assert asked == [phone.state(home)["port"]] * 2 and not s.through.isVisible()
+    s.accept()
+
+
+def test_the_sheet_says_when_the_phone_is_at_the_door(window, pane, home, engine):
+    s = ConnectSheet(window)
+    s.show()
+    until(lambda: s.shown)
+    engine.phone.knocked("100.70.1.2")
+    s.look()
+    assert s.head.text() == "Your iPhone reaches this computer. Now it needs the code."
+    s.reject()
