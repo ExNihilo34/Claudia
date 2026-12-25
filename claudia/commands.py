@@ -23,6 +23,7 @@ HELP = """Commands (owner-only ones marked *):
 !fleet [agent] - live status of every agent, read from its own files (add a name for full detail)
 !changes [agent] - every change to the agents, wherever it was made (chats, Claude Code, apps, me)
 !problems [agent] - what keeps going wrong: the same problem in a log, counted over 7 days
+!today - when each agent should work today, when it did, and what comes next
 !week [1-4] - the last 7 days in one message, or the week that many weeks back
 !backups [agent] - the kept versions: whether each zip opens, and room on the disk
 !backup <agent>* - pack an agent's running version now
@@ -665,6 +666,11 @@ def _cmd_problems(ctx: Context, args: str) -> str:
     return problems.discord_text(problems.of_agents(agents, ctx.now()), name)
 
 
+def _cmd_today(ctx: Context, args: str) -> str:
+    from . import today
+    return today.of_home(Path(ctx.settings.base_dir), ctx.now(), _live_fleet(ctx)).text()
+
+
 def _cmd_week(ctx: Context, args: str) -> str:
     from . import changes, week
     word = args.strip()
@@ -913,7 +919,7 @@ HANDLERS: dict[str, Callable[[Context, str], str]] = {
     "freeze": _cmd_freeze, "unfreeze": _cmd_unfreeze, "rollback": _cmd_rollback, "deploy": _cmd_deploy,
     "measure": _cmd_measure, "usage": _cmd_usage, "help": _cmd_help,
     "spend": _cmd_usage, "budgets": _cmd_usage,
-    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "week": _cmd_week, "backups": _cmd_backups, "backup": _cmd_backup, "builds": _cmd_builds, "estop": _cmd_estop,
+    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "today": _cmd_today, "week": _cmd_week, "backups": _cmd_backups, "backup": _cmd_backup, "builds": _cmd_builds, "estop": _cmd_estop,
     "meeting": _cmd_meeting,
     "settings": _cmd_settings, "mode": _cmd_mode, "edit": _cmd_edit,
     "topup": _cmd_topup, "package": _cmd_package, "resume": _cmd_resume,

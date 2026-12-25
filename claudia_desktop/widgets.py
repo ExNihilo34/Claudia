@@ -832,6 +832,90 @@ class Strip(QWidget):
             day += timedelta(days=1)
 
 
+class Lane(QWidget):
+    """One agent's day from midnight to midnight, drawn like Strip: a frame where it should run, full bars where it did, a
+    red block where it was down, a small mark where a new version began, and a line for now."""
+
+    def __init__(self, hours: bool = False):
+        super().__init__()
+        self.lane = self.day = None
+        self.hours = hours                # the hours below it
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFixedHeight(T.px(34) + (QFontMetrics(T.font(12)).height() + T.px(4) if hours else 0))
+
+    def set(self, lane, day) -> None:
+        self.lane, self.day = lane, day
+        self.setAccessibleName(f"{lane.name} today. {lane.words(day.now)}." + (f" It {lane.plan_words}." if lane.plan_words else ""))
+        self.update()
+
+    def _x(self, t) -> float:
+        return 1 + (self.width() - 2) * (t - self.day.start).total_seconds() / max(1.0, (self.day.end - self.day.start).total_seconds())
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if self.lane is None:
+            return
+        at, near = event.position().x(), T.px(5)
+        say = lambda t: f"{t.astimezone():%I:%M %p}".lstrip("0")  # noqa: E731
+        for when, text in self.lane.marks:
+            if abs(self._x(when) - at) <= near:
+                return self.setToolTip(f"New version at {say(when)}: {text}")
+        spans = sorted(self.lane.spans, key=lambda s: s.kind != "down")
+        s = next((s for s in spans if self._x(s.start) - near * (s.kind == "down") <= at <= self._x(s.end) + near * (s.kind == "down")), None)
+        if s is not None:
+            return self.setToolTip(f"{Strip.SAY[s.kind]}, {say(s.start)} to {say(s.end)}")
+        p = next(((a, b) for a, b in self.lane.plan if self._x(a) - near <= at <= self._x(b) + near), None)
+        self.setToolTip(f"Should run from {say(p[0])} to {say(p[1])}" if p else "")
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        if self.lane is None:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        f = T.font(12)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        top, tall, thin = T.px(7), T.px(18), max(2, T.px(3))
+        base, now = top + tall, self._x(self.day.now)
+        p.setPen(QPen(T.colour("border"), 1))
+        for h in range(0, 25, 6):
+            x = 1 + (self.width() - 2) * h / 24
+            p.drawLine(QPointF(x, 0), QPointF(x, base + T.px(6)))
+        frames = [(self.day.start, self.day.end)] if self.lane.always and self.lane.state != "elsewhere" else self.lane.plan
+        p.setPen(QPen(T.colour("control"), 1))
+        for a, b in frames:
+            p.drawRoundedRect(QRectF(self._x(a) + .5, top + .5, max(T.px(4), self._x(b) - self._x(a) - 1), tall - 1), T.px(3), T.px(3))
+        p.setPen(Qt.PenStyle.NoPen)
+        for s in sorted(self.lane.spans, key=lambda s: s.kind == "down"):
+            a, b = self._x(s.start), self._x(s.end)
+            if s.kind == "up":
+                p.fillRect(QRectF(a, top, max(2.0, b - a), tall), T.colour("good"))
+            elif s.kind == "rest":
+                p.fillRect(QRectF(a, base - thin, max(1.0, b - a), thin), T.colour("muted"))
+            elif s.kind == "down":
+                wide = max(b - a, float(T.px(3)))
+                p.fillRect(QRectF(a - 1, top - T.px(5), wide + 2, tall + T.px(10)), self.palette().window())
+                p.fillRect(QRectF(a, top - T.px(5), wide, tall + T.px(10)), T.colour("bad"))
+            else:
+                p.setPen(QPen(T.colour("control"), max(1, T.px(1.5)), Qt.PenStyle.DotLine))
+                p.drawLine(QPointF(a, base - 1), QPointF(b, base - 1))
+                p.setPen(Qt.PenStyle.NoPen)
+        for when, _ in self.lane.marks:
+            x, r = self._x(when), T.px(5)
+            p.setPen(QPen(self.palette().window().color(), 2))
+            p.setBrush(T.colour("accent"))
+            p.drawPolygon([QPointF(x, top + tall / 2 - r), QPointF(x + r, top + tall / 2), QPointF(x, top + tall / 2 + r), QPointF(x - r, top + tall / 2)])
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(T.colour("text"), max(2, T.px(2))))
+        p.drawLine(QPointF(now, 0), QPointF(now, base + T.px(7)))
+        if self.hours:
+            p.setPen(T.colour("muted"))
+            for h in range(0, 25, 6):
+                x, name = 1 + (self.width() - 2) * h / 24, DayBar.clock(h)
+                wide = fm.horizontalAdvance(name)
+                p.drawText(QPointF(min(max(1.0, x - wide / 2), self.width() - wide), self.height() - fm.descent()), name)
+
+
 class DayBar(QWidget):
     """One day from midnight to midnight: the quiet hours, when the break room is read, and now."""
 

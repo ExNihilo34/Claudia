@@ -10,7 +10,7 @@ from .conftest import settle, until
 
 
 def test_the_week_and_the_weeks_before(window):
-    window.go("history")
+    window.go("history", "week")
     p = window.pages["history"].week
     until(lambda: p.week)
     assert "NineS was down" in p.head.text() and p.ran.count() == 15 and not p.newer.isVisible()
@@ -32,10 +32,10 @@ def test_the_week_and_the_weeks_before(window):
 def test_a_link_to_an_agent_opens_the_list_of_changes(window):
     window.go("history", "Key")
     h = window.pages["history"]
-    assert h.tabs.currentIndex() == 1 and h.agent.currentData() == "Key"
+    assert h.tabs.currentIndex() == 2 and h.agent.currentData() == "Key"
     h.tabs.setCurrentIndex(0)
     h.find()
-    assert h.tabs.currentIndex() == 1
+    assert h.tabs.currentIndex() == 2
 
 
 def test_tiles_take_as_many_lines_as_they_need(qapp):

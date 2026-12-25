@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.25.0-public.1 | 2026-12-24 | The day in one picture. Package version: 4.25.0.
+  - History opens on "Today": one line that says what matters, then every agent's day from midnight to midnight. A frame
+    shows when it should run, green when it did, red when it was down, a diamond where a new version began.
+  - "What comes next" lists the next 24 hours: which agent starts when, when she reads the break room, the quiet hours.
+  - Pointing at a bar says what it is and from when to when. A name opens that agent.
+  - The same page as text: !today in Discord, "How is today going?" on the Ask page, `python -m claudia today`.
+  - Right on the two days a year when the clock changes, and for hours that go over midnight.
+  - claudia/today.py, claudia_desktop/pages/today.py, tests/unit/test_v4250_today.py, tests/desktop/test_today_page.py.
+
 - v4.24.0-public.1 | 2026-12-24 | Damaged files, and files that Windows holds on to. Package version: 4.24.0.
   - Found by damaging the files of a pretend fleet at random several hundred times and by reading every place that writes one.
   - Defect: when her own state file was damaged, she started as if nothing had ever happened: not paused, no agent on hold,

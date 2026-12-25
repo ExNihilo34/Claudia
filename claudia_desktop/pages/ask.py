@@ -17,7 +17,7 @@ from ..widgets import Banner, Flow, Pane, Scroll, button, clear, column, label, 
 from . import Page
 
 QUICK = [("How is the fleet?", "!fleet"), ("What waits for me?", "!queue"), ("What have you spent?", "!usage"), ("Recent changes", "!changes"),
-         ("What keeps going wrong?", "!problems"), ("How was the week?", "!week"), ("Are the backups good?", "!backups"), ("Everything you can do", "!help")]
+         ("What keeps going wrong?", "!problems"), ("How is today going?", "!today"), ("How was the week?", "!week"), ("Are the backups good?", "!backups"), ("Everything you can do", "!help")]
 SHOWN = 120
 
 

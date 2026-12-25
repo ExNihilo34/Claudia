@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 26: 4.25.0, the day in one picture (2026-12-24)
+
+**Improvement.** The schedule and the record of who ran are shown together, with what comes next. **Design.** A lane per
+agent with one line for now. **Checks (PASS).** tests/unit/test_v4250_today.py, tests/desktop/test_today_page.py;
+looked at in dark, light 130 % and 900 x 600.
+
 ## Run 25: 4.24.0, damaged files and Windows file locks (2026-12-24)
 
 **Defects.** A damaged state file un-paused her; one damaged CURRENT hid the fleet; a damaged switch record was

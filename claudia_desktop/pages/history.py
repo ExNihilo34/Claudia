@@ -10,11 +10,14 @@ from ..core import Snapshot, local
 from ..widgets import Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, button, column, confirm, label, row, stacked
 from . import Page
 from .backups import BackupsPanel
+from .today import TodayPanel
 from .week import WeekPanel
 
 KINDS = {"release": "New version", "settings": "Setting changed", "own-tweak": "Changed by the agent itself", "app-edit": "Setting changed in its app",
          "undocumented": "Folder with no note", "note": "Note", "deploy": "Switched on", "measurement": "Measurement"}
 SHOW = [("changes", "Changes"), ("deploys", "Switched on by Claudia"), ("all", "Everything, folders without notes too")]
+
+TODAY, WEEK, CHANGES, KEPT = range(4)          # the tabs, in this order
 
 
 class HistoryPage(Page):
@@ -73,12 +76,15 @@ class HistoryPage(Page):
         self.tabs.setDrawBase(False)
         self.tabs.setExpanding(False)
         self.tabs.setAccessibleName("Parts of the history")
+        self.tabs.addTab("Today")
         self.tabs.addTab("The week")
         self.tabs.addTab("All changes")
         self.tabs.addTab("Backups")
         self.lay.addWidget(self.tabs)
         self.week = WeekPanel(self.app)
         self.parts = QStackedWidget()
+        self.today = TodayPanel(self.app)
+        self.parts.addWidget(self.today)
         self.parts.addWidget(self.week)
         self.parts.addWidget(self.md)
         self.kept = BackupsPanel(self.app)
@@ -88,10 +94,12 @@ class HistoryPage(Page):
 
     def _tab(self, i: int) -> None:
         self.parts.setCurrentIndex(i)
-        if i == 0:
-            self.week.read()
-        elif i == 2:
-            self.kept.read()
+        self._read()
+
+    def _read(self) -> None:
+        part = {TODAY: self.today, WEEK: self.week, KEPT: self.kept}.get(self.tabs.currentIndex())
+        if part is not None:
+            part.read()
 
     def show_snapshot(self, s: Snapshot) -> None:
         names = sorted({c.agent for c in s.changes} | {d["agent"] for d in s.deploys}, key=str.lower)
@@ -108,10 +116,8 @@ class HistoryPage(Page):
         m = s.summary or {}
         self.sub.setText(f"{m.get('total', 0)} changes in the last {m.get('days', 30)} days, {m.get('releases', 0)} of them new versions")
         self._list()
-        if self.tabs.currentIndex() == 0 and self.isVisible():
-            self.week.read()
-        elif self.tabs.currentIndex() == 2 and self.isVisible():
-            self.kept.read()
+        if self.isVisible():
+            self._read()
 
     def _rows(self) -> list[Item]:
         s, kind = self.app.snap, self.kind.currentData()
@@ -197,10 +203,10 @@ class HistoryPage(Page):
             self.app.send(f"!rollback {d['agent']} {d['old_version']}", f"{d['agent']} back to {d['old_version']}")
 
     def open_item(self, key: str) -> None:
-        if key == "backups":
-            self.tabs.setCurrentIndex(2)
+        if key in ("today", "week", "backups"):
+            self.tabs.setCurrentIndex({"today": TODAY, "week": WEEK, "backups": KEPT}[key])
             return
-        self.tabs.setCurrentIndex(1)
+        self.tabs.setCurrentIndex(CHANGES)
         i = self.agent.findData(key)
         if i >= 0:
             self.search.clear()
@@ -208,7 +214,7 @@ class HistoryPage(Page):
         self.list.setFocus()
 
     def find(self) -> None:
-        self.tabs.setCurrentIndex(1)
+        self.tabs.setCurrentIndex(CHANGES)
         self.md.show_list()
         self.search.setFocus()
         self.search.selectAll()

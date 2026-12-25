@@ -296,6 +296,7 @@ UPDATE_SUMMARIES = {
     "4.22.0": "a help file about an agent, without keys, to give to Claude",
     "4.23.0": "agents on another computer are shown as such and never started here",
     "4.24.0": "damaged files are named and handled safely, and damaged settings can be put back from the Settings page",
+    "4.25.0": "History opens on today, hour by hour, with what comes next",
 }
 
 
