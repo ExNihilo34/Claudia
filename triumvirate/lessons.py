@@ -20,8 +20,8 @@ class LessonStore:
             return []
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-            return data if isinstance(data, list) else []
-        except json.JSONDecodeError:
+            return [x for x in data if isinstance(x, dict)] if isinstance(data, list) else []
+        except ValueError:
             return []
 
     def save(self, lessons: list[dict]) -> None:

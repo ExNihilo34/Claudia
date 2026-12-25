@@ -277,6 +277,7 @@ UPDATE_SUMMARIES = {
     "4.3.0": "answers send the model about a third of what they did, and the Ask Claudia page shows what each one cost",
     "4.4.0": "Claudia warns early when a new version clearly makes things worse, and results come with a before and after chart",
     "4.5.0": "the Builder page has a Workshop for agents that are still being made, with the steps each one still needs",
+    "4.6.0": "a rejection can be undone for a few seconds, and a damaged record no longer empties a page",
 }
 
 

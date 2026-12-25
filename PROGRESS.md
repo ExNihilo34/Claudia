@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 7: 4.6.0, damaged files, and undo (2026-12-24)
+
+**Improvement.** Random damage to 3 of the fleet's files at a time: 13 kinds of error before, none in the last 178
+rounds. **Design.** Undo instead of a question for Reject. **Measured, no change needed.** 20 agents, 607 proposals,
+20,000 spending lines, a 200,000 line log: reading everything takes 46 ms (median of 6, first 238), pages open in 6 to
+42 ms. **Checks (PASS).** tests/unit/test_v460_damaged_files.py, tests/desktop.
+
 ## Run 6: 4.5.0, a workshop for agents in the making (2026-12-24)
 
 **Improvement.** The old Shell page showed developing agents; now each one gets eight plain steps to a finished agent,

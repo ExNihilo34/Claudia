@@ -83,7 +83,7 @@ def test_approve_builds_and_waits_for_the_owner(window, answer):
 def test_saying_no_in_the_question_sends_nothing(window, home, answer):
     answer(yes=False)
     p = pick(window, "awaiting_approval")
-    press(window.pages["proposals"], "Reject")
+    press(window.pages["proposals"], "Approve")
     assert not window.desk.requests and status(window, p["id"]) == "awaiting_approval"
 
 
@@ -257,3 +257,30 @@ def test_the_workshop_shows_what_is_missing_and_hands_it_to_the_builder(window, 
     b.shop.finish()
     until(lambda: getattr(b.view, "box", None) and b.view.typed.startswith("Make Scout a finished agent") and b.view.box.toPlainText() == b.view.typed)
     assert b.tabs.currentIndex() == 0
+
+
+def test_a_rejection_can_be_taken_back_and_is_sent_once(window, qapp, monkeypatch):
+    page = window.pages["proposals"]
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window)
+    p = pick(window, "awaiting_approval")
+    press(page, "Reject")
+    settle()
+    assert window.held and not window.desk.requests and window.toast_box.undo.isVisible()
+    assert not any(b.isEnabled() for b in page.buttons.findChildren(QPushButton) if b.text() == "Reject")
+    QTest.keyClick(window, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    until(lambda: window.held is None)
+    assert not window.desk.requests and not window.hold.isActive()
+    settle()
+    press(page, "Reject")
+    window.flush()
+    assert [r.text for r in window.desk.requests] == [f"!reject {p['id']}"]
+    until(lambda: status(window, p["id"]) == "rejected")
+
+
+def test_closing_sends_what_was_held(window, home):
+    from claudia import inbox
+    p = pick(window, "awaiting_approval")
+    press(window.pages["proposals"], "Reject")
+    window.close()
+    until(lambda: any(r["text"] == f"!reject {p['id']}" for r in inbox.said(home)))

@@ -31,6 +31,24 @@ class ServiceError(Exception):
 
 
 # ====================================================================== data assembly
+def _state(st: object) -> dict:
+    """A build's state.json with the types the screens rely on; a record cut short or edited by hand may hold anything."""
+    if not isinstance(st, dict):
+        raise ValueError("not a build record")
+    out = dict(st)
+    for key in ("run_id", "status", "stage", "created", "release_dir", "guide_path", "base_source"):
+        if key in out and not isinstance(out[key], str):
+            del out[key]
+    for key in ("spec", "escalation", "estimate"):
+        if not isinstance(out.get(key), dict):
+            out[key] = {}
+    cap = out.get("run_cap")
+    if isinstance(cap, bool) or not isinstance(cap, (int, float)):
+        out["run_cap"] = None
+    out["spec"] = {k: str(v or "") if k in ("name", "version") else v for k, v in out["spec"].items()}
+    return out
+
+
 class BuilderService:
     """Read-only views of the builder's files, plus the session manager that starts work."""
 
@@ -53,8 +71,8 @@ class BuilderService:
         out = []
         for f in sorted(runs_dir.glob("*/state.json"), key=lambda p: p.parent.name, reverse=True)[:limit]:
             try:
-                st = json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
+                st = _state(json.loads(f.read_text(encoding="utf-8")))
+            except (OSError, ValueError):               # ValueError: not JSON, not text, or not a record at all
                 continue
             ledger = Ledger(f.parent)
             spec = st.get("spec") or {}
@@ -172,7 +190,10 @@ class BuilderService:
         state_file = run_dir / "state.json"
         if not state_file.exists():
             raise ServiceError("no such run")
-        st = json.loads(state_file.read_text(encoding="utf-8"))
+        try:
+            st = _state(json.loads(state_file.read_text(encoding="utf-8")))
+        except ValueError:
+            raise ServiceError("its record is damaged; the build's own folder still has everything it wrote") from None
         ledger = Ledger(run_dir)
         calls = ledger.calls()
         by_stage: dict[str, float] = {}

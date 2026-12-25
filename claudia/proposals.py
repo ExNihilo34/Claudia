@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import secrets
@@ -59,6 +60,50 @@ def valid_id(pid: str) -> bool:
     return bool(_ID_RE.match(str(pid)))
 
 
+_TEXTS = ("id", "created_at", "author", "target_agent", "problem", "change", "expected_gain", "metric", "status", "tier_reason", "measure_note")
+_TEXTS_OR_NONE = ("run_id", "version_folder", "card_message_id", "deployed_at", "previous_folder", "auto_approve_after", "provider_mode",
+                  "escalation_thread", "last_reminder")
+_LISTS = ("source_message_ids", "touched_paths")
+_DICTS_OR_NONE = ("measurement", "approval", "early")
+_NUMBERS_OR_NONE = ("impact", "effort", "original_cap", "topped_up")
+
+
+def tidy(data: dict) -> tuple[dict, bool]:
+    """4.6.0: a proposal file as it should be, and whether anything had to be dropped. A file cut short by a crash or edited
+    by hand may hold anything; the rest of the program can then rely on the types. A risk level that cannot be read counts
+    as level 2, where the owner decides twice, never as a harmless one."""
+    out, hurt = dict(data), False
+
+    def put(key: str, value: object) -> None:
+        nonlocal hurt
+        out[key], hurt = value, True
+
+    def number(v: object) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    for key in _TEXTS + _TEXTS_OR_NONE:
+        if key in out and not isinstance(out[key], str) and not (out[key] is None and key in _TEXTS_OR_NONE):
+            put(key, str(out[key]) if number(out[key]) else None if key in _TEXTS_OR_NONE else "")
+    for key in _LISTS:
+        if key in out and not (isinstance(out[key], list) and all(isinstance(x, (str, int)) for x in out[key])):
+            put(key, [x for x in out[key] if isinstance(x, (str, int))] if isinstance(out[key], list) else [])
+    for key in _DICTS_OR_NONE:
+        if out.get(key) is not None and not isinstance(out[key], dict):
+            put(key, None)
+    if "certifications" in out and not isinstance(out["certifications"], dict):
+        put("certifications", {})
+    for key in _NUMBERS_OR_NONE:
+        if out.get(key) is not None and not number(out[key]):
+            put(key, 0.0 if key == "topped_up" else None)
+    if out.get("tier") is not None and out["tier"] not in (0, 1, 2, 3):
+        put("tier", 2)
+    if "history" in out:
+        rows = out["history"] if isinstance(out["history"], list) else []
+        good = [{k: v if isinstance(v, str) else "" if v is None else str(v)[:300] for k, v in h.items()} for h in rows if isinstance(h, dict)]
+        if good != out["history"]:
+            put("history", good)
+    return out, hurt
+
+
 @dataclass
 class Proposal:
     id: str
@@ -110,6 +155,7 @@ class Proposal:
 
     @classmethod
     def from_dict(cls, data: dict) -> "Proposal":
+        data, _ = tidy(data)
         known = {f.name for f in fields(cls)}
         kw = {k: v for k, v in data.items() if k in known}
         for req in ("id", "created_at", "author", "target_agent", "problem",

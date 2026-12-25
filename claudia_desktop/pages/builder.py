@@ -704,7 +704,7 @@ class BuilderPage(Page):
         a.lay.addWidget(label("What the builder has learned", "head"))
         a.lay.addWidget(label("Short rules taken from mistakes in earlier builds. Every new build gets them.", "muted"))
         for x in d["lessons"]:
-            n = x.get("count") or 1
+            n = x["count"] if isinstance(x.get("count"), int) else 1
             a.lay.addWidget(label(f"{x.get('lesson') or x.get('text') or ''}" + (f"  (seen {n} times)" if n > 1 else ""), select=True))
         if not d["lessons"]:
             a.lay.addWidget(label("Nothing yet. The first real build that needed a fix adds the first one.", "muted"))

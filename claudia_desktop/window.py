@@ -32,6 +32,7 @@ from .worker import Worker
 
 PAGES = [FleetPage, AskPage, ProposalsPage, BuilderPage, HistoryPage, SpendingPage, LogsPage, ToolsPage, SettingsPage]
 REFRESH_MS = 5000
+HOLD_MS = 6000               # how long a rejection can be taken back before it is sent
 
 
 class Toast(QFrame):
@@ -43,12 +44,14 @@ class Toast(QFrame):
         self.shape = Status("good", 13)
         self.text = label("")
         self.text.setMaximumWidth(T.px(560))
+        self.undo = button("Undo", lambda: parent.undo(), "quiet", "Take it back  Ctrl+Z")
         self.x = button("Close", self.hide, "quiet")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(T.px(16), T.px(8), T.px(8), T.px(8))
         lay.setSpacing(T.px(10))
         lay.addWidget(self.shape)
         lay.addWidget(self.text, 1)
+        lay.addWidget(self.undo)
         lay.addWidget(self.x)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -59,8 +62,9 @@ class Toast(QFrame):
     def restyle(self) -> None:
         self.setStyleSheet(f"#toast {{ background: {T.c['surface2']}; border: 1px solid {T.c['control']}; border-radius: {T.px(10)}px; }}")
 
-    def say(self, text: str, tone: str) -> None:
+    def say(self, text: str, tone: str, undo: bool = False) -> None:
         self.shape.set(tone)
+        self.undo.setVisible(undo)
         self.text.setText(text)
         self.setAccessibleName(text)
         self.show()
@@ -74,7 +78,7 @@ class Toast(QFrame):
         p = self.parentWidget()
         w = min(p.width() - T.px(40), T.px(640))
         self.text.setMaximumWidth(w)
-        self.setFixedWidth(min(w, max(T.px(320), self.text.fontMetrics().horizontalAdvance(self.text.text()) + T.px(150))))
+        self.setFixedWidth(min(w, max(T.px(320), self.text.fontMetrics().horizontalAdvance(self.text.text()) + T.px(150 + (80 if self.undo.isVisibleTo(self) else 0)))))
         self.adjustSize()
         h = self.layout().heightForWidth(self.width()) if self.layout().hasHeightForWidth() else self.sizeHint().height()
         self.resize(self.width(), max(h, T.px(44)))
@@ -164,6 +168,10 @@ class Window(QMainWindow):
         self.setMinimumSize(640, 480)
         self._closing = self._quitting = False
         self.tray = Tray(self)
+        self.held: tuple[str, str] | None = None
+        self.hold = QTimer(self)
+        self.hold.setSingleShot(True)
+        self.hold.timeout.connect(self.flush)
         self._stay_alive()
         self.current = page if page in {p.key for p in PAGES} else "fleet"
         self._build()
@@ -252,6 +260,7 @@ class Window(QMainWindow):
         key("Ctrl+N", self.request_change)
         key("Ctrl+Shift+S", lambda: self.pages["fleet"].stop_all())
         key("Ctrl+S", lambda: self.pages["settings"].save() if self.current == "settings" else None)
+        key("Ctrl+Z", self.undo)
         key("F1", self.shortcuts)
         for seq, step in (("Ctrl++", 1), ("Ctrl+=", 1), ("Ctrl+-", -1)):
             key(seq, lambda step=step: self._zoom(step))
@@ -266,7 +275,7 @@ class Window(QMainWindow):
         from .widgets import Facts
         s = Sheet(self, "Keyboard shortcuts", ok="Close", cancel="")
         s.body.addWidget(Facts([("Go anywhere", "Ctrl+K"), ("Pages", "Ctrl+1 to Ctrl+9"), ("Search this page", "Ctrl+F"), ("Request a change", "Ctrl+N"),
-                                ("Emergency stop", "Ctrl+Shift+S"), ("Read everything again", "F5"), ("Larger, smaller, normal text", "Ctrl++  Ctrl+-  Ctrl+0"),
+                                ("Emergency stop", "Ctrl+Shift+S"), ("Take back a rejection", "Ctrl+Z"), ("Read everything again", "F5"), ("Larger, smaller, normal text", "Ctrl++  Ctrl+-  Ctrl+0"),
                                 ("Save settings", "Ctrl+S"), ("Back to the list, in a small window", "Esc"), ("This list", "F1")]))
         s.exec()
 
@@ -373,6 +382,32 @@ class Window(QMainWindow):
         if not quiet:
             self.toast(f"{title or text}: sent to Claudia.", "busy")
         return r
+
+    def send_soon(self, text: str, title: str, words: str) -> None:
+        """Send after a few seconds, so a slip can be taken back without a question in front of every click."""
+        self.flush()
+        self.held = (text, title)
+        self.hold.start(HOLD_MS)
+        self.toast_box.say(words, "accent", undo=True)
+        self.say(words + ". Press Control Z to undo.")
+        self.pages[self.current].show_snapshot(self.snap)
+
+    def flush(self) -> None:
+        """Send what is being held, now."""
+        self.hold.stop()
+        held, self.held = self.held, None
+        if held:
+            self.toast_box.hide()
+            self.send(*held)
+            if not self._closing:
+                self.pages[self.current].show_snapshot(self.snap)
+
+    def undo(self) -> None:
+        if self.held:
+            self.hold.stop()
+            title, self.held = self.held[1], None
+            self.toast(f"{title}: taken back. Nothing was sent.", "good")
+            self.pages[self.current].show_snapshot(self.snap)
 
     def request_change(self, agent: str = "") -> None:
         if not self.snap.claudia.ready:
@@ -534,6 +569,7 @@ class Window(QMainWindow):
                 event.ignore()
                 return
         self._closing = True
+        self.flush()                                    # what was being held was still meant
         self.tick.stop()
         self.poller.stop()
         self.ui["geometry"] = bytes(self.saveGeometry().toBase64()).decode()

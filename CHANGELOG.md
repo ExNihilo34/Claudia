@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.6.0-public.1 | 2026-12-24 | Damaged files cannot blank a page, and a rejection can be taken back. Package version: 4.6.0.
+  - Reject no longer asks "are you sure?". It waits six seconds with an Undo button (Ctrl+Z) and only then goes to
+    Claudia. Closing the window sends it. Approving and switching on still ask first.
+  - Fixed: one proposal, lesson or build record with damaged contents could stop its whole page, or the answers,
+    from showing. What can be read is shown, the file is named under "Needs you", and a click opens its folder.
+  - Fixed: a proposal whose risk level could not be read counted as harmless when it was switched on. It now counts
+    as level 2, where the owner decides twice.
+  - Found by feeding the window and the answers some 430 rounds of files damaged at random; the last 178 rounds,
+    after the fixes, gave no error.
+  - tests/unit/test_v460_damaged_files.py.
+
 - v4.5.0-public.1 | 2026-12-24 | A workshop for agents that are still being made. Package version: 4.5.0.
   - Builder has a Workshop tab: every agent without an app of its own, found by itself. It shows whether the agent
     runs, what it reports, the end of its log, and eight steps from a folder with code to a finished agent.

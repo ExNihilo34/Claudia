@@ -92,7 +92,7 @@ def _chat_spend(fleet_root: Path, name: str) -> str:
     try:
         mine = data["by_agent"][name]
         return f"{money(mine.get('usd', 0))} in {int(mine.get('calls', 0))} replies ({data.get('day', 'today')})"
-    except (KeyError, TypeError, ValueError):
+    except (AttributeError, KeyError, OverflowError, TypeError, ValueError):
         return ""
 
 

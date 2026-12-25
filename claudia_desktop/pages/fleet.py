@@ -218,6 +218,8 @@ class FleetPage(Page):
             self.open_item(a.target)
         elif a.kind == "proposal":
             self.app.go("proposals", a.target)
+        elif a.kind == "file":
+            self.app.open_path(self.app.home / "proposals" / "queue" if "proposals folder" in a.detail else self.app.home)
         elif a.kind == "claudia":
             self.app.go("tools")
 

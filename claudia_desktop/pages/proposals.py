@@ -158,7 +158,8 @@ class ProposalsPage(Page):
         if not p:
             return
         going = [r for r in self.app.desk.requests if r.open and self.pid in r.text]
-        sig = (repr(p), s.claudia.ready, s.claudia.reason if not s.claudia.ready else "", len(going))
+        held = bool(self.app.held and self.pid in self.app.held[0])
+        sig = (held, repr(p), s.claudia.ready, s.claudia.reason if not s.claudia.ready else "", len(going))
         if sig == self._drawn:
             return
         focused = self.focusWidget().accessibleName() if self.focusWidget() and self.buttons.isAncestorOf(self.focusWidget()) else ""
@@ -189,7 +190,7 @@ class ProposalsPage(Page):
         clear(self.flow)
         for a in actions(p, s.job_cap):
             b = button(a.label, lambda a=a: self.act(a), "primary" if a.primary else "danger" if a.danger else "")
-            b.setEnabled(s.claudia.ready and not going)
+            b.setEnabled(s.claudia.ready and not going and not held)
             if not s.claudia.ready:
                 b.setToolTip(s.claudia.reason)
             elif a.says:
@@ -295,6 +296,9 @@ class ProposalsPage(Page):
             got = f"{got:.2f}" if got else None
         elif a.needs == "mode":
             got = ask_choice(self, "Which models build this?", a.says, [(k, v) for k, v in MODE_WORDS.items() if k], str(p.get("provider_mode") or ""))
+        elif a.key == "reject":
+            self.app.send_soon(text, f"Reject ({agent})", f"{agent}'s proposal is rejected in a few seconds")
+            return
         else:
             got = ""
             if a.says and (a.primary or a.danger) and not confirm(self, f"{a.label}: {agent}", a.says, a.label.rstrip("…"), danger=a.danger):

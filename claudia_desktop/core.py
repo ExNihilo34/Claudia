@@ -118,6 +118,16 @@ def claudia_state(home: Path, now: datetime | None = None) -> Claudia:
     return out
 
 
+def _proposal(path: Path) -> tuple[dict | None, bool]:
+    """One proposal file, and whether it is damaged."""
+    from claudia.proposals import tidy
+    row = read_json(path)
+    if not isinstance(row, dict):
+        return None, True
+    row, hurt = tidy(row)
+    return (row, hurt) if row.get("id") else (None, True)
+
+
 # --------------------------------------------------------------------------------------- the snapshot
 @dataclass
 class Snapshot:
@@ -168,8 +178,11 @@ class Reader:
             hit = self._cache[key] = (stamp, make())
         return hit[1]
 
+    hurt: list[str] = []
+
     def _proposals(self) -> list[dict]:
         folder = self.home / "proposals" / "queue"
+        self.hurt: list[str] = []
         out, seen = [], set()
         try:
             entries = [e for e in os.scandir(folder) if e.name.endswith(".json")]
@@ -177,8 +190,12 @@ class Reader:
             return []
         for e in entries:
             seen.add("p:" + e.name)
-            row = self.cached("p:" + e.name, [Path(e.path)], lambda e=e: read_json(Path(e.path)))
-            if isinstance(row, dict) and row.get("id"):
+            row, hurt = self.cached("p:" + e.name, [Path(e.path)], lambda e=e: _proposal(Path(e.path)))
+            if row is None:                                  # may only have been busy: look again next time
+                self._cache.pop("p:" + e.name, None)
+            if hurt:
+                self.hurt.append(f"{e.name} in the proposals folder is damaged" + ("; what can be read is shown." if row else " and cannot be shown."))
+            if row:
                 out.append(row)
         for gone in [k for k in self._cache if k.startswith("p:") and k not in seen]:
             del self._cache[gone]
@@ -239,6 +256,7 @@ class Reader:
         shown = [c for c in s.changes if c.kind not in ("deploy", "measurement")]
         s.summary = part("the change history", lambda: changes.summary(shown, now=now), {})
         s.proposals = part("the proposals", self._proposals, [])
+        s.problems += self.hurt[:5]
         s.deploys = part("the deploy record", lambda: self.cached("deploys", [home / "evolve" / "deploys.json"], self._deploys), [])
         cfg = part("claudia.toml", lambda: self.cached("cfg", [home / "config" / "claudia.toml"], self._limits), {})
         s.month_cap, s.evolve_cap, s.job_cap = cfg.get("month"), cfg.get("week"), cfg.get("job")
@@ -246,10 +264,11 @@ class Reader:
             f"usage{now:%Y-%m-%d}", [home / "logs" / "usage.jsonl"], lambda: self._usage(now)), (0.0, [], []))
         s.runs = part("the build records", lambda: builds.runs(self.runs_dir(), home, 60), [])
         s.week = part("the builder's spending", lambda: builds.weekly_spend(home), {"models": [], "total": 0.0, "week_start": ""})
-        state = read_json(home / "state.json", {}) or {}
+        state = read_json(home / "state.json", {})
+        history = state.get("evolve_history") if isinstance(state, dict) else None
         since = now - timedelta(days=7)
         s.evolve_week_usd = part("this week's build spend", lambda: sum(
-            float(e.get("cost") or 0) for e in (state.get("evolve_history") or []) if (parse_ts(e.get("ts")) or since) > since), 0.0)
+            float(e.get("cost") or 0) for e in (history if isinstance(history, list) else []) if isinstance(e, dict) and (parse_ts(e.get("ts")) or since) > since), 0.0)
         return s
 
     def _changes(self, agents) -> list[changes.Change]:
