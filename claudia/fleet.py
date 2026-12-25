@@ -22,7 +22,6 @@ Read-only and standard library only, so the desktop app can use it without Disco
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
@@ -57,7 +56,7 @@ def utcnow() -> datetime:
 
 def read_json(path: Path, default=None):
     try:
-        return json.loads(files.text(path))
+        return files.loads(files.text(path))
     except (OSError, ValueError):
         return default
 

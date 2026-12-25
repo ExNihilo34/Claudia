@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import emergency, files, fleet, inbox, restarts
+from . import emergency, files, fleet, inbox, restarts, saying
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ def _now() -> datetime:
 
 
 def _hash(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()
 
 
 def _bare(code: str) -> str:
@@ -208,12 +208,13 @@ def _agent(card: dict, s: Any) -> dict:
 
 def _proposal(p: dict, s: Any) -> dict:
     from claudia_desktop import core
+    tier = p.get("tier")
     status, agent = str(p.get("status") or ""), str(p.get("target_agent") or "?")
     offered, note = [a for a in core.actions(p, s.job_cap) if a.key in FROM_PHONE], ""
     if agent.lower() in OWN_APP_ONLY and any(a.key == "deploy" for a in offered):
         offered, note = [a for a in offered if a.key != "deploy"], f"{agent} handles real money, so it is switched on in Claudia's window on the PC."
     return {"id": str(p.get("id")), "agent": agent, "change": str(p.get("change") or ""), "problem": str(p.get("problem") or ""),
-            "gain": str(p.get("expected_gain") or ""), "tier": p.get("tier"), "tier_words": core.TIER_WORDS.get(p.get("tier"), "Not scored yet"),
+            "gain": str(p.get("expected_gain") or ""), "tier": tier if isinstance(tier, int) and not isinstance(tier, bool) else None, "tier_words": core.TIER_WORDS.get(p.get("tier"), "Not scored yet"),
             "status": status, "status_words": core.STATUS_WORDS.get(status, status), "tone": core.STATUS_TONE.get(status, "muted"),
             "created": str(p.get("created") or p.get("created_at") or ""), "note": note, "actions": [a.key for a in offered if a.key in FIRST_ACTIONS],
             "choices": [{"key": a.key, "label": a.label, "says": a.says, "primary": a.primary, "danger": a.danger} for a in offered]}
@@ -231,7 +232,7 @@ def view(s: Any) -> dict:
             "needs": [{"kind": a.kind, "target": a.target, "title": a.title, "detail": a.detail, "tone": a.tone} for a in core.attention(s)],
             "agents": [_agent(x, s) for x in s.cards],
             "proposals": [_proposal(p, s) for p in [p for p in s.proposals if p.get("status") not in core.FINISHED] + done[:20]],
-            "spending": {"month_usd": round(s.month_usd, 4), "month_cap": s.month_cap, "builds_week_usd": round(s.evolve_week_usd, 4), "builds_week_cap": s.evolve_cap,
+            "spending": {"month_usd": round(s.month_usd, 4), "month_cap": s.month_cap or 0, "builds_week_usd": round(s.evolve_week_usd, 4), "builds_week_cap": s.evolve_cap or 0,
                          "days": [[day, round(usd, 4)] for day, usd in s.days[-30:]]}}
 
 
@@ -246,8 +247,8 @@ def view_agent(s: Any, name: str) -> dict | None:
             "changes": [{"when": x.when.isoformat(), "version": x.version, "title": x.title} for x in s.changes if x.agent == card["name"] and x.kind != "undocumented"][:20]}
 
 
-def view_messages(home: Path, limit: int) -> dict:
-    return {"messages": [{"key": f"{r.get('ts')}-{_hash(str(r['text']))[:8]}", "at": str(r.get("ts") or ""), "who": str(r.get("who") or "claudia"), "text": str(r["text"])}
+def view_messages(home: Path, limit: int, proposals: Any = ()) -> dict:
+    return {"messages": [{"key": f"{r.get('ts')}-{_hash(str(r['text']))[:8]}", "at": str(r.get("ts") or ""), "who": str(r.get("who") or "claudia"), "text": (saying.in_words if r.get("who") == "owner" else saying.with_names)(r["text"], proposals)}
                          for r in inbox.said(home, limit)]}
 
 
@@ -579,7 +580,7 @@ class _Handler(BaseHTTPRequestHandler):
                 code, data = 304, {}
             else:
                 data["at"] = self.server.link.clock().isoformat()
-        raw = b"" if code == 304 else json.dumps(data, ensure_ascii=False).encode("utf-8")
+        raw = b"" if code == 304 else json.dumps(data, ensure_ascii=False).encode("utf-8", "replace")
         self.send_response(code)
         if tag:
             self.send_header("ETag", tag)
@@ -625,7 +626,7 @@ class _Handler(BaseHTTPRequestHandler):
                     limit = int((parse_qs(url.query).get("limit") or ["60"])[0])
                 except ValueError:
                     limit = 60
-                return view_messages(link.home, min(200, max(1, limit)))
+                return view_messages(link.home, min(200, max(1, limit)), link.snapshot().proposals)
             if (method, what) == ("GET", "stop"):
                 return view_stops(link.home, link.clock())
             if method == "POST" and what in ("ask", "do"):

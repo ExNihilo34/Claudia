@@ -6,13 +6,12 @@ measured proposals, the agents' logs and the two spending records. A number that
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import builds, problems, telemetry, uptime
+from . import builds, files, problems, telemetry, uptime
 from .changes import Change
 from .fleet import parse_ts, read_json
 
@@ -202,7 +201,7 @@ def _spent(home: Path, start: datetime, end: datetime) -> tuple[float, float]:
     own = 0.0
     for raw in telemetry.tail_lines(Path(home) / "logs" / "usage.jsonl", 50_000, 12_000_000):
         try:
-            row: Any = json.loads(raw)
+            row: Any = files.loads(raw)
         except ValueError:
             continue
         if isinstance(row, dict) and row.get("stage") != "evolve":

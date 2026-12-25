@@ -7,7 +7,6 @@ and keeps its settings, weekly spend ledger and lessons in Claudia's home folder
 
 from __future__ import annotations
 
-import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -49,7 +48,7 @@ def _usage_rows(home: Path) -> list[dict]:
     try:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
-                row = json.loads(line)
+                row = files.loads(line)
             except ValueError:
                 continue
             if isinstance(row, dict) and not row.get("mock"):

@@ -1,5 +1,18 @@
 # Claudia changelog (code folder)
 
+- v4.48.0-public.1 | 2026-12-24 | The conversation speaks plainly, and a broken number in an agent's file spoils nothing. Package version: 4.48.0.
+  - Ask Claudia: what a button sent stood there as a code ("!approve P20261224-a2051f"). Now it reads "Approve. NineS:
+    Shorten the daily summary to five lines". Point at it to see the command. Claudia's answers name the change as well.
+  - What you asked from the phone is marked "from your iPhone".
+  - An agent that writes "not a number" into its file (a common slip in trading programs) showed "$nan" on its page, and
+    could turn the whole month's spending into "$nan". It now says "unknown" there and leaves everything else alone.
+  - The limits themselves were never affected: they already refuse what they cannot read.
+  - The iPhone line answered nothing at all when a message held half an emoji, or an unusable number stood in a file. Found
+    by damaging files at random and comparing every answer with the contract: 1,534 damaged fleets, no fault left.
+  - claudia/saying.py, claudia/files.py, claudia/telemetry.py, claudia/builds.py, claudia/week.py, claudia/fleet.py,
+    claudia/inbox.py, claudia/phone.py, claudia_desktop/core.py, claudia_desktop/pages/ask.py,
+    tests/unit/test_v4480_words.py, tests/desktop/test_words_in_the_talk.py.
+
 - v4.47.0-public.1 | 2026-12-24 | The line to the iPhone takes no other program's port, and says what is in the way. Package version: 4.47.0.
   - The port is 8496 now. 8486, which 4.46.0 used, belongs to another program of the fleet.
   - Before Claudia opens a port she looks whether a program answers there already. Windows would let two programs share

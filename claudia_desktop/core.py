@@ -237,7 +237,7 @@ class Reader:
         total, why, free = 0.0, {}, 0
         for line in telemetry.tail_lines(self.home / "logs" / "usage.jsonl", 50_000, 12_000_000):
             try:
-                r = json.loads(line)
+                r = files.loads(line)
                 ts, cost = parse_ts(r.get("ts")), float(r.get("cost") or 0)
             except (AttributeError, TypeError, ValueError):
                 continue

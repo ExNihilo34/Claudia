@@ -7,10 +7,12 @@ a record was refused: a decision not written down, a build marked as still runni
 
 from __future__ import annotations
 
+import json
 import os
 import time
 import tomllib
 from pathlib import Path
+from typing import Any
 
 TRIES = 10
 WAIT_S = 0.02                      # and a little longer every time: about one second in all
@@ -71,3 +73,8 @@ def is_dir(path: Path) -> bool:
         return path.is_dir()
     except (OSError, ValueError):
         return False
+
+
+def loads(raw: str | bytes) -> Any:
+    """json.loads for what other programs wrote. Python reads and writes NaN, which is no JSON and no number: here it is "nothing"."""
+    return json.loads(raw, parse_constant=lambda _name: None)

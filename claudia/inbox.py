@@ -78,7 +78,8 @@ def _parse(ts: Any) -> datetime | None:
 
 # ---------------------------------------------------------------------------- the shared record
 def record(home: Path, who: str, text: str, *, via: str = "", kind: str = "message",
-           req: str | None = None, usd: float | None = None, by: str = "", now: datetime | None = None) -> None:
+           req: str | None = None, usd: float | None = None, by: str = "", now: datetime | None = None,
+           device: str = "") -> None:
     """Append one line to logs/said.jsonl (who = 'owner' or 'claudia'). Never raises."""
     try:
         from .safety import redact
@@ -98,6 +99,8 @@ def record(home: Path, who: str, text: str, *, via: str = "", kind: str = "messa
         row["usd"] = round(usd, 6)
     if by:
         row["by"] = by
+    if device:
+        row["device"] = device
     path = said_path(home)
     try:
         with _LOCK:
@@ -309,7 +312,7 @@ def process(ctx: Any, home: Path, *, now: datetime | None = None,
                                "Nothing happened. Send it again if you still want it.", False, when))
             record(home, "claudia", f"Skipped an old request from the app: {text[:120]}", via="app", req=rid, now=when)
             continue
-        record(home, "owner", text, via="app", req=rid, now=when)
+        record(home, "owner", text, via="app", req=rid, now=when, device="iPhone" if data.get("source") == "phone" else "")
         refusal, usd, by = own_app_refusal(text), None, ""
         ok = True
         if refusal:

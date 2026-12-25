@@ -2,6 +2,15 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 49: 4.48.0, plain words in the conversation, and numbers that are none (2026-12-24)
+
+**Defects,** found by damaging the files of the made-up fleet at random and checking every answer against docs/PHONE_API.md: NaN from
+an agent spread into totals ("$nan"); a lone surrogate or NaN broke the answer to the phone; unreadable settings gave null where
+the contract says number. **Improvement.** One reader for what other programs wrote (files.loads). **Design.** Commands and
+proposal numbers read as words in the conversation; requests from the phone are marked. **Checks (PASS).** 1,534 damaged fleets
+after the repair without a fault; 249 with the bot and 147 with the window's clicks before it; the page looked at in dark 100 %
+and light 130 %.
+
 ## Run 48: 4.47.0, the port of the iPhone line (2026-12-24)
 
 **Defect,** found by the thread that builds the iPhone app: 8486 is in use in the fleet, and Windows can let a second program open a

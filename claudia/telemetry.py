@@ -14,11 +14,12 @@ the time.
 
 from __future__ import annotations
 
-import json
+import math
 import statistics
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from claudia import files
 from claudia.fleet import AgentLive, age_text, parse_ts, read_json, utcnow
 
 DESK_STALE_S = 600.0
@@ -40,6 +41,8 @@ def money(value, signed: bool = False) -> str:
         v = float(value)
     except (TypeError, ValueError):
         return "unknown"
+    if not math.isfinite(v):
+        return "unknown"
     if signed:
         return f"{'+' if v > 0 else '-' if v < 0 else ''}${abs(v):,.2f}"
     return f"${v:,.2f}"
@@ -47,7 +50,7 @@ def money(value, signed: bool = False) -> str:
 
 def pct(value) -> str:
     try:
-        return f"{float(value):+.1f}%"
+        return f"{float(value):+.1f}%" if math.isfinite(float(value)) else "unknown"
     except (TypeError, ValueError):
         return "unknown"
 
@@ -71,7 +74,7 @@ def tail_jsonl(path: Path, n: int = 2000) -> list[dict]:
     out = []
     for line in tail_lines(path, n, 600_000):
         try:
-            row = json.loads(line)
+            row = files.loads(line)
         except ValueError:
             continue
         if isinstance(row, dict):

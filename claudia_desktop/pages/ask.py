@@ -8,7 +8,7 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from claudia import inbox
+from claudia import inbox, saying
 from claudia.fleet import parse_ts
 
 from ..core import Request, Snapshot, cents, clock, money
@@ -16,14 +16,12 @@ from ..theme import T
 from ..widgets import Banner, Flow, Pane, Scroll, button, clear, column, label, row
 from . import Page
 
-QUICK = [("How is the fleet?", "!fleet"), ("What waits for me?", "!queue"), ("What have you spent?", "!usage"), ("Recent changes", "!changes"),
-         ("What keeps going wrong?", "!problems"), ("How is today going?", "!today"), ("How was the week?", "!week"), ("Are the backups good?", "!backups"),
-         ("What's new about you?", "!whatsnew"), ("Everything you can do", "!help")]
+QUICK = [(saying.QUESTIONS[c], f"!{c}") for c in ("fleet", "queue", "usage", "changes", "problems", "today", "week", "backups", "whatsnew", "help")]
 SHOWN = 120
 
 
 class Bubble(QFrame):
-    def __init__(self, who: str, text: str, when: str, tone: str = ""):
+    def __init__(self, who: str, text: str, when: str, tone: str = "", typed: str = ""):
         super().__init__()
         mine = who == "owner"
         self.setObjectName("bubble")
@@ -35,6 +33,8 @@ class Bubble(QFrame):
         text, _, source = str(text).partition("\nSource: ")
         self.text = label(_readable(text), select=True)
         self.text.setAccessibleName(f"{'You' if mine else 'Claudia'}: {text}")
+        if typed and typed != text:
+            self.text.setToolTip(typed)                  # the command behind the words, for who wants to type it
         lay.addWidget(self.who)
         lay.addWidget(self.text)
         if source:                                       # where an answer came from: there to check, quieter than the answer
@@ -125,7 +125,9 @@ class AskPage(Page):
         shown = {r.get("req") for r in rows}
         extra = [r for r in self.app.desk.requests if r.open and r.rid not in shown]
         failed = [r for r in self.app.desk.requests if r.state == "taken_back"]
-        sig = tuple((r.get("ts"), r["who"], r["text"]) for r in rows) + tuple((r.rid, r.state) for r in extra + failed)
+        known = self.app.snap.proposals
+        said = [saying.in_words(r["text"], known) if r["who"] == "owner" else saying.with_names(r["text"], known) for r in rows]
+        sig = tuple((r.get("ts"), words) for r, words in zip(rows, said)) + tuple((r.rid, r.state) for r in extra + failed)
         going = [r for r in self.app.desk.requests if r.open]
         self.wait.setVisible(bool(going))
         if going:
@@ -138,7 +140,7 @@ class AskPage(Page):
         clear(self.talk)
         self.talk.addStretch(1)
         last = ""
-        for r in rows:
+        for r, words in zip(rows, said):
             ts = parse_ts(r.get("ts"))
             when = ts.astimezone() if ts else None
             day = f"{when:%A, %B %d}" if when else ""
@@ -147,12 +149,12 @@ class AskPage(Page):
                 d = label(day, "label")
                 d.setAlignment(Qt.AlignmentFlag.AlignHCenter)
                 self.talk.addWidget(d)
-            self._add(r["who"], r["text"], ", ".join(x for x in (clock(when) if when else "", "free, by Oracle" if r.get("by") == "oracle" else cents(r.get("usd"))) if x))
+            self._add(r["who"], words, ", ".join(x for x in (f"from your {r['device']}" if r.get("device") else "", clock(when) if when else "", "free, by Oracle" if r.get("by") == "oracle" else cents(r.get("usd"))) if x), typed=r["text"])
         for r in failed:
-            self._add("owner", r.text, clock(datetime.fromtimestamp(r.sent)))
+            self._add("owner", saying.in_words(r.text, known), clock(datetime.fromtimestamp(r.sent)))
             self._add("claudia", r.reply, "not delivered", "warn")
         for r in extra:
-            self._add("owner", r.text, clock(datetime.fromtimestamp(r.sent)))
+            self._add("owner", saying.in_words(r.text, known), clock(datetime.fromtimestamp(r.sent)))
         if not rows and not extra and not failed:
             e = label("Say hello, or press one of the buttons below. Everything you say here is also kept in Claudia's record.", "muted")
             e.setAlignment(Qt.AlignmentFlag.AlignHCenter)
@@ -169,8 +171,8 @@ class AskPage(Page):
         except RuntimeError:
             pass
 
-    def _add(self, who: str, text: str, when: str, tone: str = "") -> None:
-        b = Bubble(who, text, when, tone)
+    def _add(self, who: str, text: str, when: str, tone: str = "", typed: str = "") -> None:
+        b = Bubble(who, text, when, tone, typed)
         line = QHBoxLayout()
         line.setContentsMargins(0, 0, 0, 0)
         if who == "owner":

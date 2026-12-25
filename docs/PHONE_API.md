@@ -50,6 +50,7 @@ when nothing changed.
 
 - `needs[].kind`: `agent`, `proposal`, `claudia` or `file`; `target` is the agent's name or the proposal's id.
 - `tone`: `good`, `warn`, `bad`, `accent` (your decision), `busy` or `muted`. `doing` and `restart` may be `null`.
+- `month_cap` and `builds_week_cap` are 0 when Claudia's settings cannot be read: show the amount without a limit. `needs` then says so.
 - `restart.state`: `waiting`, `back`, `same`, `silent`, `unknown` or `failed`.
 - Only what is offered for a proposal can be used on it. `actions` holds the three that every app knows; `choices` holds all of them
   (also `resume`, `measure` and `why`) with the words for the button and one sentence on what happens. `note` says why something is
@@ -62,7 +63,7 @@ when nothing changed.
 [{"kind": "up", "start": "...", "end": "..."}]}` (`up`, `down`, `off`, `unknown`), `"changes": [{"when": "...", "version": "2.10.0", "title": "..."}]`.
 
 `GET /v1/messages?limit=60`: the conversation, oldest first: `{"messages": [{"key": "...", "at": "...", "who": "claudia", "text": "..."}]}`.
-`who` is `owner` or `claudia` (or somebody's name).
+`who` is `owner` or `claudia` (or somebody's name). What a button sent stands there in words, not as a command.
 
 ## Doing
 
