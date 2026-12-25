@@ -43,7 +43,7 @@ def beat(path: Path, version: str, age_s: float = 5.0, now: datetime | None = No
     ts = _iso((now or datetime.now(timezone.utc)) - timedelta(seconds=age_s))
     tmp = path.with_name(path.name + ".tmp")
     _j(tmp, {"ts": ts, "timestamp": ts, "version": version, "pid": pid})
-    os.replace(tmp, path)
+    files.swap(tmp, path)
 
 
 def _uptime(home: Path, now: datetime) -> None:

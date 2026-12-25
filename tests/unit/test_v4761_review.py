@@ -111,3 +111,20 @@ def test_nothing_is_started_with_a_title_that_windows_takes_for_a_program():
     files = [p for d in ("claudia", "claudia_desktop", "triumvirate") for p in (root / d).rglob("*.py")]
     assert len(files) > 60
     assert [p.name for p in files if '"/c", "start"' in p.read_text(encoding="utf-8")] == []
+
+
+def test_a_pretend_heartbeat_waits_for_a_reader(tmp_path, monkeypatch):
+    """Windows refuses to replace a file that the window has open at that moment."""
+    import os
+
+    from claudia_desktop import demo
+    real, refused = os.replace, []
+
+    def held(a, b):
+        if len(refused) < 3:
+            refused.append(b)
+            raise PermissionError(13, "Access denied")
+        real(a, b)
+    monkeypatch.setattr(os, "replace", held)
+    demo.beat(tmp_path / "health.json", "1.0.0", 0.0)
+    assert len(refused) == 3 and json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))["version"] == "1.0.0"

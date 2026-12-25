@@ -16,6 +16,7 @@
     the older Claudia app in Fleet Apps gets the record as it was written.
   - The demo and the tests used the real backups folder when the settings beside the code named one. They now stay in their own folder.
   - The window's tests find the fonts of Windows, so they also say something about Windows.
+  - The demo's pretend agents wait too when Windows holds on to a file that the window is reading.
   - One test of the restart was wrong on Windows and would have stopped the installer, although nothing was wrong with her.
   - The window's tests throw away the windows they made. All of them in one go took more than 15 minutes, now 3.
   - A new USER_GUIDE.txt in one order, from the first start to what she cannot do; README.md with pictures and current facts.
