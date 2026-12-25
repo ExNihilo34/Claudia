@@ -874,6 +874,12 @@ class BuilderPage(Page):
         if self.manager:
             self.follow(self.manager.start_chat(mock=self.practice.isChecked(), attach=attach, note=""), say=text)
 
+    def ask(self) -> None:
+        """The first page with the cursor in its question."""
+        self.tabs.setCurrentIndex(0)
+        self.home()
+        self.idle.text.setFocus()
+
     def home(self) -> None:
         """The first page again. What is running goes on, and is one click away there."""
         self.now.setCurrentIndex(0)

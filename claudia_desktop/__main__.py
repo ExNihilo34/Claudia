@@ -74,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     knock = QLocalSocket()
     knock.connectToServer(name)
     if knock.waitForConnected(300):
+        if sys.platform == "win32":                # Windows lets a window come to the front only with the leave of the program in front
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
         knock.write((args.page or "show").encode())
         knock.waitForBytesWritten(300)
         return 0

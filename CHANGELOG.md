@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.53.0-public.1 | 2026-12-24 | "Check this computer". Package version: 4.53.0.
+  - Tools has a new button. It looks at everything around Claudia that she cannot repair herself: Python and its parts,
+    writing in her folder, room on the disk, whether one Claudia is running, whether she comes back after a restart and
+    starts with Windows, Tailscale, the iPhone line and its firewall rule, the screens and their scaling, how fast the
+    window draws, and the messages beside the clock. Each line says what is so, and what to do where something is not.
+  - "Show a test message" proves that Windows lets her messages through. "Copy" takes the list along.
+  - The same from the command line: python -m claudia computer. It changes nothing.
+  - Ctrl+K, "Plan a new agent" puts the cursor straight into the Builder's question. Opening Claudia a second time now
+    brings the open window to the front on Windows, instead of only making its button blink.
+  - claudia/computer.py, claudia_desktop/check_view.py, claudia_desktop/pages/tools.py, claudia_desktop/window.py,
+    claudia_desktop/__main__.py, claudia/__main__.py, tests/unit/test_v4530_computer.py, tests/desktop/test_check_view.py.
+
 - v4.52.0-public.1 | 2026-12-24 | Answers that lead somewhere, and a search through everything that was said. Package version: 4.52.0.
   - Under Claudia's newest answer stand the next steps it is about: "Restart NineS…" when an agent she names is in
     trouble, "Open NineS", "Open the proposal for Key", or the page with the whole picture. Zapp and Meowth are never

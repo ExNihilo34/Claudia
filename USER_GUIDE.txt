@@ -1,4 +1,4 @@
-CLAUDIA 4.52.0 - USER GUIDE (plain language)
+CLAUDIA 4.53.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -80,6 +80,14 @@ SINCE YOU LAST LOOKED (new in 4.2.0)
   When something new needs you while the window is not in front, Windows shows a notification; click it to go there.
   Settings, This window: switch notifications off, or let Claudia's window keep watching from the tray (the small
   icons by the clock) after you close it. Right-click her mark there to open the window, stop Zapp and Meowth, or quit.
+
+IS THIS COMPUTER READY? (new in 4.53.0)
+  Tools, "Check this computer": Python and its parts, room on the disk, whether Claudia comes back after a restart and starts
+  with Windows, Tailscale, the iPhone line, the screens, and the messages by the clock. What needs a look stands on top. "Show a
+  test message" proves that Windows lets her messages through. It changes nothing.
+
+LOOKING FOR SOMETHING SAID EARLIER (new in 4.52.0)
+  Ask Claudia, Ctrl+F: any words in any order, through everything said here, in Discord and from the iPhone. Esc goes back.
 
 YOUR IPHONE
   Settings, "iPhone": switch it on and choose "Connect an iPhone". On the phone, switch Tailscale on, open the Claudia app and

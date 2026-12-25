@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 54: 4.53.0, "Check this computer" (2026-12-24)
+
+**Why.** What this rebuild could not try on a real Windows PC (messages beside the clock, start with Windows, display scaling,
+the firewall rule, Tailscale) the owner can now see with one button on that PC. **Design.** One sheet, what needs a look first,
+shapes beside the colours. **Improvement.** The same list from the command line; a second start brings the window forward.
+**Checks (PASS).** 18 new tests; looked at in dark 100 % and light 130 %. **Untested.** The answers of a real Windows PC.
+
 ## Run 53: 4.52.0, answers that lead somewhere (2026-12-24)
 
 **Seen** in the conversation: "A restart usually brings it back" ended there; the owner had to find the page and the button.

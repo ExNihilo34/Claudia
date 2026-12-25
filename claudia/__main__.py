@@ -119,6 +119,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("install-startup", help="start Claudia hidden at logon (Task Scheduler)")
     sub.add_parser("uninstall-startup", help="remove the logon task")
     sub.add_parser("doctor", help="check the setup and print what is missing")
+    sub.add_parser("computer", help="is this computer ready for her: Python, disk, start with Windows, the way to the iPhone (read-only)")
     f = sub.add_parser("fleet", help="live status of every agent, read from its own files (read-only)")
     f.add_argument("agent", nargs="?", default="")
     c = sub.add_parser("changes", help="every change to the agents, wherever it was made (read-only)")
@@ -206,6 +207,13 @@ def _run(args: argparse.Namespace, settings) -> int:
 
         print(compare.text(compare.compare(Path(args.old), Path(args.new), agent=args.agent, config_dir=settings.config_dir)))
         return 0
+    if cmd == "computer":
+        from claudia import computer
+
+        rows = computer.look(settings.base_dir)
+        tone, words = computer.verdict(rows)
+        print(f"{computer.text(rows)}\n\n{words}")
+        return 1 if tone == computer.BAD else 0
     if cmd == "builder":
         os.environ.setdefault("CLAUDIA_HOME", str(settings.base_dir))
         from triumvirate.cli import main as builder_main

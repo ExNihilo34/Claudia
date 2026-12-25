@@ -82,7 +82,8 @@ class ToolsPage(Page):
         lay.addWidget(her)
         self.rows: dict[str, object] = {}
         for title, items in (
-            ("Checks", [("check", "Check Claudia", "Looks for missing keys, wrong ids, agents that do not answer. Changes nothing, costs nothing.", self._check),
+            ("Checks", [("computer", "Check this computer", "Python, room on the disk, messages beside the clock, start with Windows, the way to your iPhone.", self.check_computer),
+                        ("check", "Check Claudia", "Looks for missing keys, wrong ids, agents that do not answer. Changes nothing, costs nothing.", self._check),
                         ("builder", "Check the builder", "Python, folders, keys and models. No AI model is called.", self._check_builder)]),
             ("Work now", [("scribe", "Read the break room now", "Collects ideas from the agents' chat, as she does every morning. Uses her monthly allowance.", lambda: self._cli("scribe", "Read the break room now?")),
                           ("triage", "Score new ideas now", "Gives each new idea its risk level. Uses her monthly allowance.", lambda: self._cli("triage", "Score new ideas now?"))]),
@@ -183,6 +184,10 @@ class ToolsPage(Page):
         self.out.setPlainText(text)
         self.out.setVisible(bool(text))
         self.out_box.show()
+
+    def check_computer(self) -> None:
+        from ..check_view import CheckSheet
+        CheckSheet(self.app).exec()
 
     def _check(self) -> None:
         self._run("check", "Check Claudia", [sys.executable, "-m", "claudia", "doctor"])

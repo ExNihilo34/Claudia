@@ -331,6 +331,7 @@ UPDATE_SUMMARIES = {
     "4.50.0": "a welcome with what is worth seeing first, and every setting one Ctrl+K away",
     "4.51.0": "a Builder that asks what you want and shows what is still lying there",
     "4.52.0": "answers with their next step under them, and a search through the whole conversation",
+    "4.53.0": "a button that tells what on this computer is ready for her and what is not",
 }
 
 

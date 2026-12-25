@@ -159,7 +159,8 @@ class Palette(QDialog):
         out += [Item("a" + c["name"], c["name"], f"Agent, {c['state']}", data=lambda n=c["name"]: a.go("fleet", n)) for c in s.cards]
         out += [Item("x1", "Request a change", "Describe it and Claudia builds it", data=a.request_change),
                 Item("x2", "Emergency stop", "Zapp and Meowth", data=lambda: a.pages["fleet"].stop_all()),
-                Item("x3", "Plan a new agent", "Builder", data=lambda: (a.go("builder"), a.pages["builder"].plan())),
+                Item("x3", "Plan a new agent", "Builder", data=lambda: (a.go("builder"), a.pages["builder"].ask())),
+                Item("x13", "Check this computer", "Python, disk, messages, start with Windows, iPhone", data=lambda: (a.go("tools"), a.pages["tools"].check_computer())),
                 Item("x7", "Workshop", "Agents that are still being made", data=lambda: a.go("builder", "workshop")),
                 Item("x9", "Today, hour by hour", "History", data=lambda: a.go("history", "today")),
                 Item("x8", "Backups", "History", data=lambda: a.go("history", "backups")),

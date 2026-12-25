@@ -475,6 +475,11 @@ class Engine:
                     pass
                 self.stop_event.wait(0.4)
         self._spawn(loop)
+        from claudia import __version__, one
+        try:
+            self.held = one.hold(self.home, __version__, 0)
+        except one.Already:
+            self.held = None
         return self
 
     def stop(self) -> None:
@@ -482,6 +487,8 @@ class Engine:
         for t in self.threads:
             t.join(timeout=2)
         self.phone.stop()
+        if getattr(self, "held", None):
+            self.held.close()
 
 
 def temporary() -> Path:
