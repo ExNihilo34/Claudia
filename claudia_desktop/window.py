@@ -267,6 +267,17 @@ class Window(QMainWindow):
             if cls is LogsPage:
                 self.rail_lay.addStretch(1)
             self.rail_lay.addWidget(b)
+        self.doing = QWidget()                    # what she was asked for from this window, on every page, until she has answered
+        dl = column(self.doing, 2)
+        dl.setContentsMargins(T.px(13), T.px(10), T.px(6), 0)
+        self.doing_what = label("", "", wrap=True)
+        self.doing_how = label("", "label", wrap=True)
+        line = row(Status("busy", 10), self.doing_what)
+        line.setStretch(1, 1)
+        dl.addLayout(line)
+        dl.addWidget(self.doing_how)
+        self.doing.hide()
+        self.rail_lay.addWidget(self.doing)
         self.foot = QWidget()
         fl = column(self.foot, 2)
         fl.setContentsMargins(T.px(13), T.px(10), T.px(6), 0)
@@ -417,6 +428,7 @@ class Window(QMainWindow):
         if not self.desk.busy():
             return
         changed = self.desk.poll()
+        self._show_doing()
         for r in changed:
             if not r.open:
                 self._answered(r)
@@ -424,6 +436,20 @@ class Window(QMainWindow):
             self.pages["ask"].refresh()
         if changed:
             self.pages[self.current].show_snapshot(self.snap)
+
+    def _show_doing(self) -> None:
+        got = self.desk.doing()
+        self.doing.setVisible(got is not None)
+        if got is None:
+            return
+        what, how = got
+        small = self.nav["fleet"].compact
+        self.doing_what.setVisible(not small)
+        self.doing_how.setVisible(not small)
+        self.doing_what.setText(what if len(what) <= 60 else what[:59].rstrip() + "…")
+        self.doing_how.setText(how)
+        self.doing.setToolTip(f"{what}\n{how}")
+        self.doing.setAccessibleName(f"{what}. {how}")
 
     def _answered(self, r: core.Request) -> None:
         if not getattr(r, "quiet", False) or (self.current != "ask" and r.state != "answered"):

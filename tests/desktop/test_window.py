@@ -382,3 +382,24 @@ def test_ctrl_j_does_not_skip_one_after_something_was_dealt_with(window, monkeyp
     window.next_need()
     window.next_need()
     assert went == [("fleet", "NineS"), ("fleet", "Zapp"), ("fleet", "Key"), ("tools", "")]
+
+
+def test_what_claudia_is_busy_with_is_shown_on_every_page(window, engine):
+    engine.listening = False
+    clock = [1000.0]
+    window.desk.clock = lambda: clock[0]
+    until(lambda: window.snap.claudia.ready)
+    r = window.desk.send("!backup Key", "Back up Key")
+    window._poll()
+    assert window.doing.isVisible() and window.doing_how.text() == "Sent, not picked up yet"
+    from claudia import inbox
+    asked = inbox.inbox_dir(window.home) / f"{r.rid}.json"
+    asked.unlink()                                      # she has begun
+    clock[0] += 34
+    window.go("history")
+    window._poll()
+    assert (window.doing_what.text(), window.doing_how.text()) == ("Back up Key", "Claudia is on it, 34 s")
+    assert r.open, "34 s of work is not a request that was never picked up"
+    inbox._write_json(inbox.inbox_dir(window.home) / inbox.DONE_DIR / f"{r.rid}.json", {"id": r.rid, "reply": "Done.", "ok": True})
+    window._poll()
+    assert not window.doing.isVisible() and not r.open

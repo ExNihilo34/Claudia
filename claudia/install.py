@@ -315,6 +315,7 @@ UPDATE_SUMMARIES = {
     "4.41.0": "dropping several folders on the builder attaches them all after asking you once, and the first steps are easier to read",
     "4.42.0": "what is new since your old version is announced and listed, one line per version, with details a click away",
     "4.43.0": "an emergency stop is only called done when that was really seen, and tells you to look yourself when it cannot tell",
+    "4.44.0": "a request from the window can no longer run twice, or be called undelivered while it runs",
 }
 
 

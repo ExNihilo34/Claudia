@@ -36,6 +36,7 @@ log = logging.getLogger(__name__)
 
 INBOX_DIR = "inbox"
 DONE_DIR = "done"
+WORKING_DIR = "working"              # what she has begun: 4.44.0
 SAID_FILE = "said.jsonl"
 MAX_AGE = timedelta(minutes=10)
 MAX_TEXT = 4000
@@ -190,6 +191,44 @@ def own_app_refusal(text: str) -> str | None:
     return None
 
 
+def _claim(home: Path, path: Path) -> Path | None:
+    """4.44.0: take a request out of the inbox before anything is done with it. The apps see it leave and wait for the reply;
+    until then they may take it back. None: it was taken back just now, or it cannot be moved yet and is tried again."""
+    mine = inbox_dir(home) / WORKING_DIR / path.name
+    try:
+        mine.parent.mkdir(parents=True, exist_ok=True)
+        files.swap(path, mine)
+        return mine
+    except OSError as exc:
+        if not isinstance(exc, FileNotFoundError):
+            log.warning("could not take %s yet: %s", path.name, exc)
+        return None
+
+
+def settle(home: Path, now: datetime | None = None) -> list[dict]:
+    """At the start: what was being worked on when Claudia ended. It is never run again, because it may have been done."""
+    out = []
+    try:
+        left = sorted((inbox_dir(home) / WORKING_DIR).glob("*.json"))
+    except OSError:
+        return out
+    for path in left:
+        rid, when = path.stem, now or _now()
+        data = None
+        try:
+            data = json.loads(files.text(path))
+        except (OSError, ValueError):
+            pass
+        if not _ID_RE.match(rid) or (inbox_dir(home) / DONE_DIR / path.name).is_file():
+            path.unlink(missing_ok=True)
+            continue
+        text = str(data.get("text") or "") if isinstance(data, dict) else ""
+        reply = "I was restarted while I worked on this, so it may be done, half done or not done. Look first, then send it again if it is needed."
+        record(home, "claudia", f"{text[:120]}: {reply}" if text else reply, via="app", kind="reply", req=rid, now=when)
+        out.append(_finish(home, path, rid, text, reply, False, when))
+    return out
+
+
 def _finish(home: Path, path: Path, rid: str, text: str, reply: str, ok: bool, now: datetime) -> dict:
     result = {"id": rid, "text": text, "reply": reply, "ok": ok, "answered_at": now.isoformat()}
     try:
@@ -237,8 +276,11 @@ def process(ctx: Any, home: Path, *, now: datetime | None = None,
     for path in pending(home):
         when = now or _now()
         rid = path.stem
+        path = _claim(home, path)
+        if path is None:
+            continue
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(files.text(path))
         except (OSError, ValueError):
             data = None
         if not _ID_RE.match(rid) or not isinstance(data, dict) or data.get("id") != rid:
@@ -341,6 +383,10 @@ def start(ctx: Any, home: Path, *, interval: float = POLL_SECONDS,
     """Start the daemon thread that answers app requests. It runs whether or not Discord is connected."""
     home = Path(home)
     (inbox_dir(home) / DONE_DIR).mkdir(parents=True, exist_ok=True)
+    try:
+        settle(home)
+    except Exception:  # noqa: BLE001 - listening matters more
+        log.exception("could not settle what was left in the inbox")
     stop_event = stop_event or threading.Event()
 
     def loop() -> None:
@@ -356,6 +402,6 @@ def start(ctx: Any, home: Path, *, interval: float = POLL_SECONDS,
     return thread
 
 
-__all__ = ["submit", "read_reply", "cancel", "pending", "process", "record", "said", "start", "Tee",
+__all__ = ["settle", "submit", "read_reply", "cancel", "pending", "process", "record", "said", "start", "Tee",
            "own_app_refusal", "MAX_AGE", "MAX_TEXT"]
 _ = time  # kept for callers that patch time in tests

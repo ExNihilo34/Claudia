@@ -129,8 +129,7 @@ class AskPage(Page):
         going = [r for r in self.app.desk.requests if r.open]
         self.wait.setVisible(bool(going))
         if going:
-            self.wait.setText("This takes longer than usual. The answer appears here when it comes." if going[0].state == "late" else
-                              "Claudia is thinking…" if going[0].state == "working" else "Sent. Claudia picks it up within a few seconds…")
+            self.wait.setText(("This takes longer than usual. The answer appears here when it comes. " if going[0].state == "late" else "") + f"{self.app.desk.doing()[1]}…")
         if sig == self._seen:
             return
         self._seen = sig

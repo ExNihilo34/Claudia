@@ -1,5 +1,18 @@
 # Claudia changelog (code folder)
 
+- v4.44.0-public.1 | 2026-12-24 | A request from the window runs once or not at all, and you see on every page what Claudia is busy with. Package version: 4.44.0.
+  - Claudia now takes a request out of her inbox before she starts on it. Before, she removed it afterwards: if Windows
+    held the file for a moment, the same request ran again two seconds later, "more budget for a build" included.
+  - Anything that took longer than 25 seconds, such as switching a version on, was reported as "Claudia did not pick this
+    up. Nothing happened" while she was working on it. Now it says that she is on it, and for how long.
+  - What she is doing for you stands at the bottom of the side bar, on every page, until she has answered.
+  - If she is restarted in the middle of something, she says so and does not run it again by herself.
+  - When her record of this month's AI cost cannot be read, she asks no paid model until it can. It used to count as $0.
+    A call that could not be written down is still counted, and written down later.
+  - Fleet Apps 1.6.1 needs no change and gets the same benefit: it looks at the same files.
+  - claudia/inbox.py, claudia/ledger.py, claudia_desktop/core.py Desk.doing, claudia_desktop/window.py,
+    tests/unit/test_v4440_once.py, tests/desktop/test_window.py.
+
 - v4.43.0-public.1 | 2026-12-24 | After an emergency stop, not being able to look is never called "stopped". Package version: 4.43.0.
   - Claudia reads Zapp's own record to see whether a stop worked. If that record could not be read at that moment, and
     Zapp was between two heartbeats, she could say "Zapp is not running" and never look again. Now she says that she cannot

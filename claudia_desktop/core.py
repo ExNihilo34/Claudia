@@ -569,6 +569,16 @@ class Desk:
     def busy(self) -> bool:
         return any(r.open for r in self.requests)
 
+    def doing(self) -> tuple[str, str] | None:
+        """What Claudia was asked for and has not answered yet: (what, how far it is). The one that waits longest, first."""
+        going = [r for r in self.requests if r.open]
+        if not going:
+            return None
+        r, s = going[0], int(max(0.0, self.clock() - going[0].sent))
+        since = f"{s} s" if s < 90 else f"{s // 60} min"
+        how = "Sent, not picked up yet" if r.state == "sent" else f"Claudia is on it, {since}"
+        return r.title.split("\n")[0], how + (f". {len(going) - 1} more after it" if len(going) > 1 else "")
+
 
 # --------------------------------------------------------------------------------------- emergency stop
 def estop(names: list[str], cards: list[dict], root: Path, by: str = "the owner in the Claudia app", logs: Path | None = None) -> list[tuple[str, bool, str]]:

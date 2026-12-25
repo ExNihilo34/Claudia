@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from claudia import files
 from claudia.config import DEFAULT_MODEL
 from claudia.logjson import log_model_call
 
@@ -86,6 +87,8 @@ class UsageLedger:
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._lock = threading.Lock()
         self._last = threading.local()
+        self._unreadable = False                  # the last look at the record failed: then nothing paid is asked
+        self._owed: list[tuple[str, float]] = []  # calls that could not be written down yet: (line, cost)
 
     # ------------------------------------------------------------------ reading
     def _now(self) -> datetime:
@@ -96,32 +99,38 @@ class UsageLedger:
         """All recorded calls. 3.2.0-public.2: re-read only when the file's size or modified time changed."""
         try:
             st = self.path.stat()
-        except OSError:
+        except FileNotFoundError:
+            self._unreadable = False
+            return []
+        except OSError as exc:
+            self._unreadable = True
+            log.error("Could not look at the usage record %s: %s", self.path, exc)
             return []
         stamp = (st.st_mtime_ns, st.st_size)
         cached = getattr(self, "_entries_cache", None)
         if cached is not None and cached[0] == stamp:
             return list(cached[1])
         out = self._read_entries()
-        self._entries_cache = (stamp, out)
+        if not self._unreadable:
+            self._entries_cache = (stamp, out)
         return list(out)
 
     def _read_entries(self) -> list[dict]:
         out: list[dict] = []
         try:
-            with self.path.open("r", encoding="utf-8") as fh:
-                for line in fh:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        item = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if isinstance(item, dict):
-                        out.append(item)
+            text = files.read(self.path, errors="replace")          # waits a moment for a locked file
         except OSError as exc:
+            self._unreadable = True
             log.error("Could not read usage ledger %s: %s", self.path, exc)
+            return out
+        self._unreadable = False
+        for line in text.splitlines():
+            try:
+                item = json.loads(line) if line.strip() else None
+            except ValueError:
+                continue
+            if isinstance(item, dict):
+                out.append(item)
         return out
 
     def spent_this_month(self) -> float:
@@ -138,13 +147,15 @@ class UsageLedger:
                 continue
             if math.isfinite(cost) and cost > 0:
                 total += cost
-        return total
+        return total + sum(cost for _, cost in self._owed)
 
     def remaining(self) -> float:
-        return max(0.0, self.monthly_cap - self.spent_this_month())
+        left = max(0.0, self.monthly_cap - self.spent_this_month())
+        return 0.0 if self._unreadable else left
 
     def cap_reached(self) -> bool:
-        return self.spent_this_month() >= self.monthly_cap - 1e-9
+        """Also when the record cannot be read: not knowing what was spent is no reason to spend."""
+        return self.spent_this_month() >= self.monthly_cap - 1e-9 or self._unreadable
 
     @property
     def free(self) -> bool:
@@ -174,6 +185,8 @@ class UsageLedger:
             spent = self.spent_this_month()
             # Worst case: ~3 characters per token for input, the full max_tokens for output.
             estimate = self.cost((len(system) + len(prompt)) // 3 + 1, max_tokens)
+            if not self.free and self._unreadable:
+                raise CapReached("I cannot read my own record of what was spent this month (logs/usage.jsonl), so I ask no paid model until I can.")
             if not self.free and (spent >= self.monthly_cap - 1e-9 or spent + estimate > self.monthly_cap):
                 log.warning("Model cap reached: spent $%.4f of $%.2f", spent, self.monthly_cap)
                 raise CapReached(
@@ -222,7 +235,8 @@ class UsageLedger:
         return free
 
     def _record(self, entry: dict) -> None:
-        line = json.dumps(entry, ensure_ascii=False) + "\n"
+        self._owed.append((json.dumps(entry, ensure_ascii=False) + "\n", float(entry["cost"])))
+        line = "".join(x for x, _ in self._owed)
         self._entries_cache = None
         try:
             if self.guard is not None:
@@ -231,5 +245,6 @@ class UsageLedger:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 with self.path.open("a", encoding="utf-8") as fh:
                     fh.write(line)
+            self._owed.clear()
         except Exception as exc:  # recording must never lose the answer, but must be visible
             log.error("Could not record model usage in %s: %s", self.path, exc)

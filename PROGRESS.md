@@ -2,6 +2,14 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 45: 4.44.0, once or not at all (2026-12-24)
+
+**Defects.** Present since the inbox came in 3.1.0: a request was deleted after it had run and a failed delete was ignored, so it ran
+again; and both apps took "file still there" for "not picked up", so slow work was reported as not done. The monthly limit counted
+an unreadable record as $0. **Improvement.** Requests are claimed by moving them to inbox/working first; the limit fails closed.
+**Design.** What she is busy with, at the bottom of the side bar on every page. **Checks (PASS).** The tests named in the
+changelog; the side bar looked at in dark 100 % and light 130 %; Fleet Apps 1.6.1 reads only inbox/<id>.json and inbox/done, both unchanged.
+
 ## Run 44: 4.43.0, cannot tell is not stopped (2026-12-24)
 
 **Defects.** Found by reading 4.27.0 and 4.23.0 again with one question: what if a file cannot be read right now? A stop of
