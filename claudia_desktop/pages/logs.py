@@ -131,7 +131,10 @@ class LogsPage(Page):
         lay.addWidget(label("Times a day, last two weeks", "label"))
         lay.addWidget(self.p_bars)
         lay.addWidget(self.p_facts)
-        lay.addLayout(row(self.p_fix, self.p_log, self.p_hide, self.p_ask, None))
+        self.p_help = button("Help file…", lambda: self.now and self.app.help_file(self.now.agent, f"Why does this keep happening: {self.now.text[:200]}"), "quiet",
+                             "Everything known about this agent on one page, without keys, to give to Claude")
+        lay.addLayout(row(self.p_fix, self.p_log, self.p_hide, None))
+        lay.addLayout(row(self.p_help, self.p_ask, None))
         lay.addStretch(1)
         self.now: problems.Problem | None = None
         right = Pane(0, 18)

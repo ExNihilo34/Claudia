@@ -293,6 +293,7 @@ UPDATE_SUMMARIES = {
     "4.19.0": "a restart during a build leaves nothing hanging",
     "4.20.0": "quiet hours; six settings that had no effect now work",
     "4.21.0": "backups are read back before a switch and once a day; back up now",
+    "4.22.0": "a help file about an agent, without keys, to give to Claude",
 }
 
 

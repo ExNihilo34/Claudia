@@ -47,6 +47,7 @@ with private details removed. A public edition is named after the private versio
 | 4.19.0-public.1 | 2026-12-24 | Builds and switches that a restart cut off are settled at the next start, their cost counted. | 12 new tests for builds and switches that a restart cut off. |
 | 4.20.0-public.1 | 2026-12-24 | Quiet hours with one message in the morning; six settings that had no effect now work. | 21 new tests for quiet hours and for the settings that had no effect. |
 | 4.21.0-public.1 | 2026-12-24 | Backups: each zip is read to the end, before a switch and once a day; back up now, take a copy out. | 17 new tests for the backups: cut, flipped, empty and unsafe zips, a full disk, and a switch that stops. |
+| 4.22.0-public.1 | 2026-12-24 | Help file: all that is known about an agent's trouble on one page, without keys or money, to give to Claude. | 28 new tests for the help file, most of them for what must never be in it. |
 
 ## Next candidates (best first; re-ranked every week)
 

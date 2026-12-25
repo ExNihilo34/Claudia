@@ -126,6 +126,9 @@ def _build_parser() -> argparse.ArgumentParser:
     c.add_argument("agent", nargs="?", default="", metavar="weeks back", help="0 to 4")
     c = sub.add_parser("problems", help="what keeps going wrong, counted from the agents' logs (read-only)")
     c.add_argument("agent", nargs="?", default="")
+    c = sub.add_parser("helpfile", help="everything known about one agent's trouble on one page, without keys, to give to Claude (read-only)")
+    c.add_argument("agent")
+    c.add_argument("--money", action="store_true", help="leave amounts of money in")
     c = sub.add_parser("backups", help="the kept versions, whether each zip opens, and room on the disk (read-only)")
     c.add_argument("agent", nargs="?", default="")
     sub.add_parser("builds", help="the builder's recent builds and weekly spend (read-only)")
@@ -186,6 +189,15 @@ def _run(args: argparse.Namespace, settings) -> int:
         handler = commands.HANDLERS[cmd]
         text = handler(view, getattr(args, "agent", "") or "")
         print(text.replace("**", ""))
+        return 0
+    if cmd == "helpfile":
+        from claudia import fleet, helpfile
+
+        try:
+            print(helpfile.of_agent(args.agent, settings.base_dir, fleet.utcnow(), money=args.money))
+        except ValueError as exc:
+            print(exc)
+            return 1
         return 0
     if cmd == "compare":
         from claudia import compare

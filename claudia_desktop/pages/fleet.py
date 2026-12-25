@@ -213,6 +213,7 @@ class FleetPage(Page):
         out.append(button("Ask about it", lambda: self.app.go("ask", f"How is {name} doing?")))
         out.append(button("Open log", lambda: self.app.go("logs", name)))
         out.append(button("Open folder", lambda: self.app.open_path(c["home"])))
+        out.append(button("Help file…", lambda: self.app.help_file(name), tip="Everything known about it on one page, without keys, to give to Claude"))
         if c["can_estop"]:
             b = button("Already stopped" if is_stopped(c) else f"Stop {name}", lambda: self.stop_agents([name]), "danger",
                        f"Sets {name}'s stop switch. Sells nothing. Only {name}'s own app can start trading again.")

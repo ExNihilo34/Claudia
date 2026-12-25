@@ -129,9 +129,11 @@ class Palette(QDialog):
                 Item("x2", "Emergency stop", "Zapp and Meowth", data=lambda: a.pages["fleet"].stop_all()),
                 Item("x3", "Plan a new agent", "Builder", data=lambda: (a.go("builder"), a.pages["builder"].plan())),
                 Item("x7", "Workshop", "Agents that are still being made", data=lambda: a.go("builder", "workshop")),
+                Item("x8", "Backups", "History", data=lambda: a.go("history", "backups")),
                 Item("x4", "Check Claudia", "Tools", data=lambda: (a.go("tools"), a.pages["tools"]._check())),
                 Item("x5", "Light or dark", "This window", data=lambda: a.set_look(theme="light" if T.name == "dark" else "dark")),
                 Item("x6", "Keyboard shortcuts", "Help", data=a.shortcuts)]
+        out += [Item("h" + c["name"], f"{c['name']} help file", "To give to Claude", data=lambda n=c["name"]: a.help_file(n)) for c in s.cards]
         out += [Item("l" + c["name"], f"{c['name']} log", "Logs", data=lambda n=c["name"]: a.go("logs", n)) for c in s.cards]
         out += [Item("q" + p["id"], f"{p.get('target_agent')}: {p.get('change')}", core.STATUS_WORDS.get(p.get("status"), ""), data=lambda i=p["id"]: a.go("proposals", i)) for p in s.proposals[:200]]
         return out
@@ -458,6 +460,10 @@ class Window(QMainWindow):
                 ChangesDialog(self, title, c, note).exec()
         if self.worker.run("compare", make, done, lambda e: self.toast(f"Could not compare: {e}", "warn")):
             self.toast("Comparing the two versions…", "busy")
+
+    def help_file(self, name: str, question: str = "") -> None:
+        from .help_view import HelpDialog
+        HelpDialog(self, name, question).exec()
 
     def estop(self, names: list[str]) -> None:
         results = core.estop(names, self.snap.cards, self.root)

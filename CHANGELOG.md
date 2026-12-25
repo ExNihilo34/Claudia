@@ -1,5 +1,15 @@
 # Claudia changelog (code folder)
 
+- v4.22.0-public.1 | 2026-12-24 | A help file to give to Claude. Package version: 4.22.0.
+  - "Help file" on an agent's page and beside a problem in Logs puts everything known about its trouble on one page: how
+    it is, what keeps going wrong, when it was down and what came before, what the running version changed, its files and
+    the end of its log. Paste it into a chat, with your question on top. Before, that meant opening four places.
+  - You read it first and untick what should stay out. Keys, addresses, phone and long id numbers and your Windows name
+    are always taken out, and money unless you tick it. Every place where something was taken out is marked. Nothing is
+    sent from the window.
+  - python -m claudia helpfile <agent> prints the same page. Ctrl+K finds "Key help file" and "Backups".
+  - claudia/helpfile.py, claudia_desktop/help_view.py, tests/unit/test_v4220_helpfile.py, tests/desktop/test_help_file_shown.py.
+
 - v4.21.0-public.1 | 2026-12-24 | Backups you can trust. Package version: 4.21.0.
   - History has a third part, "Backups": every version that was kept, whether its zip opens, and the room on the disk.
     Every file in every zip is read against the checksum stored beside it, so a zip that was cut short or went bad shows

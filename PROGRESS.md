@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 23: 4.22.0, a help file to give to Claude (2026-12-24)
+
+**Improvement.** One page with everything known about an agent's trouble, scrubbed. **Design.** A dialog with the parts to
+tick, the page beside them and every removal marked. **Checks (PASS).** tests/unit/test_v4220_helpfile.py,
+tests/desktop/test_help_file_shown.py.
+
 ## Run 22: 4.21.0, backups you can trust (2026-12-24)
 
 **Defect.** The zip made before a switch was never read back. **Improvement.** Backups tab, back up now, take a copy out,
