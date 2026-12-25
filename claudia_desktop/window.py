@@ -406,6 +406,15 @@ class Window(QMainWindow):
             flag = f" --{mode.currentData()}" if mode.currentData() else ""
             self.send(f"!evolve {who.currentText()}: {' '.join(what.toPlainText().split())}{flag}", f"Change to {who.currentText()}")
 
+    def show_changes(self, title: str, make, note: str = "") -> None:
+        """Compare two versions in the background, then show the result. `make` returns a claudia.compare.Comparison."""
+        def done(c) -> None:
+            if not self._closing:
+                from .changes_view import ChangesDialog
+                ChangesDialog(self, title, c, note).exec()
+        if self.worker.run("compare", make, done, lambda e: self.toast(f"Could not compare: {e}", "warn")):
+            self.toast("Comparing the two versions…", "busy")
+
     def estop(self, names: list[str]) -> None:
         results = core.estop(names, self.snap.cards, self.root)
         ok = all(r[1] for r in results)

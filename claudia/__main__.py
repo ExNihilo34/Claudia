@@ -123,6 +123,10 @@ def _build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("changes", help="every change to the agents, wherever it was made (read-only)")
     c.add_argument("agent", nargs="?", default="")
     sub.add_parser("builds", help="the builder's recent builds and weekly spend (read-only)")
+    cp = sub.add_parser("compare", help="what a new version folder changes against an old one (read-only)")
+    cp.add_argument("old")
+    cp.add_argument("new")
+    cp.add_argument("--agent", default="", help="the agent's name, for its own risk rules")
     x = sub.add_parser("estop", help="EMERGENCY STOP for Zapp and/or Meowth (stops only; sells nothing)")
     x.add_argument("agent", choices=["zapp", "meowth", "all"])
     b = sub.add_parser("builder", help="run the built-in builder (the former Triumvirate), e.g. builder doctor")
@@ -176,6 +180,11 @@ def _run(args: argparse.Namespace, settings) -> int:
         handler = commands.HANDLERS[cmd]
         text = handler(view, getattr(args, "agent", "") or "")
         print(text.replace("**", ""))
+        return 0
+    if cmd == "compare":
+        from claudia import compare
+
+        print(compare.text(compare.compare(Path(args.old), Path(args.new), agent=args.agent, config_dir=settings.config_dir)))
         return 0
     if cmd == "builder":
         os.environ.setdefault("CLAUDIA_HOME", str(settings.base_dir))

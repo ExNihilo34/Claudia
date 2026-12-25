@@ -28,6 +28,7 @@ HELP = """Commands (owner-only ones marked *):
 !queue - proposals waiting or in progress
 !status - freeze state, Evolve limits, build modes, Tier 1 graduation
 !why <id> - why a proposal got its tier
+!diff <id> - what a finished build changes, before you switch it on
 !approve <id>* / !reject <id>* - decide a held proposal
 !edit <id> <new description>* - rewrite a held proposal (it is triaged again)
 !mode <id> anthropic_only|tri_provider* - choose the provider mode of a proposal before it is built
@@ -334,6 +335,15 @@ def _cmd_why(ctx: Context, args: str) -> str:
     return (f"{p.id} -> {p.target_agent}, Tier {p.tier}: {tier_reason(p)}\n"
             f"impact {p.impact}/5, effort {p.effort}/5, status {p.status}\n"
             f"Source: {ctx.store.path_for(p.id)}")
+
+
+def _cmd_diff(ctx: Context, args: str) -> str:
+    """4.1.0: read-only."""
+    from . import compare
+    p = _load(ctx, args.strip())
+    if p.status not in ("built", "escalated", "deploying", "shipped", "measured"):
+        return f"{p.id} is '{p.status}': there is no finished build to look at yet."
+    return compare.text(compare.for_proposal(p.to_dict(), Path(ctx.settings.base_dir)), 1850)
 
 
 def _decide(ctx: Context, pid: str, approve: bool) -> str:
@@ -810,7 +820,7 @@ def _cmd_help(ctx: Context, args: str) -> str:
 
 
 HANDLERS: dict[str, Callable[[Context, str], str]] = {
-    "queue": _cmd_queue, "status": _cmd_status, "why": _cmd_why,
+    "queue": _cmd_queue, "status": _cmd_status, "why": _cmd_why, "diff": _cmd_diff,
     "approve": lambda c, a: _decide(c, a.strip(), True),
     "reject": lambda c, a: _decide(c, a.strip(), False),
     "evolve": _cmd_evolve, "set": _cmd_set, "restart": _cmd_restart,

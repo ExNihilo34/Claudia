@@ -196,3 +196,19 @@ def test_a_practice_build_from_first_question_to_finished_agent(window, answer):
     window.set_look(theme="light")                                    # the finished session is still there in the new look
     until(lambda: window.pages["builder"] is not page)
     assert window.pages["builder"].view.session is s
+
+
+def test_what_it_changes_opens_with_the_summary_and_every_file(window, answer):
+    from claudia_desktop.changes_view import ChangesDialog
+    seen = answer(yes=True)
+    pick(window, "built")
+    press(window.pages["proposals"], "What it changes…")
+    until(lambda: any(isinstance(d, ChangesDialog) for d in seen))
+    d = next(d for d in seen if isinstance(d, ChangesDialog))
+    names = [i.title for i in d.files.items.rows]
+    assert names[0] == "Summary" and "shopping.py" in names
+    assert any("write_handoff" in x for x in _words(d))
+    d.files.pick("key/shopping.py")
+    assert "+def write_handoff(items, path):" in d.text.toPlainText()
+    d._next()
+    assert d.text.textCursor().block().text().startswith(("+", "-"))

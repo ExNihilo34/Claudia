@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 2: 4.1.0, see what a new version changes (2026-12-24)
+
+**Improvement.** The owner used to say yes to a finished build without seeing what was in it. Now one click shows a
+summary with warnings, then each file. **Design.** New full-size comparison view; "What it changes" sits next to
+"Switch on". **Checks (PASS).** tests/unit/test_v410_compare.py, tests/desktop/test_window.py; screenshots at 1280x820.
+
 ## Run 1: 4.0.0, a window of her own (2026-12-24)
 
 **Improvement.** One native window (PySide6, Qt widgets) for everything Claudia does. It replaces the builder's

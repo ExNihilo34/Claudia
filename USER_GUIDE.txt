@@ -1,4 +1,4 @@
-CLAUDIA 4.0.0 - USER GUIDE (plain language)
+CLAUDIA 4.1.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -26,7 +26,8 @@ THE WINDOW (new in 4.0.0)
   Ask        The conversation. Plain questions use Claudia's monthly allowance; commands with ! are free.
   Proposals  What waits for you, what is on its way, what is finished. Each one shows how far it is, what it
              should bring, its risk, and only the buttons that make sense now. Approve, Switch on and Reject
-             ask once more and say what will happen and what it may cost.
+             ask once more and say what will happen and what it may cost. "What it changes" shows every
+             file and setting a finished build would change, with anything worth a second look on top.
   Builder    Plan a new agent or improve one in a conversation. You see the plan fill in and the price before
              you say yes. "Practice" costs nothing. Plans, Builds and Lessons are the tabs beside it.
   History    Every change to every agent, wherever it was made, and every version Claudia switched on, with
@@ -60,6 +61,7 @@ DISCORD (#claudia)
   !builds           the builder: spend this week and recent builds
   !meeting          the agents' meeting room: who is there and today's talk (also: !meeting plans,
                     !meeting memory). Read-only.
+  !diff <id>        what a finished build changes, before you switch it on (new in 4.1.0)
   !estop ...        see above
   !help             everything else (queue, approve, evolve, deploy, rollback, freeze ...)
   Claudia also posts by herself when: an agent stops answering or comes back; a stop or halt is set or

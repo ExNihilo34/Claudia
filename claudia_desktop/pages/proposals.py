@@ -180,6 +180,10 @@ class ProposalsPage(Page):
             self.flow.addWidget(b)
             if focused and b.accessibleName() == focused:
                 b.setFocus()
+            if a.primary and st in ("built", "escalated"):
+                self._look_button(p, focused)
+        if st in ("shipped", "measured", "deploying"):
+            self._look_button(p, focused)
         self.facts.show_pairs([
             ("Why", p.get("problem") or ""), ("What it should bring", p.get("expected_gain") or ""),
             ("Risk", TIER_WORDS.get(tier, "Not scored yet") + (f". {str(p.get('tier_reason'))[:1].upper()}{str(p.get('tier_reason'))[1:]}." if p.get("tier_reason") else "")),
@@ -190,7 +194,20 @@ class ProposalsPage(Page):
         self.history.show_pairs([(local(h.get("ts")), STATUS_WORDS.get(h.get("to"), str(h.get("to") or "")) + (f": {h['note']}" if h.get("note") else ""))
                                  for h in reversed(p.get("history") or []) if isinstance(h, dict)] or [(local(p.get("created_at")), "Written down")])
 
+    def _look_button(self, p: dict, focused: str) -> None:
+        if p.get("status") == "escalated" and not p.get("version_folder"):
+            return
+        b = button("What it changes…", lambda: self.look(p), tip="Every file and setting that differs from the version that runs now")
+        self.flow.addWidget(b)                      # works while Claudia is off: it only reads
+        if focused == b.accessibleName():
+            b.setFocus()
+
     # ------------------------------------------------------------------ doing
+    def look(self, p: dict) -> None:
+        from claudia.compare import for_proposal
+        self.app.show_changes(f"What {p.get('target_agent')} would change" if p.get("status") in ("built", "escalated") else f"What changed in {p.get('target_agent')}",
+                              lambda: for_proposal(p, self.app.home))
+
     def _choose(self, pid: str) -> None:
         self.pid = pid
         self._show()

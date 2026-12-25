@@ -1,5 +1,15 @@
 # Claudia changelog (code folder)
 
+- v4.1.0-public.1 | 2026-12-24 | See what a new version changes before you switch it on. Package version: 4.1.0.
+  - A built proposal has "What it changes": a summary first, then every file and setting, line by line. The same
+    view opens from History for any version, also those that were not built by Claudia.
+  - The summary points at what deserves a look: files on the path to money or orders, locked files, files the
+    proposal never named, tests that disappeared, new packages and new internet addresses in the code.
+  - Read only. Live data, logs and environments are left out, files that may hold keys are not opened, and a line
+    or setting that looks like a key is hidden.
+  - Also `!diff <id>` in Discord and `python -m claudia compare OLD NEW` on the command line.
+  - New claudia/compare.py; tests/unit/test_v410_compare.py.
+
 - v4.0.0-public.1 | 2026-12-24 | Claudia has a window of her own. Package version: 4.0.0.
   A real desktop window (Qt widgets drawn by the program itself: no browser, no local web page, no open port)
   replaces the builder's browser page and does everything the separate Claudia desktop app did. Discord, the

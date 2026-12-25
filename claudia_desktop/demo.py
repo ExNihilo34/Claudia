@@ -128,6 +128,19 @@ def _run(root: Path, home: Path, now: datetime, rid: str, name: str, version: st
             own.write(json.dumps({"ts": when, "run_id": rid, "provider": "anthropic", **call}) + "\n")
 
 
+def _key_code(folder: Path, new: bool) -> None:
+    """A little code for two versions of the pretend Key, so there is something to compare."""
+    _w(folder / "requirements.txt", "discord.py>=2.3\n")
+    _w(folder / "config.toml", f"[meals]\ndays = 7\nsnack_repeat_days = 7\n\n[shopping]\nstore = \"Costco\"\nwrite_handoff = {'true' if new else 'false'}\n"
+       + ("handoff_file = \"data/cart_handoff.json\"\n" if new else ""))
+    _w(folder / "key" / "planner.py", '"""Plans the week."""\n\n\ndef plan(days, recipes):\n    chosen = []\n    for day in range(days):\n        chosen.append(recipes[day % len(recipes)])\n    return chosen\n')
+    _w(folder / "key" / "shopping.py", '"""Turns a plan into a shopping list."""\n\nimport json\nfrom pathlib import Path\n\n\ndef shopping_list(plan):\n    items = {}\n    for meal in plan:\n        for name, amount in meal["needs"].items():\n            items[name] = items.get(name, 0) + amount\n    return items\n'
+       + ("\n\ndef write_handoff(items, path):\n    \"\"\"Leave the approved list where the owner's cart helper can read it. Nothing is ordered.\"\"\"\n    path = Path(path)\n    tmp = path.with_suffix(\".tmp\")\n"
+          "    tmp.write_text(json.dumps({\"version\": 1, \"items\": items}, indent=1), encoding=\"utf-8\")\n    tmp.replace(path)\n    return path\n" if new else ""))
+    _w(folder / "tests" / "test_shopping.py", 'from key.shopping import shopping_list\n\n\ndef test_amounts_add_up():\n    plan = [{"needs": {"eggs": 2}}, {"needs": {"eggs": 3}}]\n    assert shopping_list(plan) == {"eggs": 5}\n'
+       + ('\n\ndef test_handoff_is_complete_or_absent(tmp_path):\n    from key.shopping import write_handoff\n    out = write_handoff({"eggs": 5}, tmp_path / "cart.json")\n    assert out.exists() and not list(tmp_path.glob("*.tmp"))\n' if new else ""))
+
+
 def build(root: Path, now: datetime | None = None) -> Path:
     """Write the pretend fleet into `root` (an empty or new folder). Returns Claudia's home inside it."""
     root = Path(root)
@@ -158,6 +171,8 @@ def build(root: Path, now: datetime | None = None) -> Path:
     for old in ("NineS_v2.9.0", "Key_v2.2.0"):
         (root / old).mkdir(exist_ok=True)
     built = root / "Key_v2.4.0"
+    _key_code(root / "Key_v2.3.0", False)
+    _key_code(built, True)
     _j(built / "docs" / "RELEASE_MANIFEST.json", {"agent": "Key", "run_id": "20261222-101500-key", "version": "2.4.0"})
     local = now.astimezone()
     h = (local + timedelta(hours=3)).replace(minute=0)

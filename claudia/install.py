@@ -272,6 +272,7 @@ UPDATE_SUMMARIES = {
     "4.0.0": ("Claudia has a native window of her own (claudia_app.bat) for the fleet, proposals, the builder, history, "
               "spending, logs, tools and settings; the builder no longer opens in a browser; run setup_and_test.bat once, "
               "because the window needs one more package (PySide6-Essentials)"),
+    "4.1.0": "before you switch a new version on you can see every file and setting it changes, with anything risky on top",
 }
 
 

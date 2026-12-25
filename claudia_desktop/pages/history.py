@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtWidgets import QComboBox, QLineEdit, QWidget
 
 from ..core import Snapshot, local
@@ -57,9 +59,10 @@ class HistoryPage(Page):
         lay.addWidget(self.over)
         lay.addWidget(self.what)
         lay.addWidget(self.facts)
-        lay.addLayout(row(self.back, self.prop, None))
+        self.look = button("What it changed…", self._look, tip="Every file and setting that differs from the version before it")
+        lay.addLayout(row(self.look, self.back, self.prop, None))
         lay.addStretch(1)
-        self._ref, self._deploy = "", None
+        self._ref, self._deploy, self._pair = "", None, None
         right = Pane(0, 18)
         self.stack = stacked(Empty("Choose a change", "Where it was made and what it says is shown here.", icon="changes"), Scroll(body))
         right.lay.addWidget(self.stack)
@@ -122,8 +125,9 @@ class HistoryPage(Page):
     def _show(self, it: Item) -> None:
         self.stack.setCurrentIndex(1)
         c = it.data
-        self._ref, self._deploy = "", None
+        self._ref, self._deploy, self._pair = "", None, None
         if isinstance(c, dict):
+            self._pair = (c["agent"], str(c.get("old_version") or ""), str(c.get("new_version") or ""))
             self._deploy = c
             self.over.setText(f"{c['agent']}, switched on by Claudia")
             self.what.setText(it.detail)
@@ -138,9 +142,25 @@ class HistoryPage(Page):
             self.what.setText(c.title)
             self.facts.show_pairs([("When", local(c.when, "%A, %B %d")), ("Version", c.version), ("Now", c.status), ("Made in", c.where),
                                    ("More", c.detail), ("Reference", c.ref)])
+            if c.version and c.kind in ("release", "undocumented"):
+                self._pair = (c.agent, "", c.version)
             self._ref = c.ref if self.app.snap.proposal(c.ref) else ""
+        self.look.setVisible(self._pair is not None)
         self.back.setVisible(self._deploy is not None)
         self.prop.setVisible(bool(self._ref) and self.app.snap.proposal(self._ref) is not None)
+
+    def _look(self) -> None:
+        agent, before, after = self._pair
+        card = self.app.snap.card(agent)
+        if not card:
+            self.app.toast(f"{agent} is no longer in the fleet.", "warn")
+            return
+        from claudia.compare import compare, folders_of
+
+        def make():
+            old, new = folders_of(Path(card["home"]), before, after)
+            return compare(old, new, agent=agent, config_dir=self.app.home / "config")
+        self.app.show_changes(f"What changed in {agent}", make)
 
     def _rollback(self) -> None:
         d = self._deploy
