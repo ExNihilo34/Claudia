@@ -131,6 +131,14 @@ class Kept:
     money: dict[str, Any]                # the money limits in it, by the words the page uses
 
 
+@dataclass(frozen=True)
+class Older:
+    """The settings as they were before one of the changes made in this window."""
+    path: Path
+    when: datetime
+    values: dict[str, Any]               # every field but the keys, which are never copied
+
+
 def _dig(data: dict, where: str) -> Any:
     section, _, name = where.partition(".")
     part = data.get(section)
@@ -154,7 +162,10 @@ class SettingsFiles:
             data = tomllib.loads(text)
         except tomllib.TOMLDecodeError as exc:
             raise SettingsError(f"claudia.toml has a mistake in it: {exc}. Open the file to correct it.") from exc
-        env = _env_values(_read(self.env))
+        return self._values(data, _env_values(_read(self.env)))
+
+    @staticmethod
+    def _values(data: dict, env: dict[str, str]) -> dict[str, Any]:
         out: dict[str, Any] = {}
         for where, f in FIELDS.items():
             if f.env:
@@ -168,6 +179,26 @@ class SettingsFiles:
                     value = min(holder.get(name, 10000.0), holder["monthly_topup_allowance"])      # the one in force
                 out[where] = str(value) if f.kind == "choice" else value
         return out
+
+    def older(self, most: int = 20) -> list[Older]:
+        """The copies made before each change, newest first; one that cannot be read or is the same as the one after it is left out."""
+        try:
+            found = sorted(self.backups.glob("claudia_settings_*.zip"), key=lambda p: (p.stat().st_mtime, p.name), reverse=True)[:4 * most]
+        except OSError:
+            return []
+        out: list[Older] = []
+        for path in found:
+            try:
+                with zipfile.ZipFile(path) as z:
+                    data = tomllib.loads(files.decode(z.read("claudia.toml")))
+                    env = _env_values(files.decode(z.read("env_without_keys.txt")))
+                values = {w: v for w, v in self._values(data, env).items() if FIELDS[w].kind != "secret" and not self.check(w, v)}
+                when = datetime.fromtimestamp(path.stat().st_mtime)
+            except (OSError, KeyError, ValueError, TypeError, zipfile.BadZipFile):
+                continue
+            if data and (not out or out[-1].values != values):
+                out.append(Older(path, when, values))
+        return out[:most]
 
     def oracle(self) -> Any:
         """Oracle as it is saved now, to try it from this window. The key goes to Oracle and nowhere else."""

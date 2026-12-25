@@ -13,7 +13,7 @@ from ..core import Snapshot, local
 from ..phone_view import PhonePane
 from ..settings_files import FIELDS, GROUPS, MONEY, Field, SettingsError, SettingsFiles
 from ..theme import NAMES, SIZES, T
-from ..widgets import Banner, Columns, DayBar, Flow, Pane, Scroll, Shares, Sheet, button, column, confirm, label, row, set_tone
+from ..widgets import Banner, Columns, DayBar, Flow, Item, Pane, RowList, Scroll, Shares, Sheet, button, column, confirm, label, row, set_tone
 from . import Page
 
 
@@ -49,6 +49,8 @@ class SettingsPage(Page):
         self.back: dict[str, QWidget] = {}              # under a changed setting: what it was, and one click back to it
         self._loading = False
         self.sub.setText("Changes are checked before they are saved, and the old settings are kept as a zip.")
+        self.before = button("Older settings…", self._older, tip="How they were before each change made here")
+        self.head.addWidget(self.before, 0, Qt.AlignmentFlag.AlignTop)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search settings")
         self.search.setAccessibleName("Search settings")
@@ -255,9 +257,10 @@ class SettingsPage(Page):
             self.problem.show_text(str(exc), "bad")
             self.kept = self.files.last_good()
             self.older.show_text(f"The copy of {local(self.kept.when)} still works. {self._limits_of(self.kept)}" if self.kept else "", "info")
-            for w in self.inputs.values():
+            for w in (*self.inputs.values(), self.before):
                 w.setEnabled(False)
         else:
+            self.before.setEnabled(True)
             for _, _, fields in GROUPS:
                 for f in fields:
                     self.inputs[f.where].setEnabled(True)
@@ -355,6 +358,35 @@ class SettingsPage(Page):
     def _raised(self, ch: dict[str, Any]) -> list[str]:
         dead = limits.never_fits(self._get(FIELDS["limits.job_cap_usd"]), self._get(FIELDS["limits.weekly_evolve_budget_usd"]))         # then no build starts at all
         return [w for w, v in ch.items() if w in MONEY and v > self.saved[w] and not (dead and w == "limits.job_cap_usd")]
+
+    def _older(self) -> None:
+        """Puts older settings into the form, not into the file: there they can be read, changed and saved like any other change."""
+        now = {**self.saved, **{w: v for w, v in self.changes().items() if w not in self.secrets}}
+        rows, by_key = [], {}
+        for old in self.files.older():
+            diff = {w: v for w, v in old.values.items() if w in now and v != now[w]}
+            if diff:
+                told = [f"{FIELDS[w].label} {self._words(FIELDS[w], v)} instead of {self._words(FIELDS[w], now[w])}" for w, v in diff.items()]
+                by_key[old.path.name] = diff
+                rows.append(Item(old.path.name, f"Before {local(old.when)}", "; ".join(told[:4]) + (f"; and {len(told) - 4} more" if len(told) > 4 else ""), tone="muted"))
+        if not rows:
+            self.app.toast("There are no older settings that differ from these. Each change made here keeps a copy of how it was before.", "good")
+            return
+        s = Sheet(self, "Older settings", "How they were before each change made here. Choose one: it is put into the form for you to look at, and nothing changes until you save. Keys are never kept.",
+                  "Put into the form")
+        s.comfort = 760
+        pick = RowList("Older settings")
+        pick.setMinimumHeight(T.px(300))
+        pick.show_items(rows, select_first=True)
+        s.body.addWidget(pick, 1)
+        pick.setFocus()
+        if s.exec() and pick.current():
+            for w, v in by_key[pick.current().key].items():
+                self._set(FIELDS[w], v)
+            self._touch()
+            first = next((w for w in FIELDS if w in self.changes()), "")
+            if first:
+                self.open_item(first)
 
     def _back(self, f: Field) -> None:
         self.secrets.pop(f.where, None)

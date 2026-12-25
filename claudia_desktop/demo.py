@@ -386,6 +386,15 @@ def watching(root: Path) -> None:
     _j(root / "Zapp" / "data" / "supervisor.json", {"mode": "paper", "since": now - 86400, "state": "running", "message": "Zapp runs.", "heartbeat": now, "pid": 4240, "child_pid": 4242})
 
 
+class NoModel:
+    """In place of the AI model: whatever asks for one in the demo is told no, before anything leaves the computer."""
+    model, provider, free = "", "demo", False
+
+    def complete(self, _system: str, _prompt: str, _max_tokens: int):
+        from claudia.llm import LLMError
+        raise LLMError("This is the demo, so no AI model is called.")
+
+
 class Engine:
     """Plays the running Claudia for the demo: heartbeats, the inbox and pretend builds, all in one folder."""
 
@@ -415,6 +424,7 @@ class Engine:
         settings = config.load_settings(self.home)
         settings.dry_run = False                                # writes go to the demo folder only
         ctx = commands.build_context(settings)
+        ctx.ledger.adapter = NoModel()
         ctx.proc = ProcessControl(dry_run=True)                 # never starts or stops a program
         ctx.background = self._pretend                          # never runs a real build or deploy
         return ctx

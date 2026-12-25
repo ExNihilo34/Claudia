@@ -1,5 +1,13 @@
 # Claudia changelog (code folder)
 
+- v4.74.0-public.1 | 2026-12-24 | Back to older settings. Package version: 4.74.0.
+  - Settings, "Older settings": how they were before each change made in the window, and in words what is different from now. Choosing
+    one puts it into the form, with what it was under each line; nothing changes until you save. Until now the copies were zips in a
+    folder, to be opened and compared by hand.
+  - Keys are never part of the copies, so they stay as they are.
+  - The demo now refuses any call of an AI model by itself, instead of relying on nobody asking.
+  - claudia_desktop/settings_files.py, claudia_desktop/pages/settings.py, claudia_desktop/demo.py.
+
 - v4.73.0-public.1 | 2026-12-24 | A tour that walks with you. Package version: 4.73.0.
   - After a big update, and with Ctrl+K "What Claudia can do", "Show me one by one" goes through what is worth seeing: each on the page
     where it lives, with a few words under the page and Next, Back and End. Until now one button led to one page and closed the list.

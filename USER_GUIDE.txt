@@ -1,4 +1,4 @@
-CLAUDIA 4.73.0 - USER GUIDE (plain language)
+CLAUDIA 4.74.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -89,6 +89,10 @@ THE SMALL WINDOW (new in 4.58.0)
   Ctrl+M, or "Small window" on the Fleet page: every agent at a glance, on top of whatever you work in. "As a strip" lays it
   along the edge of a wide screen. Drag it anywhere; it stays there and is back the next time. A click on an agent opens it.
   Type a question into it and press Enter: the answer comes up right there (new in 4.64.0). Esc clears it.
+
+BACK TO OLDER SETTINGS (new in 4.74.0)
+  Settings, "Older settings...": how they were before each change made in the window, and what is different from now. Choosing one
+  puts it into the form; you read it, change what you like and save, or discard. Keys are never copied, so they stay as they are.
 
 THE TOUR (new in 4.73.0)
   After a big update, or with Ctrl+K and "What Claudia can do": "Show me one by one" walks through what is worth seeing, each on

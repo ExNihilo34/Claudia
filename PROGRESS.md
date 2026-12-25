@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 75: 4.74.0, back to older settings (2026-12-24)
+
+**Seen**: every change made a zip, but going back meant opening zips and comparing files. **Design.** The form is the place where settings
+are read, so an older set goes there first, with the warnings a change always gets. No second way of writing the file. **Improvement.**
+Two clicks and a look. **Repair.** The demo refuses AI calls by itself. **Checks (PASS).** 5 new tests; looked at in dark and in light at
+130 %.
+
 ## Run 74: 4.73.0, a tour that walks with you (2026-12-24)
 
 **Seen**: whoever comes from 3.4.1 gets a list of 13 things, and after the first "Show me" the list is gone. **Design.** A bar under the
