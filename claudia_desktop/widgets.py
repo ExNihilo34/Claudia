@@ -766,6 +766,125 @@ class Steps(QWidget):
         p.end()
 
 
+class BeforeAfter(QWidget):
+    """Single readings as dots on both sides of the moment a version was switched on, with the typical value of each side."""
+
+    def __init__(self):
+        super().__init__()
+        self.before: list = []
+        self.after: list = []
+        self.since = None
+        self.unit = ""
+        self._at: list[tuple[QPointF, str]] = []
+        self._hover = -1
+        self.setMouseTracking(True)
+        self.setMinimumHeight(T.px(190))
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(420), T.px(190))
+
+    def set(self, before: list, after: list, since, unit: str = "") -> None:
+        """before and after: (datetime, number) pairs."""
+        self.before, self.after, self.since, self.unit = before, after, since, unit
+        self._hover = -1
+        self.setAccessibleName("Readings before and after. " + "; ".join(
+            f"{len(rows)} {name}" + (f", typically {self.words(self.typical(rows))}" if rows else "") for name, rows in (("before", before), ("after", after))))
+        self.update()
+
+    @staticmethod
+    def typical(rows: list) -> float:
+        v = sorted(x for _, x in rows)
+        return (v[(len(v) - 1) // 2] + v[len(v) // 2]) / 2
+
+    def words(self, v: float) -> str:
+        return f"{v:,.0f}{self.unit}" if abs(v) >= 100 else f"{v:.3g}{self.unit}"
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        """The nearest dot answers, so nobody has to hit it exactly."""
+        at = event.position()
+        near = min(range(len(self._at)), key=lambda i: (self._at[i][0] - at).manhattanLength(), default=-1)
+        if near >= 0 and (self._at[near][0] - at).manhattanLength() > T.px(28):
+            near = -1
+        if near != self._hover:
+            self._hover = near
+            self.setToolTip(self._at[near][1] if near >= 0 else "")
+            self.update()
+
+    def leaveEvent(self, _event) -> None:  # noqa: N802
+        self._hover = -1
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        self._at = []
+        rows = self.before + self.after
+        if not rows or self.since is None:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        f = T.font(12)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        r = T.px(4)
+        first, last = min(min(t for t, _ in rows), self.since), max(max(t for t, _ in rows), self.since)
+        span = max(1.0, (last - first).total_seconds())
+        low, high = min(0.0, min(v for _, v in rows)), max(v for _, v in rows)
+        high = high if high > low else low + 1
+        axis = max(fm.horizontalAdvance(self.words(high)), fm.horizontalAdvance(self.words(low))) + T.px(8)
+        left, right = axis + r, self.width() - r - 2
+        top, base = 2 * fm.height() + T.px(14), self.height() - fm.height() - T.px(8)
+
+        def x(t) -> float:
+            return left + (right - left) * (t - first).total_seconds() / span
+
+        def y(v) -> float:
+            return base - (base - top) * (v - low) / (high - low)
+        p.setPen(QPen(T.colour("border"), 1))
+        for v in (low, high):
+            p.drawLine(QPointF(axis, y(v)), QPointF(self.width(), y(v)))
+        p.setPen(T.colour("muted"))
+        for v in (low, high):
+            p.drawText(QPointF(axis - T.px(8) - fm.horizontalAdvance(self.words(v)), y(v) + fm.ascent() / 2 - 1), self.words(v))
+        cut = x(self.since)
+        ring = QPen(T.colour("surface"), 1.5)
+        for side, a, b in ((self.before, left, cut), (self.after, cut, right)):
+            if side:
+                p.setPen(QPen(T.colour("text"), 2))
+                p.drawLine(QPointF(a - r, y(self.typical(side))), QPointF(b + (r if b == right else -r), y(self.typical(side))))
+        for side, colour in ((self.before, "muted"), (self.after, "accent")):
+            for t, v in side:
+                at = QPointF(x(t), y(v))
+                here = len(self._at) == self._hover
+                p.setPen(ring)
+                p.setBrush(T.colour("focus" if here else colour))
+                p.drawEllipse(at, r + (2 if here else 0), r + (2 if here else 0))
+                when = t.astimezone()
+                self._at.append((at, f"{self.words(v)}, {when:%b %d}, {when.hour % 12 or 12}:{when:%M} {'AM' if when.hour < 12 else 'PM'}"))
+        p.setPen(QPen(T.colour("text"), 1.5, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(cut, top - T.px(6)), QPointF(cut, base))
+        bold = T.font(13, 600)
+        bm = QFontMetrics(bold)
+        for side, name in ((self.before, "Before"), (self.after, "After")):
+            words = f"typically {self.words(self.typical(side))}" if side else "nothing yet"
+            wide = max(bm.horizontalAdvance(name), fm.horizontalAdvance(words))
+            tx = axis if name == "Before" else min(max(axis, cut + T.px(8)), self.width() - wide)
+            p.setPen(T.colour("text"))
+            p.setFont(bold)
+            p.drawText(QPointF(tx, bm.ascent()), name)
+            p.setFont(f)
+            p.setPen(T.colour("muted"))
+            p.drawText(QPointF(tx, bm.height() + fm.ascent()), words)
+        marks = [(left, f"{first.astimezone():%b %d}"), (cut, f"Switched on {self.since.astimezone():%b %d}"), (right, f"{last.astimezone():%b %d}")]
+        taken: list[tuple[float, float]] = []
+        for at, text in (marks[1], marks[0], marks[2]):
+            w = fm.horizontalAdvance(text)
+            tx = min(max(axis, at - w / 2), self.width() - w)
+            if all(tx > e + 6 or tx + w < s - 6 for s, e in taken):
+                taken.append((tx, tx + w))
+                p.drawText(QPointF(tx, self.height() - fm.descent()), text)
+        p.end()
+
+
 class Bars(QWidget):
     """Amounts per day as columns, with the largest one written out."""
 

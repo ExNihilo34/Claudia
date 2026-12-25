@@ -94,6 +94,7 @@ class Proposal:
     topped_up: float = 0.0
     escalation_thread: str | None = None
     last_reminder: str | None = None
+    early: dict | None = None            # 4.4.0: the latest look before the 7 days are over (claudia/measure.py)
 
     def set_status(self, status: str, note: str = "", now: datetime | None = None) -> None:
         if status not in STATUSES:
@@ -123,6 +124,8 @@ class Proposal:
             p.provider_mode = None
         if p.approval is not None and not isinstance(p.approval, dict):
             p.approval = None
+        if p.early is not None and not isinstance(p.early, dict):
+            p.early = None
         p.original_cap = _opt_float(p.original_cap)
         topped = _opt_float(p.topped_up)
         p.topped_up = topped if topped is not None and topped >= 0 else 0.0

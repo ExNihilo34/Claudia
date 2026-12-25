@@ -27,6 +27,11 @@ log = logging.getLogger(__name__)
 
 WINDOW = timedelta(days=7)
 MIN_SAMPLES = 5          # readings needed before AND after; a source may set its own `min_samples`
+# 4.4.0: from the second full day on, a look a day. Looking often finds more by luck, so an early word needs twice the
+# readings and ten times the certainty. It only informs: the 7-day result still comes, and only that may revert anything.
+EARLY_AFTER = timedelta(days=2)
+EARLY_ALPHA = 0.005
+EARLY_SAMPLES = 2        # times the source's own `min_samples`
 ALPHA = 0.05             # how sure the rank test must be before "better"/"worse" is said
 NOT_MEASURABLE = "not measurable"
 INSUFFICIENT = "insufficient data"
@@ -120,7 +125,7 @@ def _direction(before: list[float], after: list[float]) -> int:
 
 
 def compare(before: list[tuple[datetime, float]], after: list[tuple[datetime, float]], *,
-            lower_better: bool = False, min_samples: int = MIN_SAMPLES) -> dict:
+            lower_better: bool = False, min_samples: int = MIN_SAMPLES, alpha: float = ALPHA) -> dict:
     """Judge (time, value) readings from before and after a change. Pure: no files, no side effects."""
     bv, av = [v for _, v in before], [v for _, v in after]
     out: dict = {"n_before": len(bv), "n_after": len(av), "before": None, "after": None,
@@ -137,7 +142,7 @@ def compare(before: list[tuple[datetime, float]], after: list[tuple[datetime, fl
     p = rank_test_p(bv, av)
     out["p_value"] = round(p, 6)
     way = _direction(bv, av)
-    if p >= ALPHA or way == 0:
+    if p >= alpha or way == 0:
         out.update(verdict=NO_CLEAR_CHANGE,
                    reason="the difference is within what day-to-day chance would produce.")
         return out
@@ -290,6 +295,70 @@ def _deployed_at(p: Any, ctx: Any) -> datetime | None:
     return None
 
 
+def gather(p: Any, entry: Any, deployed: datetime, now: datetime) -> dict | None:
+    """The readings around one deploy, or None when the agent has no source for this metric. Read only."""
+    source = pick_source(entry, p.metric)
+    if source is None:
+        return None
+    path = _resolve(entry, str(source["path"]))
+    direction = str(source.get("direction", "higher")).lower()
+    rows = read_rows(path)
+    name = str(source.get("metric", "") or "")
+    try:
+        need = int(source.get("min_samples", MIN_SAMPLES))
+    except (TypeError, ValueError):
+        need = MIN_SAMPLES
+    return {"path": str(path), "lower_better": direction.startswith("low") or direction in ("down", "min", "decrease"),
+            "min_samples": need, "deployed": deployed,
+            "before": _readings(rows, name, deployed - WINDOW, deployed),
+            "after": _readings(rows, name, deployed, min(now, deployed + WINDOW) + timedelta(seconds=1))}
+
+
+def series(proposal: dict, home: Path, now: datetime) -> dict | None:
+    """The same readings for a chart, from the files alone (no running Claudia). None when there is nothing to show."""
+    from claudia.proposals import Proposal
+    from claudia.registry import Registry
+    p = Proposal.from_dict(proposal)
+    row = deployer.find_deploy(Path(home) / "evolve" / "deploys.json", p.id) or {}
+    since = parse_ts(row.get("deployed_at") or row.get("ts") or p.deployed_at)
+    if since is None:
+        return None
+    got = gather(p, Registry.load(Path(home) / "config" / "agents.toml").get(p.target_agent), _utc(since), _utc(now))
+    return got if got and (got["before"] or got["after"]) else None
+
+
+def early_look(p: Any, ctx: Any, now: datetime) -> dict | None:
+    """A daily look before the 7 days are over. Remembers what it saw on the proposal and says it once when a change is
+    clearly making things worse. Never changes the proposal's status and never reverts anything."""
+    now = _utc(now)
+    deployed = _deployed_at(p, ctx)
+    if deployed is None or not deployed + EARLY_AFTER <= now < deployed + WINDOW:
+        return None
+    entry = ctx.registry.get(p.target_agent)
+    got = gather(p, entry, deployed, now)
+    if got is None:
+        return None
+    seen = compare(got["before"], got["after"], lower_better=got["lower_better"],
+                   min_samples=got["min_samples"] * EARLY_SAMPLES, alpha=EARLY_ALPHA)
+    told = bool((p.early or {}).get("told"))
+    p.early = {"at": now.isoformat(), "day": (now - deployed).days, "told": told or seen["worse"],
+               **{k: seen[k] for k in ("verdict", "worse", "before", "after", "n_before", "n_after", "p_value", "reason")}}
+    ctx.store.save(p)
+    if seen["worse"] and not told:
+        log.info("early look: %s is clearly worse after %d days", p.id, p.early["day"])
+        if getattr(ctx, "messenger", None) is not None:
+            ctx.messenger.send(None, f"Early sign, day {p.early['day']} of 7: {p.id} ({entry.name}) makes '{p.metric}' worse "
+                               f"({seen['before']} -> {seen['after']}; {seen['n_before']} readings before, {seen['n_after']} after). "
+                               f"I changed nothing. Use !rollback {entry.name} if you do not want to wait for the full week.",
+                               key=f"early:{p.id}")
+    return p.early
+
+
+def early_due(p: Any, now: datetime) -> bool:
+    last = parse_ts((getattr(p, "early", None) or {}).get("at"))
+    return last is None or _utc(now) - _utc(last) >= timedelta(hours=24)
+
+
 def measure(p: Any, ctx: Any, now: datetime) -> dict:
     """Compare the metric 7 days before vs after the deploy and act on a worse result."""
     registry = getattr(ctx, "registry")
@@ -305,30 +374,19 @@ def measure(p: Any, ctx: Any, now: datetime) -> dict:
     if deployed is None:
         raise ValueError(f"No deploy time recorded for {p.id}.")
 
-    source = pick_source(entry, p.metric)
+    got = gather(p, entry, deployed, now)
     result: dict = {"measured_at": now.isoformat(), "deployed_at": deployed.isoformat(),
                     "metric": p.metric, "source": None, "before": None, "after": None,
                     "n_before": 0, "n_after": 0, "p_value": None, "method": "median + rank test",
                     "worse": False, "verdict": NOT_MEASURABLE, "reason": "",
                     "complete_window": now >= deployed + WINDOW}
-    if source is None:
+    if got is None:
         names = source_names(entry)
         result["reason"] = (f"{entry.name} has no data source for '{p.metric}'"
                             + (f" (it has: {', '.join(names)})." if names else " (it has none at all)."))
     else:
-        path = _resolve(entry, str(source["path"]))
-        result["source"] = str(path)
-        direction = str(source.get("direction", "higher")).lower()
-        lower_better = direction.startswith("low") or direction in ("down", "min", "decrease")
-        rows = read_rows(path)
-        name = str(source.get("metric", "") or "")
-        before = _readings(rows, name, deployed - WINDOW, deployed)
-        after = _readings(rows, name, deployed, min(now, deployed + WINDOW) + timedelta(seconds=1))
-        try:
-            need = int(source.get("min_samples", MIN_SAMPLES))
-        except (TypeError, ValueError):
-            need = MIN_SAMPLES
-        result.update(compare(before, after, lower_better=lower_better, min_samples=need))
+        result["source"] = got["path"]
+        result.update(compare(got["before"], got["after"], lower_better=got["lower_better"], min_samples=got["min_samples"]))
 
     p.measurement = result
     tier = int(p.tier or 0)

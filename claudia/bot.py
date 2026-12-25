@@ -126,7 +126,7 @@ def _card_owner(ctx: Context, cards: Any, message_id: int) -> str | None:
 def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> None:
     """One pass of the background jobs (blocking; run in a worker thread)."""
     from .evolve import evolve_job
-    from .measure import measure
+    from .measure import early_due, early_look, measure
     from .scribe import run_scribe
     from .triage import promote_graduated, reminder_text, triage_pending
 
@@ -198,6 +198,11 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
                 measure(p, ctx, now)
             except Exception:  # noqa: BLE001
                 log.exception("measurement of %s failed", p.id)
+        elif when and not getattr(p, "measurement", None) and early_due(p, now):
+            try:
+                early_look(p, ctx, now)
+            except Exception:  # noqa: BLE001
+                log.exception("early look at %s failed", p.id)
 
     if ctx.limits.frozen() or ctx.limits.in_flight() or ctx.limits.deploys_in_progress():
         return

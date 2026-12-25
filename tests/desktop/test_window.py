@@ -212,3 +212,28 @@ def test_what_it_changes_opens_with_the_summary_and_every_file(window, answer):
     assert "+def write_handoff(items, path):" in d.text.toPlainText()
     d._next()
     assert d.text.textCursor().block().text().startswith(("+", "-"))
+
+
+def test_a_result_shows_its_readings_and_an_early_sign_of_harm_is_loud(window):
+    import copy
+    page = window.pages["proposals"]
+    pick(window, "measured")
+    until(lambda: page.chart.isVisible())
+    assert "typically" in page.chart.accessibleName() and page.chart.before and page.chart.after
+    window.grab()
+    at = page.chart._at[0][0].toPoint()
+    QTest.mouseMove(page.chart, at)
+    settle()
+    assert page.chart.toolTip().split(",")[0].endswith("s")
+    pick(window, "awaiting_approval")
+    assert not page.chart.isVisible()
+    s = copy.deepcopy(window.snap)
+    p = next(p for p in s.proposals if p["status"] == "shipped")
+    p["early"] = {"day": 3, "worse": True, "verdict": "worse", "before": 1, "after": 4}
+    window.show_snapshot(s)
+    from claudia_desktop.core import attention
+    assert any("Early sign of harm" in a.title and a.target == p["id"] for a in attention(s))
+    window.go("proposals", p["id"])
+    settle()
+    assert "Early sign, day 3 of 7" in page.notes.itemAt(0).widget().text.text()
+    until(lambda: page.chart.isVisible() and page.chart.property("pid") == p["id"])

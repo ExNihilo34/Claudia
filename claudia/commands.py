@@ -42,7 +42,7 @@ HELP = """Commands (owner-only ones marked *):
 !freeze [agent]* / !unfreeze [agent]* - stop / resume all new actions, or only one agent's
 !deploy <id>* - deploy the finished release of a proposal (e.g. one completed by hand)
 !rollback <agent> [version|list]* - restore the previous version, or any retained backup
-!measure <id> - run the 7-day comparison now
+!measure <id> - how a change is doing so far, or its 7-day result
 !usage (or !spend, !budgets) - model spend, Evolve budget, build spend per provider and mode
 !help - this list"""
 
@@ -568,8 +568,18 @@ def _cmd_rollback(ctx: Context, args: str) -> str:
 
 
 def _cmd_measure(ctx: Context, args: str) -> str:
-    from .measure import measure
+    from .measure import EARLY_AFTER, WINDOW, _deployed_at, early_look, measure
     p = _load(ctx, args.strip())
+    since = _deployed_at(p, ctx) if p.status == "shipped" else None
+    if since is not None and ctx.now() < since + WINDOW:            # 4.4.0: looking early no longer closes the measurement
+        final = f"The 7-day result comes on {(since + WINDOW).astimezone():%B %d}."
+        if ctx.now() < since + EARLY_AFTER:
+            return f"{p.id}: too early to say anything; the first look is after {EARLY_AFTER.days} days. {final}"
+        seen = early_look(p, ctx, ctx.now())
+        if seen is None:
+            return f"{p.id}: {p.target_agent} does not log '{p.metric}', so there is nothing to compare."
+        return (f"{p.id} so far (day {seen['day']} of 7): {seen['verdict']}. Typical value before {seen['before']}, after {seen['after']} "
+                f"({seen['n_before']} readings before, {seen['n_after']} after). {seen['reason'][:1].upper()}{seen['reason'][1:]} {final}")
     result = measure(p, ctx, ctx.now())
     verdict = result.get("verdict") or result.get("result") or "done"
     text = (f"{p.id} {result.get('metric', p.metric)}: typical value before {result.get('before')}, after "

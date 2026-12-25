@@ -315,6 +315,8 @@ def attention(s: Snapshot) -> list[Attention]:
         if p.get("status") in words:
             label, tone = words[p["status"]]
             out.append(Attention("proposal", p["id"], f"{p.get('target_agent', '?')}: {label}", str(p.get("change") or ""), tone))
+    out += [Attention("proposal", p["id"], f"{p.get('target_agent', '?')}: Early sign of harm", f"{p.get('change') or ''}", "bad")
+            for p in s.proposals if p.get("status") == "shipped" and isinstance(p.get("early"), dict) and p["early"].get("worse")]
     out += [Attention("file", "", "A file could not be read", text, "warn") for text in s.problems]
     order = {"bad": 0, "accent": 1, "warn": 2}
     return sorted(out, key=lambda a: order[a.tone])
@@ -417,7 +419,7 @@ def actions(p: dict, job_cap: float | None = None) -> list[Action]:
     if st in ("new", "awaiting_certification", "triaged", "awaiting_approval", "approved"):
         out.append(Action("mode", "Choose models…", f"!mode {pid} {{text}}", "Sets which AI models build it.", needs="mode"))
     if st in ("shipped", "measured"):
-        out.append(Action("measure", "Measure now", f"!measure {pid}", "Compares the agent's own numbers from before and after the change."))
+        out.append(Action("measure", "How is it going?" if st == "shipped" else "Measure again", f"!measure {pid}", "Compares the agent's own numbers from before and after the change."))
     if tier is not None and st not in ("new",):
         out.append(Action("why", "Why this tier?", f"!why {pid}", ""))
     if st in ("new", "awaiting_certification", "triaged", "awaiting_approval", "approved", "escalated", "built"):

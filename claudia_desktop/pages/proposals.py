@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QButtonGroup, QLineEdit, QVBoxLayout, QWidget
 
 from ..core import (FINISHED, MODE_WORDS, MOVING, STATUS_TONE, STATUS_WORDS, TIER_WORDS, WAITING, Action, Snapshot, actions, local, money)
 from ..theme import T
-from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Status, Steps, ask_choice, ask_money, ask_text, button,
+from ..widgets import (Banner, BeforeAfter, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Status, Steps, ask_choice, ask_money, ask_text, button,
                        clear, column, confirm, label, row, stacked)
 from . import Page
 
@@ -15,6 +17,10 @@ STEPS = ["Idea", "Scored", "Approved", "Built", "Switched on", "Measured"]
 AT = {"new": 0, "awaiting_certification": 0, "triaged": 1, "awaiting_approval": 2, "approved": 3, "building": 3, "escalated": 3, "built": 4,
       "deploying": 4, "shipped": 5, "measured": 6, "rolled_back": 5, "rejected": 2, "refused": 2, "expired": 1}
 FILTERS = [("waiting", "Waiting for you", WAITING), ("moving", "On their way", MOVING), ("done", "Finished", FINISHED), ("all", "All", ())]
+
+
+def _metric(p: dict) -> str:
+    return str(p.get("metric") or "").replace("_", " ")
 
 
 def _result(m) -> str:
@@ -25,7 +31,7 @@ def _result(m) -> str:
     if m.get("before") is not None and m.get("after") is not None:
         out += f": typically {m['before']} before, {m['after']} after"
     if m.get("reason"):
-        out += f". {m['reason']}"
+        out += f". {str(m['reason'])[:1].upper()}{str(m['reason'])[1:]}"
     return out
 
 
@@ -84,6 +90,12 @@ class ProposalsPage(Page):
         self.flow = Flow()
         self.buttons.setLayout(self.flow)
         lay.addWidget(self.buttons)
+        self.chart_head = label("Before and after", "head")
+        self.chart = BeforeAfter()
+        self.chart_note = label("", "muted")
+        for w in (self.chart_head, self.chart, self.chart_note):
+            w.hide()
+            lay.addWidget(w)
         self.facts = Facts()
         lay.addWidget(self.facts)
         lay.addWidget(label("What happened so far", "head"))
@@ -163,6 +175,11 @@ class ProposalsPage(Page):
             why = (run or {}).get("escalation") or next((h.get("note") for h in reversed(p.get("history") or []) if h.get("to") == "escalated"), "")
             self.notes.addWidget(Banner(str(why or "The build stopped before it finished."), "bad",
                                         "Open the build" if run else "", (lambda r=run: self.app.go("builder", r["run_id"])) if run else None))
+        early = p.get("early") if st == "shipped" and isinstance(p.get("early"), dict) else None
+        if early and early.get("worse"):
+            self.notes.addWidget(Banner(f"Early sign, day {early.get('day')} of 7: this makes {_metric(p)} worse, typically {early.get('before')} before and "
+                                        f"{early.get('after')} after. Nothing was undone. You can go back now or wait for the full week.", "bad"))
+        self._chart(p, st)
         if p.get("measure_note"):
             self.notes.addWidget(Banner(str(p["measure_note"]), "warn"))
         if st == "awaiting_approval" and tier == 2:
@@ -188,11 +205,43 @@ class ProposalsPage(Page):
             ("Why", p.get("problem") or ""), ("What it should bring", p.get("expected_gain") or ""),
             ("Risk", TIER_WORDS.get(tier, "Not scored yet") + (f". {str(p.get('tier_reason'))[:1].upper()}{str(p.get('tier_reason'))[1:]}." if p.get("tier_reason") else "")),
             ("Models", MODE_WORDS.get(p.get("provider_mode"), str(p.get("provider_mode") or ""))),
-            ("Measured by", str(p.get("metric") or "").replace("_", " ")), ("Result", _result(p.get("measurement"))),
+            ("Measured by", _metric(p)), ("Result", _result(p.get("measurement"))),
             ("Spent on the build", (money(run["cost"]) if run and run.get("cost") is not None else "") + (f" of {money(float(p['original_cap']) + float(p.get('topped_up') or 0))}" if run and p.get("original_cap") else "")),
             ("Files it touches", ", ".join(map(str, p.get("touched_paths") or []))), ("Number", p["id"])])
         self.history.show_pairs([(local(h.get("ts")), STATUS_WORDS.get(h.get("to"), str(h.get("to") or "")) + (f": {h['note']}" if h.get("note") else ""))
                                  for h in reversed(p.get("history") or []) if isinstance(h, dict)] or [(local(p.get("created_at")), "Written down")])
+
+    def _chart(self, p: dict, st: str) -> None:
+        """The readings behind a result, or behind the result to come. Read off the window's thread."""
+        parts = (self.chart_head, self.chart, self.chart_note)
+        if st not in ("shipped", "measured"):
+            for w in parts:
+                w.hide()
+            return
+        pid = p["id"]
+        if self.chart.property("pid") != pid:
+            for w in parts:
+                w.hide()
+
+        def make():
+            from datetime import datetime, timezone
+
+            from claudia.measure import series
+            return series(p, self.app.home, datetime.now(timezone.utc))
+
+        def show(got) -> None:
+            if self.pid != pid:
+                return
+            for w in parts:
+                w.setVisible(bool(got))
+            if got:
+                self.chart.setProperty("pid", pid)
+                self.chart.set(got["before"], got["after"], got["deployed"], " s" if "second" in str(p.get("metric")) else "")
+                early = p.get("early") if isinstance(p.get("early"), dict) else {}
+                end = local(got["deployed"] + timedelta(days=7), "%B %d")
+                self.chart_note.setText(f"{_metric(p).capitalize()}: {'lower' if got['lower_better'] else 'higher'} is better. "
+                                        + ("" if st == "measured" else f"The result comes on {end}." + (f" So far: {early['verdict']}." if early.get("verdict") else "")))
+        self.app.worker.run(f"chart:{pid}", make, show, lambda _e: None)
 
     def _look_button(self, p: dict, focused: str) -> None:
         if p.get("status") == "escalated" and not p.get("version_folder"):

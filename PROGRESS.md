@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 5: 4.4.0, results you can see, sooner (2026-12-24)
+
+**Improvement.** A harmful change used to run for 7 days before anybody heard of it. Simulation (300 each): seen on
+day 2 to 3 in 70% to 92% of cases with a typical harm, false alarm 2.7%. **Design.** Before-and-after chart.
+**Checks (PASS).** tests/unit/test_v440_early_look.py, tests/desktop; dark and light at 1280x820, 175% at 1366x768.
+
 ## Run 4: 4.3.0, cheaper answers that know more (2026-12-24)
 
 **Improvement.** 12 everyday questions, same made-up fleet, old code against new: 72,891 against 24,567 characters.

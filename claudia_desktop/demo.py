@@ -91,8 +91,8 @@ def proposals(now: datetime) -> list[dict]:
           run_id="20261223-184200-morpheus", provider_mode="anthropic_only", original_cap=8.0),
         p(now, 0x5B2E90, "NineS", 0, "measured", "Slow first answer after a quiet night.", "Warm the map cache at 6 AM.",
           "Faster first reply.", "reply_seconds", 12.0, deployed_at=_iso(now - timedelta(days=11)),
-          measurement={"verdict": "better", "metric": "reply_seconds", "before": 6.8, "after": 4.1, "n_before": 41, "n_after": 38,
-                       "reason": "the typical reply is 2.7 s faster and no single day explains it"}),
+          measurement={"verdict": "better", "metric": "reply_seconds", "before": 7.15, "after": 4.9, "n_before": 42, "n_after": 42,
+                       "reason": "the typical reply is 2.2 s faster and no single day explains it"}),
         p(now, 0x64D1C2, "Key", 1, "shipped", "Snack ideas repeat within a week.", "Do not suggest the same snack twice in seven days.",
           "More variety.", "repeat_suggestions", 4.0, deployed_at=_iso(now - timedelta(days=3))),
         p(now, 0x19AA03, "Meowth", 2, "rejected", "The monthly note is long.", "Send the monthly note as a picture.",
@@ -185,7 +185,7 @@ def build(root: Path, now: datetime | None = None) -> Path:
                    f"tier_floor = {2 if name in ('Zapp', 'Meowth', 'Claudia') else 1}\nside_effect_tier = {2 if name in ('Zapp', 'Meowth') else 1}\n"
                    f"version = \"{version}\"\n" + ("" if name == "Claudia" else f"log_path = \"logs/{name.lower()}.log\"\n"))
     _w(home / "config" / "agents.toml", "\n".join(reg) + "\n[agents.NineS.metric_sources.reply_seconds]\npath = \"logs/metrics.jsonl\"\n"
-       "direction = \"lower\"\n\n[agents.NineS.editable.summary_lines]\nfile = \"settings.json\"\ntype = \"int\"\nmin = 1\nmax = 20\n")
+       "direction = \"lower\"\n\n[agents.Key.metric_sources.repeat_suggestions]\npath = \"logs/metrics.jsonl\"\ndirection = \"lower\"\n\n[agents.NineS.editable.summary_lines]\nfile = \"settings.json\"\ntype = \"int\"\nmin = 1\nmax = 20\n")
     _j(root / "NineS" / "settings.json", {"summary_lines": 12})
     (root / "Zapp" / "releases" / "Zapp_v6.1.0").mkdir(parents=True, exist_ok=True)
     for old in ("NineS_v2.9.0", "Key_v2.2.0"):
@@ -226,7 +226,10 @@ def build(root: Path, now: datetime | None = None) -> Path:
     _w(root / "Key" / "CHANGELOG.md", f"- v2.3.0 | {day(3)} | P{now - timedelta(days=4):%Y%m%d}-64d1c2 | no repeated snacks within a week\n")
     _w(root / "Morpheus" / "CHANGELOG.md", f"- v1.2.0 | {day(15)} | Morpheus 1.2.0 (built in Claude chat; joins the meeting room)\n")
     _w(root / "NineS" / "logs" / "metrics.jsonl", "\n".join(json.dumps(
-        {"ts": (now - timedelta(hours=4 * i + 1)).timestamp(), "metric": "reply_seconds", "seconds": 3.4 + (i * 7 % 11) / 5}) for i in range(80)))
+        {"ts": (now - timedelta(hours=4 * i + 1)).timestamp(), "metric": "reply_seconds",
+         "seconds": round((3.2 if i < 66 else 5.6) + (i * 7 % 11) / 5 + (i * i % 13) / 9, 1)}) for i in range(108)))
+    _w(root / "Key" / "logs" / "metrics.jsonl", "\n".join(json.dumps(
+        {"ts": (now - timedelta(hours=8 * i + 2)).timestamp(), "metric": "repeat_suggestions", "value": (i * 5 % 4 if i < 9 else 1 + i * 7 % 5)}) for i in range(30)))
     for name, (h, _, _, age) in AGENTS.items():
         if name != "Claudia":
             old = 5 if age is None else age

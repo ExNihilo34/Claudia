@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.4.0-public.1 | 2026-12-24 | Results you can see, and an early word when a change does harm. Package version: 4.4.0.
+  - From the second day after a version is switched on, Claudia looks once a day. When it is clearly making its
+    number worse she says so once, on Discord and under "Needs you". She changes nothing: going back is your
+    choice, and the 7-day result still comes. An early word needs twice the readings and ten times the certainty.
+  - A switched-on or measured proposal shows its readings as a chart: before, after, and the typical value of each.
+  - Fixed: "Measure now" before the 7 days were over closed the measurement for good on half the evidence, and could
+    even undo a cosmetic change. It now says how it is going so far and leaves the 7-day result alone.
+  - tests/unit/test_v440_early_look.py.
+
 - v4.3.0-public.1 | 2026-12-24 | Answers cost a third of what they did, and show their price. Package version: 4.3.0.
   - A question is sent with the facts it is about instead of every agent's log. On a made-up fleet of six with
     ordinary logs, a dozen everyday questions send 66% less to the model. Every agent still gets one line.
