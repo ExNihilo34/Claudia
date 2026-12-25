@@ -33,21 +33,50 @@ from triumvirate.usage import Budget, BudgetExceeded, UsageRecord, UsageTracker,
 EFFORT_LADDER = ["minimal", "low", "medium", "high"]
 UTILITY_ROLES = {"turn_triager", "json_repairer"}   # mechanical jobs: never receive the owner's resume note
 KEY_ENV_NAMES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
-_KEY_SHAPES = re.compile(r"\b(sk-ant-[A-Za-z0-9_\-]{20,}|sk-(?:proj-)?[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,})")
-# The wider shapes the attachment reader uses (Slack/GitHub tokens, Discord/Slack webhooks), plus two
-# *literal*-only forms of the generic "token = ..." shape: a quoted string, or a whole NAME=value line as in
-# a .env file. An identifier on the right-hand side (self.token = settings.token_value) is code, not a
-# secret, and is left alone so a code excerpt is never corrupted on its way to a model.
+_KEY_SHAPES = re.compile(r"\b(sk-ant-[A-Za-z0-9_\-]{20,}|sk-(?:proj-)?[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,}"
+                         # a Discord bot token: the user id in base64 (M, N or O, then D, T, j or z, then only letters
+                         # and digits), a timestamp and a signature, separated by dots, with a digit in it
+                         r"|[MNO][DTjz](?=[A-Za-z0-9_\-.]{0,100}\d)[A-Za-z0-9]{21,26}\.[A-Za-z0-9_\-]{6,7}\."
+                         r"[A-Za-z0-9_\-]{27,})")
+# The wider shapes the attachment reader uses (Slack/GitHub tokens, Discord/Slack webhooks, private-key blocks
+# such as the one in a Google service-account JSON), plus *literal*-only forms of the generic "token = ..."
+# shape: a quoted string (also as a JSON, TOML or Python-dict entry, "api_key": "..."), a whole NAME=value line
+# as in a .env file, or a whole `name: value` or `name = value` line as in a YAML, INI or .cfg file. An identifier
+# on the right-hand side of code (self.token = settings.token_value) is not a secret, and is left alone so a code
+# excerpt is never corrupted on its way to a model.
 _WIDE_SHAPES = [
     re.compile(r"xox[abprs]-[A-Za-z0-9\-]{10,}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\S+"),
     re.compile(r"https://hooks\.slack\.com/services/\S+"),
+    # Only key-body characters may sit between the markers (base64, line breaks, the \n escapes of a JSON
+    # string, the Proc-Type/DEK-Info lines of an encrypted key), so a BEGIN marker kept as a constant in one
+    # file never swallows the code up to an END marker in a later file of the same message. The body stops at
+    # another BEGIN marker, so a text full of BEGIN markers without an END is searched quickly.
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\\[rn]|[A-Za-z0-9+/=\s:,]|-(?!----BEGIN)){0,20000}?"
+               r"-----END [A-Z ]*PRIVATE KEY-----"),
 ]
+_SECRET_WORDS = r"(?:api[_-]?key|secret|token|password|passwd|bearer)"
+# The name may carry a prefix (broker_api_key) and is followed by an optional closing quote or bracket, and in
+# Python or TypeScript by a type, so `"token": "..."`, `config["api_key"] = "..."`, `api_key = "..."` and
+# `API_KEY: str = "..."` all match. The name's other parts are capped at 100 characters so a long run of word
+# characters cannot make the search slow. A quoted value that starts with "." is a module path (a lazy-import
+# map's "Name": ".module"), not a key.
+_TYPED_OR_PLAIN_SEPARATOR = r"(?:[ \t]*:[ \t]*[A-Za-z_][\w.\[\]| ]{0,60}?[ \t]*=|\s*[=:])"
 _LITERAL_SECRET = re.compile(
-    r"(?i)((?:api[_-]?key|secret|token|password|passwd|bearer)\w*\s*[=:]\s*)(['\"])([A-Za-z0-9_\-\./+]{16,})\2")
+    r"(?i)(" + _SECRET_WORDS + r"[\w-]{0,100}['\"]?\]?" + _TYPED_OR_PLAIN_SEPARATOR + r"\s*)(['\"])(?!\.)"
+    r"([A-Za-z0-9_\-\./+=]{16,})\2")
 _ENV_LINE_SECRET = re.compile(
-    r"(?m)^([ \t]*[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*[ \t]*=[ \t]*)([^\s'\"#]{16,})[ \t]*$")
+    r"(?m)^([ \t]*[A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*[ \t]*=[ \t]*)([^\s'\"#]{16,})"
+    r"[ \t]*(?=\r?$)")
+# A value without quotes counts only when it mixes letters and digits (a digit, letters, a digit again), as
+# generated keys do. Otherwise it is a name in code - a dict's last entry ("max_tokens": settings.max_output_tokens),
+# a typed field (token_provider: TokenProviderProtocol), JavaScript's token: process.env.DISCORD_TOKEN, a constant
+# such as _IMDSV2_SESSION_TOKEN_TTL - and is left alone.
+_KEYLIKE_BARE_VALUE = r"(?!\.)(?=[A-Za-z0-9_\-./+=]{0,100}?\d[A-Za-z]{1,40}\d)"
+_YAML_LINE_SECRET = re.compile(
+    r"(?im)^([ \t]*(?:-[ \t]+)?['\"]?[\w-]{0,100}" + _SECRET_WORDS + r"[\w-]{0,100}['\"]?[ \t]*[:=][ \t]*)"
+    + _KEYLIKE_BARE_VALUE + r"([A-Za-z0-9_\-./+=]{16,})([ \t]*(?:#[^\r\n]*)?)(?=\r?$)")
 
 
 _NOTHING = object()
@@ -69,8 +98,10 @@ except TypeError:
 
 def redact_keys(text: str) -> tuple[str, int]:
     """Replace literal values of the configured API keys, anything shaped like a vendor key, the wider token
-    and webhook shapes, and literal `password = "..."` / `API_KEY=...` values with [REDACTED], in every message
-    that leaves this PC. Identifiers (settings.token_value) are left alone so code excerpts stay intact."""
+    and webhook shapes, and literal `password = "..."` / `"api_key": "..."` / `API_KEY: str = "..."` /
+    `API_KEY=...` / `api_key: ...` / `api_key = ...` values with [REDACTED], in every message that leaves this
+    PC. Identifiers (settings.token_value) are left alone so code excerpts stay intact. Best effort: a short
+    password, one with symbols, or a key in an unusual format can still get through."""
     n = 0
     for name in KEY_ENV_NAMES:
         val = os.environ.get(name, "")
@@ -92,6 +123,8 @@ def redact_keys(text: str) -> tuple[str, int]:
     text, k = _LITERAL_SECRET.subn(lambda mt: mt.group(1) + mt.group(2) + "[REDACTED]" + mt.group(2), text)
     m += k
     text, k = _ENV_LINE_SECRET.subn(lambda mt: mt.group(1) + "[REDACTED]", text)
+    m += k
+    text, k = _YAML_LINE_SECRET.subn(lambda mt: mt.group(1) + "[REDACTED]" + mt.group(3), text)
     m += k
     return text, n + m
 

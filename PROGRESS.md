@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 8: 4.7.0, what stays on this computer (2026-12-24)
+
+**Improvement.** Three filters (messages and logs, attached files, everything sent to a model) against eight ways to
+write a key: 6, 6 and 7 leaked before, 0, 0 and 0 now. Forgotten packages and missing internet are caught in the
+build. **Design.** A card in the planning conversation shows what is attached and what is held back.
+**Checks (PASS).** tests/builder (all), tests/unit/test_v470_kept_here.py, tests/desktop.
+
 ## Run 7: 4.6.0, damaged files, and undo (2026-12-24)
 
 **Improvement.** Random damage to 3 of the fleet's files at a time: 13 kinds of error before, none in the last 178

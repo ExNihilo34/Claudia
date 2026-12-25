@@ -194,3 +194,15 @@ def test_router_never_builds_from_a_fragment(cfg, tmp_path, monkeypatch):
     assert len(caps) == 2 and caps[1] >= caps[0]      # asked once more with at least as much room, then stopped
     assert not list((tmp_path / "r" / "cache").glob("*.json"))   # the fragment is never cached or replayed
     assert all(c.truncated for c in router.ledger.calls())       # and the ledger says so
+
+
+def test_switch_in_env_file_counts_for_builds(cfg, monkeypatch):
+    # TRIUMVIRATE_CLAUDE_CODE=0 in .env must switch Claude Code off for builds too, not only for doctor.
+    monkeypatch.setattr(ccp, "find_executable", lambda configured=None: None)
+    monkeypatch.setenv("TRIUMVIRATE_CLAUDE_CODE", "")  # restored after the test; .env fills it in
+    for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.setenv(k, "x")
+    (cfg.app_root / ".env").write_text("TRIUMVIRATE_CLAUDE_CODE=0\n", encoding="utf-8")
+    cfg.raw["claude_code"] = {"enabled": True}
+    router = make_router(cfg, mock=False)
+    assert getattr(router.providers["anthropic"], "billing", "") != "subscription"

@@ -63,3 +63,22 @@ def test_description_and_contract_render():
     assert "OPENAI_API_KEY" in d
     assert "## Requirements" in s.to_contract_md()
     assert json.loads(s.to_json(compact=True))["name"] == "WordCount"
+
+
+def test_config_outside_a_config_folder_keeps_its_files_beside_it(app, tmp_path):
+    # --config my_settings.toml must not quietly move .env, memory and runs one folder up.
+    loose = tmp_path / "elsewhere" / "my_settings.toml"
+    loose.parent.mkdir()
+    loose.write_text(app.read_text(encoding="utf-8"), encoding="utf-8")
+    assert load_config(loose, use_memory_overrides=False).app_root == loose.parent.resolve()
+    assert load_config(app, use_memory_overrides=False).app_root == app.parent.parent.resolve()
+
+def test_spec_from_dict_validates_and_sanitises():
+    s = AgentSpec.from_dict({**SPEC, "package": "Word Count!", "requirements": ["counts words", "handles empty"]})
+    assert s.package == "word_count" and [r.id for r in s.requirements] == ["R1", "R2"]
+    with pytest.raises(SpecError):
+        AgentSpec.from_dict({"name": "X", "summary": "y", "requirements": []})
+    with pytest.raises(SpecError):
+        AgentSpec.from_dict({"name": "", "summary": "y", "requirements": ["a"]})
+    assert to_package("123 class") == "agent_123_class"
+    assert to_package("class") == "class_agent"

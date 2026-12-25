@@ -7,7 +7,7 @@ from triumvirate.attachments import AttachmentSet
 from triumvirate.pipeline import Pipeline, RunState
 from triumvirate.providers.mock import SPEC
 from triumvirate.runtime import make_router
-from triumvirate.sandbox import Sandbox
+from triumvirate.sandbox import CommandResult, Sandbox
 from triumvirate.spec import AgentSpec
 from triumvirate.ui import ScriptedUI
 from triumvirate.usage import Budget
@@ -91,6 +91,31 @@ def test_escalation_then_resume(cfg, tmp_path):
     router.human_note = "R6: negative n must raise ValueError."
     pipe2 = Pipeline(cfg, router, ScriptedUI([]), run_dir, state)
     assert pipe2.run() and pipe2.state.status == "done"
+
+
+def test_no_internet_for_pytest_stops_the_run_without_spending_fix_rounds(cfg, tmp_path, monkeypatch):
+    # Regression: the WordCount demo lists no requirements, yet its tests now run in a fresh venv that needs pytest
+    # from PyPI. Offline, pip's output went to two self-fix and two remediation rounds before the run escalated
+    # with "DEPENDENCY INSTALL FAILED" - paid model rounds in a real build, for an error no model can fix.
+    from tests.builder.test_sandbox import OFFLINE_PIP
+
+    tried = []
+
+    def offline_ensure_env(self):
+        tried.append(self.project_dir)
+        return CommandResult(1, OFFLINE_PIP)
+
+    monkeypatch.setattr(Sandbox, "ensure_env", offline_ensure_env)
+    run_dir = tmp_path / "runs" / "run1"
+    pipe, ok, ui = _build(cfg, run_dir)
+    assert not ok and pipe.state.status == "escalated" and pipe.state.stage == "build" and len(tried) == 1
+    esc = pipe.state.escalation
+    assert esc["reason"].startswith("Could not install pytest") and "internet" in esc["recommendation"]
+    assert "getaddrinfo failed" in esc["evidence"]
+    stages = {c.stage for c in pipe.router.ledger.calls()}
+    assert "build" in stages and not stages & {"review", "remediate", "verify"}
+    assert "selffix_rounds" not in pipe.state.metrics      # no self-fix round was spent on pip's output
+    assert "internet" in (run_dir / "docs" / "ESCALATION.md").read_text(encoding="utf-8")
 
 
 def test_budget_exhaustion_escalates_cleanly(cfg, tmp_path):

@@ -52,6 +52,22 @@ def estimate_pairs(e: dict) -> list[tuple[str, str]]:
     return out
 
 
+def attached_pairs(a: dict) -> list[tuple[str, str]]:
+    """One attached folder or file: what it is for, and what of it stays on this computer."""
+    n, keys, secret = a.get("files") or 0, a.get("keys") or [], a.get("secret_files") or []
+    held = []
+    if secret:
+        more = f" and {len(secret) - 4} more" if len(secret) > 4 else ""
+        held.append(f"Never opened: {', '.join(secret[:4])}{more}")
+    if keys:
+        total = sum(k[1] for k in keys)
+        more = f" and {len(keys) - 4} more files" if len(keys) > 4 else ""
+        held.append(f"{total} value{'' if total == 1 else 's'} that looked like a key, blanked in {', '.join(k[0] for k in keys[:4])}{more}")
+    use = {"improve": "The agent to improve", "agent": "Another agent, for reference"}.get(str(a.get("role")), "For reference")
+    return [(str(a.get("label") or "Files"), f"{use}, {n} file{'' if n == 1 else 's'}"),
+            ("Stays on this computer", "\n".join(held) or "Nothing in it looked like a key.")]
+
+
 class Card(Pane):
     def __init__(self, title: str, tone: str = ""):
         super().__init__(8, 14)
@@ -178,7 +194,7 @@ class SessionView(QWidget):
         elif kind == "briefing":
             self._bubble("builder", ev.get("text", ""), "What I found in your files")
         elif kind == "attachments":
-            self._line(str(ev.get("listing") or ""))
+            self._attached(ev)
         elif kind == "draft":
             d = ev.get("draft") or {}
             keys = sorted(d, key=lambda k: DRAFT_ORDER.index(k) if k in DRAFT_ORDER else 99)
@@ -261,7 +277,7 @@ class SessionView(QWidget):
 
     def _say(self, text: str) -> None:
         text = text.strip("\n")
-        if not text.strip() or re.match(r"^(TRIUMVIRATE - planning conversation|Describe the agent you want|MOCK MODE:)", text):
+        if not text.strip() or re.match(r"^(TRIUMVIRATE - planning conversation|Describe the agent you want|MOCK MODE:|Attached:? |Attached:\n|Skipped secret files|Note: attached file|WHAT I FOUND IN YOUR FILES)", text.lstrip()):
             return
         if text.lstrip().startswith("Triumvirate> "):
             self._bubble("builder", text.lstrip()[len("Triumvirate> "):], "Builder")
@@ -326,6 +342,19 @@ class SessionView(QWidget):
             bar.setValue(bar.maximum())
         except RuntimeError:
             pass
+
+    def _attached(self, ev: dict) -> None:
+        """What was attached, and what of it never leaves this computer."""
+        items = ev.get("items")
+        if not items:                          # a conversation saved before 4.7.0 has only the plain text
+            return self._line(str(ev.get("listing") or ""))
+        c = Card("What you attached")
+        for a in items:
+            c.lay.addWidget(Facts(attached_pairs(a)))
+        sent = ("Practice sends nothing anywhere." if self.session and self.session.mock else
+                "The rest is sent to the AI models that do the work.")
+        c.lay.addWidget(label(f"{sent} Blanking keys is a safety net, not a promise: a short password, or one with symbols in it, can be missed.", "muted"))
+        self._add(c)
 
     def _line(self, text: str) -> None:
         if text.strip():

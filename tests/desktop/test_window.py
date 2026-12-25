@@ -259,6 +259,21 @@ def test_the_workshop_shows_what_is_missing_and_hands_it_to_the_builder(window, 
     assert b.tabs.currentIndex() == 0
 
 
+def test_what_is_attached_says_what_stays_on_this_computer(window, answer):
+    b = window.pages["builder"]
+    answer(yes=True)
+    b.practice.setChecked(True)
+    b.plan([str(window.root / "Bookshelf_v0.1.0")])
+
+    def words():
+        return "\n".join(_words(b.view)) if b.view else ""
+
+    until(lambda: "Stays on this computer" in words())
+    text = words()
+    assert "Never opened: .env" in text and "1 value that looked like a key, blanked in settings.json" in text
+    assert "4demo2show" not in text and "WHAT I FOUND" not in text
+
+
 def test_a_rejection_can_be_taken_back_and_is_sent_once(window, qapp, monkeypatch):
     page = window.pages["proposals"]
     window.activateWindow()

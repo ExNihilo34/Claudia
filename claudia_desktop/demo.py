@@ -249,6 +249,8 @@ def build(root: Path, now: datetime | None = None) -> Path:
         ["looked at 2 airports", "1 deal under $200", "looked at 2 airports", "nothing new", "looked at 2 airports", "2 deals under $200"])))
     _w(root / "Bookshelf_v0.1.0" / "README.md", "# Bookshelf\nKeeps a reading list.\n")
     _w(root / "Bookshelf_v0.1.0" / "bookshelf.py", "print('demo')\n")
+    _j(root / "Bookshelf_v0.1.0" / "settings.json", {"shelf_size": 20, "library_api_key": "-".join(("made", "up", "4demo2show", "1not2a3key"))})
+    _w(root / "Bookshelf_v0.1.0" / ".env", "# made up for the demo\n")
     # Claudia's own records
     for d in proposals(now):
         _j(home / "proposals" / "queue" / f"{d['id']}.json", d)

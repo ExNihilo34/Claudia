@@ -274,6 +274,7 @@ class Pipeline:
                                pip_timeout=int(sb.get("pip_timeout_seconds", 900)),
                                system_site_packages=bool(sb.get("system_site_packages", False)),
                                network=effective_network(str(sb.get("network", "audit")), self.spec.side_effect_tier))
+        self.sandbox.practice = bool(router.mock)
         write_sentinel_env(self.ws.root)   # stops ".env" loaders in generated code from searching parent folders
         self._purge_hidden_mirror()        # left behind only if an earlier run was killed in the middle of a test run
         # Simulated runs keep their lessons and statistics apart from real ones (like usage_mock.jsonl).
@@ -602,6 +603,14 @@ class Pipeline:
 
     def env_ok(self) -> tuple[bool, str]:
         res = self.sandbox.ensure_env()
+        if self.sandbox.install_failed_outside_the_project(res):
+            # No model can fix a missing internet connection: stop here rather than spend self-fix and
+            # remediation rounds on pip's output.
+            self._escalate(self.state.stage, "Could not install pytest (and the agent's packages, if it lists any) "
+                           "into the agent's test environment.", res.output[-3000:],
+                           "Check that this PC is connected to the internet and that no proxy or firewall stops "
+                           "pip from reaching the Python package index (pypi.org), then resume. Every real "
+                           "build installs pytest from the internet into the agent's own test environment.")
         return res.ok, res.output[-3000:]
 
     def locked_tests(self, *, include_heldout: bool) -> dict[str, list[str]]:

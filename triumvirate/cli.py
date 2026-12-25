@@ -174,7 +174,7 @@ def _load_attachments(cfg: Config, paths: list[str], ui: ConsoleUI, note: str = 
         except AttachmentError as exc:
             ui.say(f"Could not attach {p}: {exc}")
     if atts:
-        ui.say("Note: attached file contents (keys redacted) are sent to Anthropic, Google and OpenAI.")
+        ui.say("Note: attached file contents (keys in common formats redacted) are sent to Anthropic, Google and OpenAI.")
     return atts
 
 

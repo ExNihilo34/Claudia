@@ -1,5 +1,21 @@
 # Claudia changelog (code folder)
 
+- v4.7.0-public.1 | 2026-12-24 | Keys kept in settings files stay on this computer, whatever form they are written in. Package version: 4.7.0.
+  - Fixed: a key written the way settings files write it ("api_key": "...", broker_token: ..., API_KEY: str = "...")
+    could reach the AI models when an agent was attached or improved, or be repeated in a log or a Discord message.
+    Of eight common ways to write one, six or seven got through before; now none does. It remains a safety net: a
+    short password, or one with symbols, can still be missed.
+  - New: when you attach a folder in the Builder, a card says what stays on this computer: files that are never
+    opened, and values that were blanked, with the file they are in.
+  - Fixed: an agent that forgot to list a package it needs passed the build and failed on its first real start. It is
+    now tested in an environment of its own. Practice builds still need no internet.
+  - Fixed: no internet while a real build installs its tools stops the build with a plain message, before paid
+    repair rounds are spent on it.
+  - Fixed: "it sorts records in order" no longer counts as handling money, and "no money, but it places orders" does.
+  - Fixed: an agent attached "for reference only" stayed that way in the conversation but became the one to improve
+    when the build started from the saved plan.
+  - Most of these fixes come from the stand-alone Triumvirate builder (now 1.3.1 inside Claudia).
+
 - v4.6.0-public.1 | 2026-12-24 | Damaged files cannot blank a page, and a rejection can be taken back. Package version: 4.6.0.
   - Reject no longer asks "are you sure?". It waits six seconds with an Undo button (Ctrl+Z) and only then goes to
     Claudia. Closing the window sends it. Approving and switching on still ask first.

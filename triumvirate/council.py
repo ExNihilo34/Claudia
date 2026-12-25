@@ -221,6 +221,10 @@ class Council:
             text = f"(messages 1-{start - 1} are reflected in the draft spec)\n" + text
         return text or "(nothing yet)"
 
+    def _show_attachments(self) -> None:
+        self.ui.data("attachments", {"listing": self.attachments.listing(), "state": self.attachments.to_state(),
+                                     "items": self.attachments.items_view()})
+
     def analyze_attachments(self) -> None:
         if not self.attachments or self.attachments.analysis is not None:
             return
@@ -269,8 +273,8 @@ class Council:
                            if self.attachments.base is att else ""))
             if att.skipped_secrets:
                 self.ui.say(f"Skipped secret files (never read or sent): {', '.join(att.skipped_secrets[:6])}")
-            self.ui.say("Note: attached file contents (with keys redacted) are sent to the three AI vendors.")
-            self.ui.data("attachments", {"listing": self.attachments.listing(), "state": self.attachments.to_state()})
+            self.ui.say("Note: attached file contents (with keys in common formats redacted) are sent to the three AI vendors.")
+            self._show_attachments()
             self.analyze_attachments()
         elif cmd == "/files":
             self.ui.say(self.attachments.listing())
@@ -278,7 +282,7 @@ class Council:
             try:
                 removed = self.attachments.remove(int(arg) - 1)
                 self.ui.say(f"Removed {removed.source}.")
-                self.ui.data("attachments", {"listing": self.attachments.listing(), "state": self.attachments.to_state()})
+                self._show_attachments()
             except (ValueError, IndexError):
                 self.ui.say("Usage: /detach <number from /files>")
         elif cmd == "/base":
@@ -309,6 +313,7 @@ class Council:
         self.ui.say("Describe the agent you want, or attach an existing agent to improve.\n" + HELP + "\n")
         if self.attachments:
             self.ui.say("Attached:\n" + self.attachments.listing())
+            self._show_attachments()
             self.analyze_attachments()
         pending = first_message
         turns = 0
@@ -511,9 +516,21 @@ class Council:
         answer = self.ui.ask("\n" + TIER_QUESTION + "\n> ").strip().lower()
         proposed = int(spec.side_effect_tier)
         wanted = proposed
-        if any(w in answer for w in ("money", "order", "trade", "fund", "pay", "both", "buy", "sell")):
+        # A bare "none"/"no" keeps the proposed tier. After a leading "none"/"no", a side effect named
+        # after "but", "except" or "however" still counts ("no money, but it places orders"); any other
+        # answer is checked in full. Whole words only, so "fundamentals", "repayment" or "postgres" do
+        # not raise the tier, and "order" is not counted in the phrase "in order".
+        first, _, rest = re.sub(r"[\s,.;:!?-]+", " ", answer).strip().partition(" ")
+        checked = answer
+        if first in {"none", "no", "n", "nothing"}:
+            contrast = re.search(r"\b(?:but|except|however)\b(.*)", answer, re.S)
+            checked = contrast.group(1) if contrast else rest
+        if re.search(r"\b(?:money|both|orders|ordered|ordering|trad(?:e|es|ed|er|ers|ing)|"
+                     r"fund(?:s|ed|ing)?|pay(?:s|ing|ment|ments|out|outs)?|paid|buy(?:s|ing)?|bought|"
+                     r"sell(?:s|ing)?|sold)\b|(?<!\bin )\border\b", checked):
             wanted = 2
-        elif any(w in answer for w in ("message", "email", "post", "send", "yes")):
+        elif re.search(r"\b(?:messag(?:e|es|ed|ing)|e-?mail(?:s|ed|ing)?|post(?:s|ed|ing)?|"
+                       r"send(?:s|ing)?|sent|yes)\b", checked):
             wanted = max(1, proposed)
         if wanted > proposed:
             spec.side_effect_tier = wanted

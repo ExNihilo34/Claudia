@@ -53,6 +53,11 @@ _REDACT_PATTERNS = [
 def redact(text: str) -> str:
     """Replace anything that looks like a key, token or webhook with [REDACTED]."""
     out = str(text)
+    # 4.7.0: first the shapes the builder knows, which include keys kept the way settings files keep them ("api_key": "...",
+    # broker_token: ..., API_KEY: str = "...") and whole private-key blocks. One list,
+    # so a new shape helps both. First, because the loose pattern below would blank only the "str" in API_KEY: str = "...".
+    from triumvirate.attachments import redact as settings_redact
+    out = settings_redact(out)
     for pat in _REDACT_PATTERNS:
         if pat.groups:
             out = pat.sub(lambda m: m.group(1) + "[REDACTED]", out)

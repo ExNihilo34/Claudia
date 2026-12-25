@@ -245,7 +245,10 @@ def load_config(path: Path | None = None, *, extra_overrides: list[str] | None =
     with path.open("rb") as fh:
         raw = tomllib.load(fh)
 
-    app_root = path.resolve().parent.parent
+    # The folder above config/ holds .env, memory and runs. A settings file kept anywhere else keeps them beside itself,
+    # instead of quietly moving them one folder up.
+    folder = path.resolve().parent
+    app_root = folder.parent if folder.name.lower() == "config" else folder
     cfg = Config(raw=raw, app_root=app_root)
 
     base_raw = copy.deepcopy(raw)

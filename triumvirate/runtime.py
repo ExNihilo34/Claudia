@@ -84,10 +84,11 @@ def load_keys(cfg: Config) -> None:
 def make_router(cfg: Config, *, mock: bool = False, run_dir: Path | None = None, run_id: str = "",
                 budget: Budget | None = None, use_cache: bool = True) -> Router:
     providers_needed = providers_for(cfg)
-    cc = claude_code_settings(cfg)
     mode = getattr(cfg, "provider_mode", "") or ""
     if not mock:
-        load_keys(cfg)
+        load_keys(cfg)  # first, so TRIUMVIRATE_CLAUDE_CODE in .env counts here as it does in doctor
+    cc = claude_code_settings(cfg)
+    if not mock:
         missing = mode_missing_keys(cfg, cc)
         if missing:
             raise SetupError(

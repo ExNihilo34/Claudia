@@ -9,8 +9,10 @@ Supports:
 Token economy: the council sees a short digest every turn; the full text is read once by a
 cheap long-context model (the attachment analyst), and later stages get only bounded excerpts.
 
-Safety: secret files (.env, keys, certificates) are never read, and anything that looks like an
-API key or webhook URL is redacted before text leaves your computer.
+Safety: secret files (.env, keys, certificates) are never read. API keys and tokens with a known shape, webhook
+URLs, private-key blocks and long letter-and-digit values of settings named like a key, token, secret or password
+(in .env, JSON, YAML, TOML, INI or Python form) are redacted before text leaves your computer. Redaction is best
+effort: a short password, one with symbols, or a key in an unusual format can still get through.
 """
 
 from __future__ import annotations
@@ -34,8 +36,9 @@ SKIP_DIRS = IGNORED_DIRS | {"runs", "dist", "build", "site-packages", ".idea", "
 
 _SAFE_SECRET_SUFFIXES = (".example", ".sample", ".template")
 _SECRET_NAME = re.compile(
-    r"(^\.env($|\.)|^secrets?\b|credential|password|^id_rsa|^id_ed25519|\.pem$|\.key$|\.pfx$|\.p12$|"
-    r"^token(s)?(\.|$)|service[-_]?account.*\.json$|\.(pickle|pkl|netrc|pypirc|npmrc)$|^_?netrc$|^auth\.json$|"
+    r"(^\.env($|\.)|^\.envrc$|^secrets?\b|credential|password|^id_(rsa|dsa|ecdsa|ed25519)|\.pem$|\.key$|\.pfx$|"
+    r"\.p12$|^token(s)?(\.|$)|service[-_]?account.*\.json$|^client[-_]?secret.*\.json$|"
+    r"api[-_]?keys?\.(json|ya?ml|toml|txt|ini|cfg|conf)$|\.(pickle|pkl|netrc|pypirc|npmrc)$|^_?netrc$|^auth\.json$|"
     r"^\.?(aws|azure|gcloud)[-_]?(credentials|config)$|\.session$|cookies\.(txt|json)$)", re.I)
 
 _KEY_PATTERNS = [
@@ -46,7 +49,21 @@ _KEY_PATTERNS = [
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\S+"),
     re.compile(r"https://hooks\.slack\.com/services/\S+"),
-    re.compile(r"(?i)\b((?:api[_-]?key|secret|token|password|passwd|bearer)\s*[=:]\s*['\"]?)([A-Za-z0-9_\-\.\/+]{16,})"),
+    re.compile(r"\b[MNO][DTjz](?=[A-Za-z0-9_\-.]{0,100}\d)[A-Za-z0-9]{21,26}\.[A-Za-z0-9_\-]{6,7}\."
+               r"[A-Za-z0-9_\-]{27,}"),  # Discord bot token (see _KEY_SHAPES in llm.py)
+    # a private-key block: only key-body characters between the markers (see _WIDE_SHAPES in llm.py)
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:\\[rn]|[A-Za-z0-9+/=\s:,]|-(?!----BEGIN)){0,20000}?"
+               r"-----END [A-Z ]*PRIVATE KEY-----"),
+    # Last (keeps the name): the value of a setting named like a key, with or without a prefix (broker_api_key),
+    # in .env, JSON, YAML, TOML, INI or Python form ("api_key": "...", discord_token: ..., API_KEY: str = "..."),
+    # on the same line as the name. A quoted value counts unless it starts with "." (a module path). A value
+    # without quotes counts only when it mixes letters and digits (a digit, letters, a digit again), as generated
+    # keys do, so names in code (max_tokens=settings.max_output_tokens, tokens = tokenizer.encode(text),
+    # _X509_TOKEN_TYPE) are left alone.
+    re.compile(r"(?i)((?:api[_-]?key|secret|token|password|passwd|bearer)[\w-]{0,100}['\"]?\]?"
+               r"(?:[ \t]*:[ \t]*[A-Za-z_][\w.\[\]| ]{0,60}?[ \t]*=|[ \t]*[=:])[ \t]*(['\"])?)"
+               r"(?(2)(?!\.)|(?!\.)(?=[A-Za-z0-9_\-./+=]{0,100}?\d[A-Za-z]{1,40}\d))"
+               r"([A-Za-z0-9_\-\.\/+=]{16,})"),
 ]
 
 
@@ -57,10 +74,18 @@ def is_secret_file(path: Path) -> bool:
     return bool(_SECRET_NAME.search(name))
 
 
-def redact(text: str) -> str:
+def redact_counted(text: str) -> tuple[str, int]:
+    """The text with anything that looks like a key blanked, and how many values that was."""
+    total = 0
     for pat in _KEY_PATTERNS[:-1]:
-        text = pat.sub("[REDACTED]", text)
-    return _KEY_PATTERNS[-1].sub(lambda m: m.group(1) + "[REDACTED]", text)
+        text, n = pat.subn("[REDACTED]", text)
+        total += n
+    text, n = _KEY_PATTERNS[-1].subn(lambda m: m.group(1) + "[REDACTED]", text)
+    return text, total + n
+
+
+def redact(text: str) -> str:
+    return redact_counted(text)[0]
 
 
 def classify(path: Path) -> str:
@@ -122,6 +147,7 @@ class AttachedFile:
     size: int
     text: str | None = None
     note: str = ""
+    hidden: int = 0            # values that looked like keys and were blanked before anything could be sent
 
 
 @dataclass
@@ -208,7 +234,8 @@ def load_attachment(path: Path, *, max_file_bytes: int = 1_500_000, max_files: i
                 text, note = None, "spreadsheet/columnar data (copied, not read)"
             else:
                 text, note = _read_text(p)
-            af.text = redact(text) if text is not None else None
+            if text is not None:
+                af.text, af.hidden = redact_counted(text)
             af.note = note
         att.files.append(af)
     att.is_agent, att.package, att.spec = _detect_agent(path, att.files)
@@ -294,7 +321,19 @@ class AttachmentSet:
             lines.append(f"  [{i}] {a.source}  - {role}; {len(a.files)} files ({kind_txt})")
             if a.skipped_secrets:
                 lines.append(f"      skipped (secret files, never read): {', '.join(a.skipped_secrets[:6])}")
+            hidden = sum(f.hidden for f in a.files)
+            if hidden:
+                lines.append(f"      {hidden} value{'' if hidden == 1 else 's'} that looked like a key blanked in: "
+                             + ", ".join([f.rel for f in a.files if f.hidden][:6]))
         return "\n".join(lines)
+
+    def items_view(self) -> list[dict]:
+        """What is attached and what of it stays on this computer, for a screen to show. Names and counts only:
+        never a hidden value."""
+        return [{"label": a.label, "path": str(a.source), "files": len(a.files),
+                 "role": "improve" if i == self.base_index else "agent" if a.is_agent else "reference",
+                 "unread": sum(1 for f in a.files if f.text is None), "secret_files": list(a.skipped_secrets),
+                 "keys": [[f.rel, f.hidden] for f in a.files if f.hidden]} for i, a in enumerate(self.items)]
 
     def digest(self, max_chars: int = 6000) -> str:
         if not self.items:
@@ -405,9 +444,11 @@ class AttachmentSet:
                 s.dropped.append(f"{p} ({exc})")
                 continue
         base = data.get("base_index")
-        if base is not None and base in kept:
-            s.base_index = kept.index(base)
-        elif base is not None:
+        if "base_index" in data:
+            # Restore the saved choice exactly: None means "reference only" (/base none), and a
+            # base that could not be loaded again must not be replaced by another attached agent.
+            s.base_index = kept.index(base) if base is not None and base in kept else None
+        if base is not None and base not in kept:
             s.dropped.append(f"the agent being improved (attachment {base + 1}) could not be loaded")
         s.analysis = data.get("analysis")
         s.note = data.get("note", "")
