@@ -40,7 +40,9 @@ sys.stdin.readline()
 
 @pytest.fixture
 def other(tmp_path):
-    p = subprocess.Popen([sys.executable, "-c", HOLDER, str(tmp_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    # In a venv on Windows python.exe only starts the real one: another process number, and killing it may leave the real one alive.
+    python = sys._base_executable if os.name == "nt" else sys.executable
+    p = subprocess.Popen([python, "-c", HOLDER, str(tmp_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                          cwd=Path(__file__).resolve().parents[2])
     assert p.stdout.readline().strip() == "held"
     yield p

@@ -16,6 +16,7 @@
     the older Claudia app in Fleet Apps gets the record as it was written.
   - The demo and the tests used the real backups folder when the settings beside the code named one. They now stay in their own folder.
   - The window's tests find the fonts of Windows, so they also say something about Windows.
+  - One test of the restart was wrong on Windows and would have stopped the installer, although nothing was wrong with her.
   - A new USER_GUIDE.txt in one order, from the first start to what she cannot do; README.md with pictures and current facts.
   - The least versions of the AI packages in requirements.txt are the same as in pyproject.toml.
   - claudia/safety.py, claudia/workshop.py, claudia/inuse.py, claudia/vault.py, claudia/inbox.py, claudia/one.py,
