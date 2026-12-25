@@ -377,6 +377,36 @@ class Attention:
     tone: str              # bad | warn | accent
 
 
+_MOVES = re.compile(r"\d[\d.,:]*(?:\s?(?:s|min|h|days?|times|AM|PM)\b)?")
+
+
+def need_key(a: Attention) -> str:
+    """The same trouble, also when only its numbers have moved on: "no heartbeat for 70 min", then "for 2 h"."""
+    return "|".join((a.kind, a.target, a.tone, a.title, re.sub(r"(?:#\s?)+", "#", _MOVES.sub("#", a.detail))[:90]))
+
+
+def set_apart(needs: list[Attention], aside: Any, now: float) -> tuple[list[Attention], list[Attention]]:
+    """(what needs the owner now, what the owner has put off). Something put off comes back when its time is up, or at once
+    when it becomes something else: another problem, or the same one more urgent."""
+    until = {k: float(v) for k, v in aside.items() if isinstance(v, (int, float))} if isinstance(aside, dict) else {}
+    shown, off = [], []
+    for a in needs:
+        (off if until.get(need_key(a), 0.0) > now else shown).append(a)
+    return shown, off
+
+
+def later(now: datetime) -> list[tuple[float, str]]:
+    """The times one puts something off to, as (when, words)."""
+    out = [(now + timedelta(hours=1), "For an hour")]
+    evening, morning = now.replace(hour=18, minute=0, second=0, microsecond=0), now.replace(hour=8, minute=0, second=0, microsecond=0)
+    if now < evening - timedelta(hours=1):
+        out.append((evening, "Until this evening"))
+    if now < morning - timedelta(hours=1):                      # after midnight "tomorrow" is hours away, not a day
+        out.append((morning, "Until this morning"))
+    out += [(morning + timedelta(days=1), "Until tomorrow morning"), (morning + timedelta(days=7), "For a week")]
+    return [(t.timestamp(), f"{words}, until {clock(t)}" if words == "For an hour" else words if words == "For a week" else f"{words}, {clock(t)}") for t, words in sorted(out)]
+
+
 def attention(s: Snapshot) -> list[Attention]:
     out: list[Attention] = []
     if s.at and not s.claudia.ready:

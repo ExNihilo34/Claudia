@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 55: 4.54.0, "Later" (2026-12-24)
+
+**Seen** with seven things in "Needs you": two of them could wait, and stood in the way of the others all day. **Design.** One
+sheet with ticks and times; a quiet line says how much is put off. **Improvement.** The same trouble is recognised when only its
+numbers move; a worse one breaks through. **Checks (PASS).** 6 new tests; looked at in dark, light 130 % and dark contrast.
+
 ## Run 54: 4.53.0, "Check this computer" (2026-12-24)
 
 **Why.** What this rebuild could not try on a real Windows PC (messages beside the clock, start with Windows, display scaling,

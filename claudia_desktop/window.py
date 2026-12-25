@@ -327,9 +327,29 @@ class Window(QMainWindow):
             key(seq, lambda step=step: self._zoom(step))
         key("Ctrl+0", lambda: self.set_look(size=100))
 
+    def needs(self) -> tuple[list[core.Attention], list[core.Attention]]:
+        """What needs the owner, and what the owner has put off for now."""
+        return core.set_apart(core.attention(self.snap), self.ui.get("aside"), time.time())
+
+    def put_off(self, which: list[core.Attention], until: float) -> None:
+        now = time.time()
+        old = self.ui.get("aside") if isinstance(self.ui.get("aside"), dict) else {}
+        self.ui["aside"] = {**{k: v for k, v in old.items() if isinstance(v, (int, float)) and v > now}, **{core.need_key(a): until for a in which}}
+        self._remember()
+        self._needs_changed()
+
+    def take_back(self) -> None:
+        self.ui.pop("aside", None)
+        self._remember()
+        self._needs_changed()
+
+    def _needs_changed(self) -> None:
+        self.pages[self.current].show_snapshot(self.snap)
+        self.update_counts()
+
     def next_need(self) -> None:
         """Ctrl+J: straight to the most urgent thing, from anywhere. Again for the one after it."""
-        needs = core.attention(self.snap)
+        needs = self.needs()[0]
         if not needs:
             self.toast("Nothing needs you right now.", "good")
             return
@@ -422,7 +442,7 @@ class Window(QMainWindow):
 
     def update_counts(self) -> None:
         s = self.snap
-        needs = core.attention(s)
+        needs = self.needs()[0]
         self.nav["fleet"].set_count(len(needs), "bad" if any(a.tone == "bad" for a in needs) else "accent")
         self.nav["proposals"].set_count(sum(1 for p in s.proposals if p.get("status") in core.WAITING))
         b = self.pages.get("builder")

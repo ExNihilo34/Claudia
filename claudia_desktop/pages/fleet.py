@@ -7,11 +7,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QMenu, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
 from claudia import __version__, firststeps, highlights, outages, restarts, uptime, whatsnew
 
-from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line, when
+from ..core import OWN_APP_ONLY, Snapshot, clock, is_stopped, later, local, news, news_line, when
 from ..theme import T
 from ..tour_view import TourSheet
 from ..widgets import (Banner, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, button, clear, column, confirm,
@@ -89,7 +89,11 @@ class FleetPage(Page):
         self.news.layout().addWidget(self.got_it)
         self.lay.addWidget(self.news)
         self.needs_head = label("Needs you", "head")
+        self.b_later = button("Later…", self.later, "quiet", "Put things off that can wait")
         self.needs = RowList("Things that need you")
+        self.needs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.needs.customContextMenuRequested.connect(self._need_menu)
+        self.put_off = button("", lambda: self.app.take_back(), "quiet", "Shows them again now")
         self.needs.fit = True
         self.needs.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.needs.setMaximumHeight(T.px(330))
@@ -99,8 +103,13 @@ class FleetPage(Page):
         self.agents.chosen.connect(lambda it: self._choose(it.key))
         self.agents.opened.connect(lambda it: (self._choose(it.key), self.md.show_detail()))
         left = Pane(8, 12)
-        for w in (self.needs_head, self.calm, self.needs, label("Agents", "head")):
+        top = row(self.needs_head, self.b_later)
+        top.setStretch(0, 1)
+        left.lay.addLayout(top)
+        for w in (self.calm, self.needs):
             left.lay.addWidget(w)
+        left.lay.addWidget(self.put_off, 0, Qt.AlignmentFlag.AlignLeft)
+        left.lay.addWidget(label("Agents", "head"))
         self.none_yet = label("None found yet.", "muted")
         self.none_yet.hide()
         self.guide = button("Getting Claudia ready", lambda: self.md.show_detail(), "primary")      # a narrow window shows only the list
@@ -198,7 +207,7 @@ class FleetPage(Page):
     def show_snapshot(self, s: Snapshot) -> None:
         away = [c for c in s.cards if c["state"] == "elsewhere"]
         running = sum(1 for c in s.cards if c["state"] == "running")
-        needs = attention(s)
+        needs, off = self.app.needs()
         self.sub.setText(f"{running} of {len(s.cards) - len(away)} running" + (f", {len(away)} on another computer" if away else "") + (f", updated {clock(datetime.fromtimestamp(s.at))}" if s.at else ""))
         fresh = news(self.app.ui.get("seen"), s)
         self.news.show_text(f"Since {local(datetime.fromtimestamp(float(self.app.ui['seen'].get('at') or 0), timezone.utc))}: {news_line(fresh)}." if fresh else "", "info")
@@ -208,6 +217,11 @@ class FleetPage(Page):
         self.needs_head.setText(f"Needs you ({len(needs)})" if needs else "Needs you")
         self.needs.setVisible(bool(needs))
         self._share_height()
+        self.b_later.setVisible(bool(needs))
+        self.put_off.setText(f"{len(off)} put off. Show {'it' if len(off) == 1 else 'them'} again")
+        self.put_off.setAccessibleName(self.put_off.text())
+        self.put_off.setVisible(bool(off))
+        self.calm.setText("Nothing else needs you now." if off else "Nothing. Every agent is doing what it should.")
         self.calm.setVisible(not needs and bool(s.cards))
         self.agents.show_items([Item(c["name"], c["name"], "" if _plain(c["headline"]) == c["state"] else _plain(c["headline"]),
                                      "restarting" if restarting(s, c["name"]) else state_words(c), "busy" if restarting(s, c["name"]) else STATE_TONE.get(c["tone"], "muted"),
@@ -452,6 +466,31 @@ class FleetPage(Page):
     def _choose(self, name: str) -> None:
         self.agent = name
         self._show_agent(self.app.snap)
+
+    def later(self) -> None:
+        from ..aside_view import AsideSheet
+        needs = self.app.needs()[0]
+        if not needs:
+            return
+        now = self.needs.current()
+        s = AsideSheet(self, needs, now.data if now else None)
+        if s.exec() and s.chosen():
+            self.app.put_off(s.chosen(), s.until())
+
+    def _need_menu(self, at) -> None:
+        i = self.needs.indexAt(at)
+        if not i.isValid():
+            return
+        self._times(i.data(Qt.ItemDataRole.UserRole).data).exec(self.needs.viewport().mapToGlobal(at))
+
+    def _times(self, a) -> QMenu:
+        m = QMenu(self)
+        m.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        m.addAction("Put off").setEnabled(False)
+        m.addSeparator()
+        for until, words in later(datetime.now().astimezone()):
+            m.addAction(words, lambda u=until: self.app.put_off([a], u))
+        return m
 
     def _open_need(self, it: Item) -> None:
         a = it.data

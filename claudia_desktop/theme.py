@@ -230,7 +230,7 @@ QTabBar:focus {{ border: 2px solid {c['focus']}; border-radius: {x(6)}px; }}
 QCheckBox, QRadioButton {{ spacing: {x(8)}px; padding: {x(3)}px; border: 2px solid transparent; border-radius: {x(5)}px; }}
 QCheckBox:focus, QRadioButton:focus {{ border-color: {c['focus']}; }}
 QCheckBox::indicator, QRadioButton::indicator {{ width: {x(16)}px; height: {x(16)}px; border: 1px solid {c['control']}; background: {c['field']}; }}
-QCheckBox::indicator {{ border-radius: {x(4)}px; }} QRadioButton::indicator {{ border-radius: {x(8)}px; }}
+QCheckBox::indicator {{ border-radius: {x(4)}px; }} QRadioButton::indicator {{ border-radius: {x(8) + 1}px; }}
 QCheckBox::indicator:checked {{ background: {c['fill']}; border-color: {c['control']}; image: url("{_asset('check-ink.svg' if T.name == 'contrast_dark' else 'check.svg')}"); }}
-QRadioButton::indicator:checked {{ background: {c['fill']}; border: {x(4)}px solid {c['field']}; outline: 1px solid {c['control']}; }}
+QRadioButton::indicator:checked {{ width: {x(16) + 2 - 2 * x(5)}px; height: {x(16) + 2 - 2 * x(5)}px; border: {x(5)}px solid {c['fill']}; background: {c['on_fill']}; }}
 """ + (_more_contrast() if T.name.startswith("contrast") else "")

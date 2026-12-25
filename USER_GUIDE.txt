@@ -1,4 +1,4 @@
-CLAUDIA 4.53.0 - USER GUIDE (plain language)
+CLAUDIA 4.54.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -80,6 +80,10 @@ SINCE YOU LAST LOOKED (new in 4.2.0)
   When something new needs you while the window is not in front, Windows shows a notification; click it to go there.
   Settings, This window: switch notifications off, or let Claudia's window keep watching from the tray (the small
   icons by the clock) after you close it. Right-click her mark there to open the window, stop Zapp and Meowth, or quit.
+
+WHAT CAN WAIT (new in 4.54.0)
+  Fleet page, "Later…" beside "Needs you", or a right click on one line: put it off for an hour, until this evening, until
+  tomorrow morning or for a week. It is back at once when it becomes another problem or a more urgent one.
 
 IS THIS COMPUTER READY? (new in 4.53.0)
   Tools, "Check this computer": Python and its parts, room on the disk, whether Claudia comes back after a restart and starts

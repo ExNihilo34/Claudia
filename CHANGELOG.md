@@ -1,5 +1,15 @@
 # Claudia changelog (code folder)
 
+- v4.54.0-public.1 | 2026-12-24 | "Later": put off what can wait. Package version: 4.54.0.
+  - "Needs you" on the Fleet page has a "Later…" button: tick what can wait and choose for how long, for an hour, until this
+    evening, until tomorrow morning or for a week. A right click on one line does the same for that line.
+  - What is put off leaves the list, the number beside "Fleet", Ctrl+J and the messages by the clock. It is back when its time
+    is up, and at once when it becomes another problem or a more urgent one. A line under the list says how much is put
+    off and shows it again.
+  - Round choice buttons are now drawn round and filled in every theme.
+  - claudia_desktop/aside_view.py, claudia_desktop/core.py, claudia_desktop/pages/fleet.py, claudia_desktop/window.py,
+    claudia_desktop/tray.py, claudia_desktop/theme.py, tests/desktop/test_put_off.py.
+
 - v4.53.0-public.1 | 2026-12-24 | "Check this computer". Package version: 4.53.0.
   - Tools has a new button. It looks at everything around Claudia that she cannot repair herself: Python and its parts,
     writing in her folder, room on the disk, whether one Claudia is running, whether she comes back after a restart and
