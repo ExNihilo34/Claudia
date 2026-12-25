@@ -163,7 +163,7 @@ class FleetPage(Page):
         for a in c["alerts"]:
             self.alerts.addWidget(Banner(a, "bad" if c["tone"] == "bad" else "warn"))
         for a in c["flags"]:
-            if a not in c["alerts"]:
+            if a not in c["alerts"] and not a.startswith(("SAYS: ", "STOPPED: ")):          # both are said above already
                 self.alerts.addWidget(Banner(a, "info"))
         self.facts.show_pairs(c["rows"])
         clear(self.button_flow)

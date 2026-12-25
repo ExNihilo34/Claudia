@@ -10,6 +10,8 @@ off switch, the same one its own app uses:
 
 Nothing is sold and no order is touched. Claudia cannot undo a stop: Zapp is started again in the Zapp app
 (with its LIVE confirmation), Meowth's halt is lifted in the Meowth window or with !unhalt in #meowth.
+4.27.0: afterwards `follow` looks whether the agent really stopped, and says so loudly if it did not.
+
 Standard library only, so the desktop app's buttons call exactly this code.
 """
 
@@ -125,13 +127,129 @@ def estop(agent: str, home: Path, *, by: str = "Claudia", reason: str = "", now:
     return EstopResult(key, True, path, message=f"{head} {WHAT_IT_DOES[key]} {HOW_TO_UNDO[key]}")
 
 
-def confirmed(agent: str, home: Path, heartbeat_age_s: float | None, running: bool) -> str:
-    """One plain line on whether a stop has taken effect yet (read-only)."""
+# ------------------------------------------------------------------------------------------ did it stop? (4.27.0)
+# How long a stop may take. Zapp looks at its switch every few seconds; its supervisor ends it after 90 s if it hangs, and
+# gives it 20 s more to go. After that something is wrong and only the owner can deal with it.
+PATIENCE_S = 150.0
+SUPERVISOR_STALE_S = 30.0                    # Zapp's own measure (zapp/control.py)
+RECORD = "estops.jsonl"
+WAITING, STOPPED, IGNORED, AGAIN = "waiting", "stopped", "ignored", "again"
+
+
+@dataclass(frozen=True)
+class Follow:
+    """What became of a stop, a few seconds or minutes after it was sent."""
+    agent: str
+    state: str                               # WAITING, STOPPED, IGNORED or AGAIN (started again since)
+    words: str
+
+    @property
+    def settled(self) -> bool:
+        return self.state in (STOPPED, AGAIN)
+
+
+def supervisor(home: Path) -> dict:
+    """What Zapp's supervisor last wrote about itself (data/supervisor.json), with its two times as datetimes."""
+    from .fleet import read_json
+    got = read_json(Path(home) / "data" / "supervisor.json", {})
+    got = dict(got) if isinstance(got, dict) else {}
+    for key in ("heartbeat", "since"):
+        try:
+            got[key] = datetime.fromtimestamp(float(got.get(key)), timezone.utc)
+        except (TypeError, ValueError, OverflowError, OSError):
+            got[key] = None
+    return got
+
+
+def _pids(sup: dict) -> str:
+    """Which programs to end by hand, the one that would start the other again first."""
+    ids = [str(p) for p in (sup.get("pid"), sup.get("child_pid")) if isinstance(p, int) and not isinstance(p, bool) and p > 0]
+    return f" or, if that does not work, end {'these programs' if len(ids) > 1 else 'this program'} in Task Manager (Details, by PID): {', then '.join(ids)}" if ids else ""
+
+
+def follow(agent: str, home: Path, sent: datetime, now: datetime | None = None, heartbeat: datetime | None = None) -> Follow:
+    """Did it stop? Read from what the agent itself writes; nothing is sent, started or ended.
+
+    Meowth looks for its HALT file before every order, so it is halted the moment the file is there. Zapp has to notice its
+    switch, save and shut down, which its supervisor writes down."""
     key = (agent or "").strip().lower()
+    now, home = now or datetime.now(timezone.utc), Path(home)
     if key == "meowth":
-        return "Meowth: halted (nothing goes to the broker)." if is_stopped(key, home) else "Meowth: not halted."
-    if key == "zapp":
         if is_stopped(key, home):
-            return "Zapp: stop requested, waiting for Zapp to pick it up."
-        return "Zapp: still running." if running else "Zapp: stopped (no fresh heartbeat)."
-    return ""
+            return Follow(key, STOPPED, "It checks this before every order, so nothing goes to the broker.")
+        return Follow(key, AGAIN, "Meowth's halt has been lifted since.")
+    if key != "zapp":
+        raise EstopError(f"There is no emergency stop for '{agent}'.")
+    sup, age = supervisor(home), (now - sent).total_seconds()
+    beat, said = sup.get("heartbeat"), str(sup.get("state") or "")
+    alive = beat is not None and (now - beat).total_seconds() < SUPERVISOR_STALE_S and said != "stopped"
+    if alive and sup.get("since") and sup["since"] > sent:
+        return Follow(key, AGAIN, "Zapp has been started again since.")
+    if said == "stopped" and beat and (beat - sent).total_seconds() > -5:
+        return Follow(key, STOPPED, f"Zapp saved and shut down{_at(beat)}. It stays off until you start it.")
+    breathing = heartbeat is not None and heartbeat > sent and (now - heartbeat).total_seconds() < PATIENCE_S
+    if not alive and not breathing and (heartbeat is None or (now - heartbeat).total_seconds() > PATIENCE_S or age > PATIENCE_S):
+        return Follow(key, STOPPED, "Zapp is not running." + (" It was not running when the stop was sent." if heartbeat is None or (sent - heartbeat).total_seconds() > PATIENCE_S else ""))
+    if age < PATIENCE_S:
+        return Follow(key, WAITING, "The stop is set. Zapp has not noticed it yet; it looks every few seconds." if is_stopped(key, home) else
+                      "Zapp has noticed the stop and is finishing its step.")
+    return Follow(key, IGNORED, f"Zapp has NOT stopped, {int(age // 60)} minutes after the stop was sent. Stop it in the Zapp app now{_pids(sup)}.")
+
+
+def _at(when: datetime) -> str:
+    from .agent_schedule import clock
+    return f" at {clock(when.astimezone())}"
+
+
+def remember(logs: Path, agent: str, home: Path, now: datetime | None = None) -> None:
+    """Write down that a stop was sent, so that somebody looks whether it worked. Never raises: a stop must not fail over this."""
+    import json
+    try:
+        Path(logs).mkdir(parents=True, exist_ok=True)
+        with open(Path(logs) / RECORD, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"ts": (now or datetime.now(timezone.utc)).isoformat(), "agent": agent.strip().lower(), "home": str(home)}) + "\n")
+    except OSError:
+        log.exception("could not write down that %s was stopped", agent)
+
+
+def recent(logs: Path, now: datetime, within_s: float = 86400.0) -> list[tuple[str, Path, datetime, set[str]]]:
+    """The last stop of each agent, if it is not older than a day: (agent, home, when, what was already said about it)."""
+    import json
+
+    from .fleet import parse_ts
+    from .telemetry import tail_lines
+    last: dict[str, tuple[str, Path, datetime, set[str]]] = {}
+    for line in tail_lines(Path(logs) / RECORD, 200, 100_000):
+        try:
+            r = json.loads(line)
+            agent, when = str(r["agent"]), parse_ts(r["ts"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if when is None or agent not in AGENTS:
+            continue
+        if "told" in r:
+            if agent in last and last[agent][2] == when:
+                last[agent][3].add(str(r["told"]))
+        elif r.get("home"):
+            last[agent] = (agent, Path(str(r["home"])), when, set())
+    return [x for x in last.values() if 0 <= (now - x[2]).total_seconds() <= within_s]
+
+
+def tick(logs: Path, heartbeats: dict[str, datetime | None], now: datetime) -> list[tuple[str, str]]:
+    """(key, message) for every stop there is news about: that it worked, once; that it did not, once and loudly."""
+    import json
+    out = []
+    for agent, home, sent, told in recent(logs, now):
+        if told & {STOPPED, AGAIN}:
+            continue
+        f = follow(agent, home, sent, now, heartbeats.get(agent))
+        if f.state == WAITING or f.state in told:
+            continue
+        try:
+            with open(Path(logs) / RECORD, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"ts": sent.isoformat(), "agent": agent, "told": f.state}) + "\n")
+        except OSError:                       # say it anyway: once too often is better than never
+            log.exception("could not write down what became of the stop of %s", agent)
+        words = f.words if f.words.startswith(agent.capitalize()) else f"{agent.capitalize()} is halted. {f.words}"
+        out.append((f"estop-{f.state}-{agent}-{sent.isoformat()}", f"URGENT 🔴 {words}" if f.state == IGNORED else f"🛑 {words}"))
+    return out

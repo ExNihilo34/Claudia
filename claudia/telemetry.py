@@ -285,7 +285,13 @@ def card(agent: AgentLive, fleet_root: Path, *, now: datetime | None = None) -> 
         c["rows"].insert(0, ("Schedule", agent.schedule_words))
         if agent.calm:                      # "Off by schedule until 9:00 PM (runs ...)" / "Starting (window ...)"
             c["headline"] = agent.schedule_words + (f" | {c['headline']}" if c["headline"] else "")
+    if agent.stopped is not None:
+        c["headline"] = agent.schedule_words
+        c["alerts"], c["tone"] = [], MUTED
+        c["rows"] = [(label, "stopped" if label in ("Trading", "Buying") else value) for label, value in c["rows"]]     # its desk was written before
     for flag in agent.flags:
+        if flag.startswith("SAYS: "):           # why it is off, in its own words: worth more than "no heartbeat"
+            c["alerts"].insert(0, f"{agent.name} says: {flag[6:]}")
         if flag.startswith("RUNS HERE TOO"):
             c["tone"] = "bad"
             c["alerts"].insert(0, "Runs here too" + flag[len("RUNS HERE TOO"):] + ".")
@@ -317,7 +323,7 @@ def discord_summary(all_cards: list[dict]) -> str:
         for alert in c["alerts"][:2]:
             lines.append(f"   ! {alert}")
         for flag in c["flags"]:
-            if not flag.startswith(("HALTED", "STOP requested")):
+            if not flag.startswith(("HALTED", "STOP", "SAYS")):
                 lines.append(f"   note: {flag}")
     return "\n".join(lines)[:1900]
 

@@ -13,6 +13,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -365,6 +366,7 @@ class Engine:
             raise ValueError("the demo engine only runs on a demo folder")
         self.home, self.root, self.step_s = home, home.parent, step_s
         self.stop_event = threading.Event()
+        self.leaving, self.zapp_off = 0.0, False
         self.listening = True                 # tests switch this off to play "Claudia is not running"
         self.threads: list[threading.Thread] = []
         self.ctx = self._context()
@@ -424,10 +426,22 @@ class Engine:
         if not self.listening:
             return
         for name, (h, code, version, age) in AGENTS.items():
-            if age is None:
+            if age is None and not (name == "Zapp" and self.zapp_off):
                 beat((self.root / h if name in ("Meowth", "Claudia") else self.root / code) / "health.json", version or __version__, 2.0)
         beat(self.root / "Scout" / "health.json", "0.3.0", 2.0)
+        self._zapp_obeys()
         inbox.process(self.ctx, self.home, run_question=self._answer)
+
+    def _zapp_obeys(self) -> None:
+        """Zapp notices its stop switch, finishes its step and shuts down, and its supervisor writes that down."""
+        data = self.root / "Zapp" / "data"
+        request, now = data / "control" / "stop.request", time.time()
+        if request.exists():
+            self.leaving = now
+            request.unlink()
+        if self.leaving and now - self.leaving > self.step_s:
+            self.leaving, self.zapp_off = 0.0, True
+            _j(data / "supervisor.json", {"mode": "paper", "since": now - 86400, "state": "stopped", "message": "Stopped on request.", "heartbeat": now, "pid": 4242, "child_pid": None})
 
     def start(self) -> "Engine":
         def loop():

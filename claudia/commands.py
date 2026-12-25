@@ -751,6 +751,10 @@ def _cmd_estop(ctx: Context, args: str) -> str:
             result = emergency.estop(name, agent.home, by="the owner via Claudia (Discord)", reason="emergency stop from #claudia",
                                      now=ctx.now(), dry_run=dry)
             out.append(result.message)
+            if not result.already and not result.dry_run:
+                emergency.remember(Path(ctx.settings.base_dir) / "logs", name, agent.home, ctx.now())
+                if name == "zapp" and agent.running:
+                    out.append("I look every minute whether Zapp has really stopped, and tell you.")
             if name == "zapp" and not agent.running and not result.dry_run:
                 out.append("Note: Zapp had no fresh heartbeat, so it was probably not running already.")
         except emergency.EstopError as exc:

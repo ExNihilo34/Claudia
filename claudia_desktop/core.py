@@ -571,13 +571,15 @@ class Desk:
 
 
 # --------------------------------------------------------------------------------------- emergency stop
-def estop(names: list[str], cards: list[dict], root: Path, by: str = "the owner in the Claudia app") -> list[tuple[str, bool, str]]:
+def estop(names: list[str], cards: list[dict], root: Path, by: str = "the owner in the Claudia app", logs: Path | None = None) -> list[tuple[str, bool, str]]:
     """Set the stop switch of each named agent. One agent failing never keeps the next from being stopped."""
     out = []
     for name in names:
         home = next((Path(c["home"]) for c in cards if c["name"].lower() == name.lower()), Path(root) / name.capitalize())
         try:
             r = emergency.estop(name, home, by=by, reason="emergency stop button in the Claudia app")
+            if r.ok and not r.already and not r.dry_run:
+                emergency.remember(logs or Path(root) / "Claudia" / "logs", name, home)
             out.append((name.capitalize(), r.ok, r.message))
         except Exception as exc:  # noqa: BLE001 - always say plainly when a stop did not go through
             out.append((name.capitalize(), False, str(exc)))
@@ -585,7 +587,7 @@ def estop(names: list[str], cards: list[dict], root: Path, by: str = "the owner 
 
 
 def is_stopped(card: dict) -> bool:
-    return any(str(a).startswith(("HALTED", "STOP requested")) for a in list(card.get("alerts", [])) + list(card.get("flags", [])))
+    return any(str(a).startswith(("HALTED", "STOP requested", "STOPPED")) for a in list(card.get("alerts", [])) + list(card.get("flags", [])))
 
 
 def log_lines(path: Path, limit: int = 1500) -> list[tuple[str, str]]:

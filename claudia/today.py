@@ -29,6 +29,7 @@ class Lane:
     spans: list[uptime.Span] = field(default_factory=list)                   # when it did, within the day so far
     marks: list[tuple[datetime, str]] = field(default_factory=list)          # another version began to run
     plan_words: str = ""
+    stopped: bool = False
     downs: int = 0
     down: timedelta = timedelta()
 
@@ -36,6 +37,8 @@ class Lane:
         """One line: what matters about this day so far."""
         if self.state == "elsewhere":
             return "On another computer"
+        if self.stopped:
+            return "Stopped on request"
         if self.downs:
             long = uptime.length_words(self.down)
             return f"Down for {long}" if self.downs == 1 else f"Down {'twice' if self.downs == 2 else f'{self.downs} times'}, {long} in all"
@@ -117,7 +120,7 @@ def look(agents: Iterable[Any], schedule: S.Schedule | None, logs: Path, now: da
     did, changed = uptime.recent(logs, now), uptime.switches(logs, now)
     for a in agents:
         plan = schedule.plan_for(a.name) if schedule is not None else None
-        lane = Lane(a.name, a.state, plan_words="" if plan is None else S.describe(plan))
+        lane = Lane(a.name, a.state, stopped=bool(getattr(a, "stopped", None)), plan_words="" if plan is None else S.describe(plan))
         if a.state == "elsewhere":
             t.lanes.append(lane)
             continue

@@ -177,6 +177,7 @@ class AgentLive:
     registered: bool = False
     # 3.3.1, set only for an agent listed in the schedule file (plan is None = runs all the time, as before):
     plan: Any = None                  # agent_schedule.Plan
+    stopped: datetime | None = None   # 4.27.0: when it shut down because somebody asked it to
     plan_words: str = ""              # "runs 9:00 AM to 9:30 AM and 9:00 PM to 9:30 PM"
     schedule_words: str = ""          # its state in words, e.g. "Off by schedule until 9:00 PM (runs ...)"
     next_start: datetime | None = None            # PC-local time without zone, or None
@@ -402,7 +403,28 @@ def inspect(home: Path, *, now: datetime | None = None, heartbeat_path: Path | N
         live.flags.append("HALTED: " + (first[0] if first else "no reason recorded"))
     if low == "zapp" and (home / "data" / "control" / "stop.request").exists():
         live.flags.append("STOP requested: Zapp is shutting down")
+    elif low == "zapp":
+        _why_off(live, home)
     return live
+
+
+def _why_off(live: AgentLive, home: Path) -> None:
+    """4.27.0: Zapp's supervisor writes why Zapp is off. Stopped on request is calm; anything else is said in its own words."""
+    from .emergency import supervisor
+    sup = supervisor(home)
+    said, when = str(sup.get("state") or ""), sup.get("heartbeat")
+    if when is None or (live.heartbeat and (live.heartbeat - when).total_seconds() > (0 if live.state == "running" else 60)):
+        return                                    # older than Zapp's own last sign of life: about an earlier run
+    if live.state == "running" and said != "stopped":
+        return
+    if said == "stopped":
+        live.stopped = when
+        here = when.astimezone()
+        live.state, live.plan = "off", None
+        live.schedule_words = f"Stopped on request, {here:%b} {here.day}, {S.clock(here)}. It stays off until you start it"
+        live.flags.append(f"STOPPED: {live.schedule_words}")
+    elif said in ("failed", "needs_confirmation") and str(sup.get("message") or "").strip():
+        live.flags.append("SAYS: " + " ".join(str(sup["message"]).split())[:300])
 
 
 def _inspect_safely(home: Path, **kw: Any) -> AgentLive:

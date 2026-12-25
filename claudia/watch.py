@@ -202,6 +202,8 @@ class FleetWatch:
 
         first = self.passes == 0
         doing: dict[str, str] = {}
+        from . import emergency
+        sent = {agent for agent, _, _, _ in emergency.recent(home / "logs", now, 600)}     # its news comes from emergency.tick, once
         self.passes += 1
         for a in agents:
             if a.name.lower() == "claudia":
@@ -236,8 +238,8 @@ class FleetWatch:
                 self.states[key] = state    # off/starting after good: silent (the scheduled start and stop)
             # off/starting after bad: no message, the bad state is kept (its green comes when it really runs)
 
-            stops = tuple(f for f in a.flags if f.startswith(("HALTED", "STOP requested")))
-            if not first and stops != self.flags.get(key, ()):
+            stops = tuple(f for f in a.flags if f.startswith(("HALTED", "STOP requested", "STOPPED")))
+            if not first and stops != self.flags.get(key, ()) and key not in sent:
                 if stops:
                     say(f"🛑 {a.name}: {stops[0]}", f"stop-{key}-{now.isoformat()}")
                 elif a.is_trader:
@@ -254,6 +256,9 @@ class FleetWatch:
                 say(f"🔁 {a.name} is now running {a.version} (was {self.versions[key]}).", f"ver-{key}-{a.version}")
             if a.running and a.version:
                 self.versions[key] = a.version
+
+        for key, text in emergency.tick(home / "logs", {a.name.lower(): a.heartbeat for a in agents}, now):
+            say(text, key)
 
         if self.record is None:
             self.record = uptime.Recorder(home / "logs", getattr(ctx, "guard", None))

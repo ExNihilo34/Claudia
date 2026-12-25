@@ -298,6 +298,7 @@ UPDATE_SUMMARIES = {
     "4.24.0": "damaged files are named and handled safely, and damaged settings can be put back from the Settings page",
     "4.25.0": "History opens on today, hour by hour, with what comes next",
     "4.26.0": "two high contrast looks that follow the setting of Windows",
+    "4.27.0": "after an emergency stop Claudia checks that the agent really stopped",
 }
 
 

@@ -52,6 +52,7 @@ with private details removed. A public edition is named after the private versio
 | 4.24.0-public.1 | 2026-12-24 | Damaged files are named, never taken for "nothing happened"; damaged settings can be put back from the Settings page. | 28 new tests: damaged state, history, CURRENT and settings files; files held open by another program; UTF-16 files; putting settings back. |
 | 4.25.0-public.1 | 2026-12-24 | "Today": when each agent should work, when it did, and what comes next, in one picture and as !today. | 10 new tests for the day: windows, over midnight, clock change, down now, nothing recorded, pointing at a lane. |
 | 4.26.0-public.1 | 2026-12-24 | High contrast looks, light and dark, that follow the setting of Windows. | 7 new checks of colours and the choice of look; every pair of colours is measured. |
+| 4.27.0-public.1 | 2026-12-24 | After an emergency stop Claudia looks whether the agent really stopped, and says so loudly if it did not. | 18 new tests for the way from "sent" to "stopped", for one that hangs, and for odd files, which never count as stopped. |
 
 ## Next candidates (best first; re-ranked every week)
 

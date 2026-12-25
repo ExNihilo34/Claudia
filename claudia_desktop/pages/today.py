@@ -51,7 +51,7 @@ class TodayPanel(QWidget):
     def read(self) -> None:
         s = self.app.snap
         if s.cards:
-            who = [today.Lane(c["name"], c["state"]) for c in s.cards if c["name"] != "Claudia"]
+            who = [today.Lane(c["name"], c["state"], stopped=any(str(f).startswith("STOPPED") for f in c["flags"])) for c in s.cards if c["name"] != "Claudia"]
             self.app.worker.run("today", lambda: today.of_home(self.app.home, utcnow(), who), self.show_day, self._failed)
 
     def _failed(self, exc) -> None:

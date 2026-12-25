@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 28: 4.27.0, did the emergency stop work? (2026-12-24)
+
+**Defect.** The code that could tell was never called; a stop that Zapp ignored looked like one that worked.
+**Improvement.** Every stop is followed until it is settled, in the window and in Discord. **Design.** One card per agent,
+renewed every second. **Checks (PASS).** tests/unit/test_v4270_did_it_stop.py, tests/desktop/test_stop_shown.py; the
+files are those of Zapp's current supervisor, read from its code. **UNTESTED.** A real stop of a real agent, on purpose.
+
 ## Run 27: 4.26.0, high contrast (2026-12-24)
 
 **Improvement.** Readable for tired or weak eyes and on poor screens; the choice of the computer is followed.

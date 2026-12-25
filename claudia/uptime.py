@@ -63,7 +63,7 @@ def kind_of(agent: Any, state: str) -> str:
     """up, rest or down for one look. An agent somebody stopped on purpose rests: its silence is not a fault."""
     if state == "running":
         return UP
-    stopped = any(str(f).startswith(("HALTED", "STOP requested")) for f in getattr(agent, "flags", ()))
+    stopped = any(str(f).startswith(("HALTED", "STOP")) for f in getattr(agent, "flags", ()))
     return REST if stopped or state in ("off", "starting", "elsewhere") else DOWN
 
 

@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.27.0-public.1 | 2026-12-24 | Did it really stop? Package version: 4.27.0.
+  - Before, an emergency stop ended with "sent". Whether the agent obeyed, nobody looked. Now somebody does.
+  - In the window a sheet shows each agent and is renewed every second: stopping, stopped, or in red "has NOT stopped", with
+    what to do and which programs to end by hand if its own app does not help.
+  - In Discord she says once that it worked, or loudly that it did not, also in the quiet hours. A stop counts as ignored after
+    150 seconds: Zapp's own supervisor ends a hanging Zapp after 90.
+  - Zapp's supervisor writes down why Zapp is off. Claudia reads that now. Stopped on request is grey and calm, no longer
+    "looks stopped or stuck"; if the limits changed and it waits for your confirmation, it says so in its own words.
+  - She still can only stop, never start, and never ends a program herself.
+  - claudia/emergency.py, claudia_desktop/stop_view.py, tests/unit/test_v4270_did_it_stop.py, tests/desktop/test_stop_shown.py.
+
 - v4.26.0-public.1 | 2026-12-24 | High contrast. Package version: 4.26.0.
   - Two new looks in Settings, "Dark, high contrast" and "Light, high contrast": the same hues, every word at 7 to 1 or
     better (AAA, the strictest level of the web's reading rules), every outline at 4.5 to 1 or better.

@@ -469,9 +469,12 @@ class Window(QMainWindow):
         HelpDialog(self, name, question).exec()
 
     def estop(self, names: list[str]) -> None:
-        results = core.estop(names, self.snap.cards, self.root)
-        ok = all(r[1] for r in results)
-        self.toast(" ".join(r[2] for r in results), "good" if ok else "bad")
+        """Sets the switches, then shows for each agent whether it really stopped."""
+        from .stop_view import StopSheet
+        results = core.estop(names, self.snap.cards, self.root, logs=self.home / "logs")
+        homes = {n: next((Path(c["home"]) for c in self.snap.cards if c["name"] == n), self.root / n) for n, _, _ in results}
+        self.stop_view = StopSheet(self, results, homes)
+        self.stop_view.open()
         self.refresh()
 
     def open_path(self, path) -> None:
