@@ -1327,7 +1327,7 @@ class NavButton(QAbstractButton):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(T.tone(self.count_tone))
             p.drawRoundedRect(box, h / 2, h / 2)
-            p.setPen(QColor("#111215") if T.name == "dark" else QColor("#ffffff"))
+            p.setPen(QColor("#111215") if T.is_dark else QColor("#ffffff"))
             p.setFont(fs)
             p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
         p.end()

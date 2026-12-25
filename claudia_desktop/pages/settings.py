@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout,
 
 from ..core import Snapshot, local
 from ..settings_files import FIELDS, GROUPS, Field, SettingsError, SettingsFiles
-from ..theme import SIZES, T
+from ..theme import NAMES, SIZES, T
 from ..widgets import Banner, DayBar, Pane, Scroll, Sheet, button, column, confirm, label, row, set_tone
 from . import Page
 
@@ -109,7 +109,7 @@ class SettingsPage(Page):
         p.lay.addWidget(label("This window", "head"))
         self.look = Choice()
         self.look.setAccessibleName("Colours")
-        for v, w in (("system", "Same as this computer"), ("dark", "Dark"), ("light", "Light")):
+        for v, w in NAMES:
             self.look.addItem(w, v)
         self.look.setCurrentIndex(max(0, self.look.findData(self.app.ui.get("theme", "system"))))
         self.size = Choice()

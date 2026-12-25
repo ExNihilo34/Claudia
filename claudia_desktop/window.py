@@ -132,7 +132,9 @@ class Palette(QDialog):
                 Item("x9", "Today, hour by hour", "History", data=lambda: a.go("history", "today")),
                 Item("x8", "Backups", "History", data=lambda: a.go("history", "backups")),
                 Item("x4", "Check Claudia", "Tools", data=lambda: (a.go("tools"), a.pages["tools"]._check())),
-                Item("x5", "Light or dark", "This window", data=lambda: a.set_look(theme="light" if T.name == "dark" else "dark")),
+                Item("x5", "Light or dark", "This window", data=lambda: a.set_look(theme=("contrast_" if T.name.startswith("contrast") else "") + ("light" if T.is_dark else "dark"))),
+                Item("x10", "Normal contrast" if T.name.startswith("contrast") else "High contrast", "This window",
+                     data=lambda: a.set_look(theme=T.name.removeprefix("contrast_") if T.name.startswith("contrast") else f"contrast_{T.name}")),
                 Item("x6", "Keyboard shortcuts", "Help", data=a.shortcuts)]
         out += [Item("h" + c["name"], f"{c['name']} help file", "To give to Claude", data=lambda n=c["name"]: a.help_file(n)) for c in s.cards]
         out += [Item("l" + c["name"], f"{c['name']} log", "Logs", data=lambda n=c["name"]: a.go("logs", n)) for c in s.cards]

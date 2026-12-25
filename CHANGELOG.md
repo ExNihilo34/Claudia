@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.26.0-public.1 | 2026-12-24 | High contrast. Package version: 4.26.0.
+  - Two new looks in Settings, "Dark, high contrast" and "Light, high contrast": the same hues, every word at 7 to 1 or
+    better (AAA, the strictest level of the web's reading rules), every outline at 4.5 to 1 or better.
+  - With "Same as this computer", Windows' own contrast setting is followed, also when it changes while she is open.
+  - In these looks anything you can click that is only a word is underlined, filled buttons have an edge, and the ring
+    round the part the keyboard is on is thicker.
+  - Ctrl+K has "High contrast", and "Light or dark" keeps the contrast you chose.
+  - claudia_desktop/theme.py, tests/desktop/test_theme.py.
+
 - v4.25.0-public.1 | 2026-12-24 | The day in one picture. Package version: 4.25.0.
   - History opens on "Today": one line that says what matters, then every agent's day from midnight to midnight. A frame
     shows when it should run, green when it did, red when it was down, a diamond where a new version began.

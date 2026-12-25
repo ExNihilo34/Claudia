@@ -102,6 +102,12 @@ def main(argv: list[str] | None = None) -> int:
         window.activateWindow()
     server.newConnection.connect(called)
     app.styleHints().colorSchemeChanged.connect(lambda _: window.set_look(theme="system") if window.ui.get("theme", "system") == "system" else None)
+    try:                                       # Windows' contrast themes can be switched on while she is open (Qt 6.10 tells)
+        hints = app.styleHints()
+        eyes = hints.accessibility()
+        eyes.contrastPreferenceChanged.connect(lambda _: window.set_look(theme="system") if window.ui.get("theme", "system") == "system" else None)
+    except (AttributeError, RuntimeError):
+        pass
     window.show()
     code = app.exec()
     if engine:

@@ -51,6 +51,7 @@ with private details removed. A public edition is named after the private versio
 | 4.23.0-public.1 | 2026-12-24 | Agents that live on another computer are shown as such and never started, switched or built for here. | 15 new tests for moved agents: calm, alarmed when running twice, never started here, an honest emergency stop. |
 | 4.24.0-public.1 | 2026-12-24 | Damaged files are named, never taken for "nothing happened"; damaged settings can be put back from the Settings page. | 28 new tests: damaged state, history, CURRENT and settings files; files held open by another program; UTF-16 files; putting settings back. |
 | 4.25.0-public.1 | 2026-12-24 | "Today": when each agent should work, when it did, and what comes next, in one picture and as !today. | 10 new tests for the day: windows, over midnight, clock change, down now, nothing recorded, pointing at a lane. |
+| 4.26.0-public.1 | 2026-12-24 | High contrast looks, light and dark, that follow the setting of Windows. | 7 new checks of colours and the choice of look; every pair of colours is measured. |
 
 ## Next candidates (best first; re-ranked every week)
 

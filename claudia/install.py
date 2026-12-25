@@ -297,6 +297,7 @@ UPDATE_SUMMARIES = {
     "4.23.0": "agents on another computer are shown as such and never started here",
     "4.24.0": "damaged files are named and handled safely, and damaged settings can be put back from the Settings page",
     "4.25.0": "History opens on today, hour by hour, with what comes next",
+    "4.26.0": "two high contrast looks that follow the setting of Windows",
 }
 
 

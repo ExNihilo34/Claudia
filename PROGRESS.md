@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 27: 4.26.0, high contrast (2026-12-24)
+
+**Improvement.** Readable for tired or weak eyes and on poor screens; the choice of the computer is followed.
+**Design.** The same identity at 7 to 1. **Checks (PASS).** tests/desktop/test_theme.py measures every pair; looked at on
+Fleet, Proposals, History and Settings in both. **UNTESTED.** The switch of a real Windows contrast theme.
+
 ## Run 26: 4.25.0, the day in one picture (2026-12-24)
 
 **Improvement.** The schedule and the record of who ran are shown together, with what comes next. **Design.** A lane per

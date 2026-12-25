@@ -25,7 +25,21 @@ LIGHT = {
     "fill_press": "#4a2fc4", "on_fill": "#ffffff", "amber": "#c77d00", "cyan": "#1d8fb8", "good": "#14713b", "bad": "#b32d17",
     "warn": "#875000", "select": "#e4deff", "focus": "#3a1fb8", "danger_fill": "#b32d17",
 }
-THEMES = {"dark": DARK, "light": LIGHT}
+# 4.26.0: the same hues, for eyes or screens that need more: every word at 7 to 1 or better, every outline easy to see.
+CONTRAST_DARK = {
+    "bg": "#000000", "rail": "#000000", "surface": "#000000", "surface2": "#17181c", "field": "#000000", "border": "#a9afbd",
+    "control": "#e6e8ee", "text": "#ffffff", "muted": "#dedbd6", "accent": "#c9bbff", "fill": "#d3c8ff", "fill_hover": "#e6dfff",
+    "fill_press": "#b9a8ff", "on_fill": "#000000", "amber": "#ffc24d", "cyan": "#7fdcff", "good": "#6bf09b", "bad": "#ffa694",
+    "warn": "#ffcb7a", "select": "#33287a", "focus": "#ffe14d", "danger_fill": "#9c1f08",
+}
+CONTRAST_LIGHT = {
+    "bg": "#ffffff", "rail": "#ffffff", "surface": "#ffffff", "surface2": "#f1f1f6", "field": "#ffffff", "border": "#5c5c6e",
+    "control": "#2b2b36", "text": "#000000", "muted": "#36332e", "accent": "#3b1fb0", "fill": "#3b1fb0", "fill_hover": "#2c1390",
+    "fill_press": "#1f0a70", "on_fill": "#ffffff", "amber": "#7a4a00", "cyan": "#00597a", "good": "#0a4d24", "bad": "#8a1a07",
+    "warn": "#633a00", "select": "#dcd4ff", "focus": "#b5006a", "danger_fill": "#8a1a07",
+}
+THEMES = {"dark": DARK, "light": LIGHT, "contrast_dark": CONTRAST_DARK, "contrast_light": CONTRAST_LIGHT}
+NAMES = (("system", "Same as this computer"), ("dark", "Dark"), ("light", "Light"), ("contrast_dark", "Dark, high contrast"), ("contrast_light", "Light, high contrast"))
 SIZES = (90, 100, 115, 130, 150, 175)
 
 
@@ -45,6 +59,10 @@ class _Theme:
     name: str = "dark"
     size: int = 100
     motion: bool = True
+
+    @property
+    def is_dark(self) -> bool:
+        return self.name.endswith("dark")
 
     @property
     def c(self) -> dict[str, str]:
@@ -78,7 +96,18 @@ def ui_family() -> str:
 
 def system_theme(app: QApplication) -> str:
     from PySide6.QtCore import Qt
-    return "light" if app.styleHints().colorScheme() == Qt.ColorScheme.Light else "dark"
+    look = "light" if app.styleHints().colorScheme() == Qt.ColorScheme.Light else "dark"
+    return f"contrast_{look}" if wants_contrast(app) else look
+
+
+def wants_contrast(app: QApplication) -> bool:
+    """High contrast is switched on for the whole computer (Windows: a contrast theme)."""
+    from PySide6.QtCore import Qt
+    try:
+        hints = app.styleHints()
+        return hints.accessibility().contrastPreference() == Qt.ContrastPreference.HighContrast
+    except (AttributeError, RuntimeError):         # an older Qt does not tell
+        return False
 
 
 def apply(app: QApplication, name: str, size: int, motion: bool = True) -> None:
@@ -106,9 +135,25 @@ def _asset(name: str) -> str:
     return (Path(__file__).parent / "assets" / name).as_posix()
 
 
+def _more_contrast() -> str:
+    """What more contrast needs besides colours: edges round the filled buttons, thicker edges to write in, and an underline
+    where a word can be clicked, so it does not only show by its colour."""
+    c, x = T.c, T.px
+    return f"""
+QPushButton[kind="stop"], QPushButton[kind="primary"] {{ border: 1px solid {c['text']}; }}
+QPushButton[kind="quiet"] {{ text-decoration: underline; }}
+QPushButton:disabled {{ border-color: {c['muted']}; }}
+QPushButton[kind="quiet"]:disabled {{ text-decoration: none; }}
+QPushButton:focus, QPushButton[kind="stop"]:focus, QPushButton[kind="primary"]:focus, QPushButton[kind="quiet"]:focus {{ border: 3px solid {c['focus']}; }}
+QPushButton:focus, QPushButton[kind="stop"]:focus, QPushButton[kind="primary"]:focus {{ padding: {x(7) - 2}px {x(14) - 2}px; }}
+QPushButton[kind="quiet"]:focus {{ padding: {x(6) - 2}px {x(8) - 2}px; }}
+QTabBar::tab:selected {{ font-weight: 600; }}
+"""
+
+
 def sheet() -> str:
     c, x = T.c, T.px
-    up, down = _asset(f"up-{T.name}.svg"), _asset(f"down-{T.name}.svg")
+    up, down = (_asset(f"{way}-{'dark' if T.is_dark else 'light'}.svg") for way in ("up", "down"))
     return f"""
 QWidget {{ color: {c['text']}; }}
 QMainWindow, QDialog, #page {{ background: {c['bg']}; }}
@@ -186,6 +231,6 @@ QCheckBox, QRadioButton {{ spacing: {x(8)}px; padding: {x(3)}px; border: 2px sol
 QCheckBox:focus, QRadioButton:focus {{ border-color: {c['focus']}; }}
 QCheckBox::indicator, QRadioButton::indicator {{ width: {x(16)}px; height: {x(16)}px; border: 1px solid {c['control']}; background: {c['field']}; }}
 QCheckBox::indicator {{ border-radius: {x(4)}px; }} QRadioButton::indicator {{ border-radius: {x(8)}px; }}
-QCheckBox::indicator:checked {{ background: {c['fill']}; border-color: {c['control']}; image: url("{_asset('check.svg')}"); }}
+QCheckBox::indicator:checked {{ background: {c['fill']}; border-color: {c['control']}; image: url("{_asset('check-ink.svg' if T.name == 'contrast_dark' else 'check.svg')}"); }}
 QRadioButton::indicator:checked {{ background: {c['fill']}; border: {x(4)}px solid {c['field']}; outline: 1px solid {c['control']}; }}
-"""
+""" + (_more_contrast() if T.name.startswith("contrast") else "")
