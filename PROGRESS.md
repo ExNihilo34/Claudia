@@ -2,6 +2,11 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 12: 4.11.0, a week of every agent (2026-12-24)
+
+**Improvement.** Before, an outage was visible only while it lasted. **Design.** A 7-day strip on the Fleet page where
+height says the state as well as colour. **Checks (PASS).** tests/unit/test_v4110_uptime.py, tests/desktop/test_uptime_strip.py.
+
 ## Run 11: 4.10.0, fairer results (2026-12-24)
 
 **Improvement.** Wrong "worse" results during an outside outage: 97 of 150 before, 9 now (simulated). **Design.** Open

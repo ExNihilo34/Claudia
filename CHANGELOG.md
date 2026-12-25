@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.11.0-public.1 | 2026-12-24 | A week of every agent, not only this minute. Package version: 4.11.0.
+  - Claudia looks at every agent once a minute. She now also writes down when one starts, rests or goes down.
+  - The Fleet page shows the last 7 days as one strip: running, off as planned, down, and "no record" for the hours
+    when Claudia herself was off. A short outage stays wide enough to see; point at it for the exact times.
+  - One sentence says it in words: how much of the time it should run it did run, how often it went down, the longest
+    outage and the last one. "!fleet <agent>" and Claudia's answers say the same.
+  - Hours nobody looked, planned rest and a stop on purpose never count against an agent.
+  - The record holds only changes, in logs/uptime.jsonl, and trims itself to 35 days when it grows past 1.5 MB.
+  - Also: the list of backups you can go back to is in version order (4.9 before 4.10).
+  - claudia/uptime.py, tests/unit/test_v4110_uptime.py, tests/desktop/test_uptime_strip.py.
+
 - v4.10.0-public.1 | 2026-12-24 | Results are fairer: an outside outage no longer judges a change. Package version: 4.10.0.
   - When an agent's own log shows a time-out, a lost connection or somebody else's server failing, readings taken in
     those minutes are left out of the before-and-after comparison, on both sides. The result says how many.

@@ -7,9 +7,11 @@ from datetime import datetime, timezone
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
+from claudia import uptime
+
 from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line
 from ..theme import T
-from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, button, clear, column, confirm,
+from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, button, clear, column, confirm,
                        label, row, stacked)
 from . import Page
 
@@ -57,6 +59,11 @@ class FleetPage(Page):
         self.main.itemAt(0).layout().setStretch(2, 1)
         self.headline = label("", select=True)
         self.main.addWidget(self.headline)
+        self.week_head = label("Last 7 days", "label")
+        self.week = Strip()
+        self.week_words = label("", "muted", select=True)
+        for w in (self.week_head, self.week, self.week_words):
+            self.main.addWidget(w)
         self.alerts = QVBoxLayout()
         self.alerts.setSpacing(T.px(6))
         self.main.addLayout(self.alerts)
@@ -129,13 +136,15 @@ class FleetPage(Page):
         self.stack.setCurrentIndex(1)
         busy = any(r.open and r.text.lower() == f"!restart {c['name']}".lower() for r in self.app.desk.requests)
         recent = [x for x in s.changes if x.agent == c["name"] and x.kind != "undocumented"][:6]
-        sig = (repr({k: v for k, v in c.items() if k != "heartbeat"}), s.claudia.ready, busy, tuple(x.key for x in recent))
+        sig = (repr({k: v for k, v in c.items() if k != "heartbeat"}), s.claudia.ready, busy, tuple(x.key for x in recent),
+               tuple((x.kind, x.start) for x in s.uptime.get(c["name"], [])[1:]), int(s.at // 600))
         self.shape.set(STATE_TONE.get(c["tone"], "muted"))
         self.name.setText(c["name"])
         self.state.setText(f"{c['version']}, {c['state']}" + (f", last heartbeat {c['heartbeat']}" if c["heartbeat"] else ""))
         if sig == self._drawn:
             return
         self._drawn = sig
+        self._show_week(s.uptime.get(c["name"], []))
         self.headline.setText(_plain(c["headline"]))
         self.headline.setVisible(bool(c["headline"]))
         focused = self.focusWidget().accessibleName() if self.focusWidget() and self.buttons.isAncestorOf(self.focusWidget()) else ""
@@ -162,6 +171,18 @@ class FleetPage(Page):
             self.recent.addWidget(label(f"Nothing recorded for {name} yet.", "muted"))
         else:
             self.recent.addWidget(button("All changes", lambda: self.app.go("history", name), "quiet"), 0, Qt.AlignmentFlag.AlignLeft)
+
+    def _show_week(self, got: list) -> None:
+        text = uptime.words(got)
+        last = uptime.last_down(got)
+        if text and last:
+            now = last.end >= got[-1].end
+            text += f" {'Down since' if now else 'Last down'} {local(last.start)}."
+        for w in (self.week_head, self.week, self.week_words):
+            w.setVisible(bool(text))
+        if text:
+            self.week.set(got, text)
+            self.week_words.setText(text)
 
     def _agent_buttons(self, c: dict, s: Snapshot, busy: bool) -> list:
         name, out = c["name"], []

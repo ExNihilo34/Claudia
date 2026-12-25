@@ -282,6 +282,7 @@ UPDATE_SUMMARIES = {
     "4.8.0": "Oracle, your own free AI server, can write her answers if you choose it in Settings",
     "4.9.0": "proposals show how similar ideas went before, and can be sorted with the best first",
     "4.10.0": "a result is no longer spoiled by an outage of someone else",
+    "4.11.0": "a 7-day picture of when each agent ran, rested or went down",
 }
 
 

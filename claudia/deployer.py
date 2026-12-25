@@ -282,7 +282,8 @@ def backup_target(entry: Any, version: str, *, settings: Any = None, guard: Any 
     zips = retained_backups(entry.name, settings=settings, guard=guard)
     matching = [z for z in zips if backup_version(z) == want]
     if not matching:
-        have = sorted({v for v in (backup_version(z) for z in zips) if v})
+        from claudia.fleet import version_key
+        have = sorted({v for v in (backup_version(z) for z in zips) if v}, key=version_key)
         raise DeployError(f"No retained backup of {entry.name} v{want}. Retained versions: "
                           f"{', '.join(have) or 'none'}.")
     home = Path(entry.folder)

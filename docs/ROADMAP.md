@@ -36,6 +36,7 @@ with private details removed. A public edition is named after the private versio
 | 4.8.0-public.1 | 2026-12-24 | Oracle, the owner's own AI server, can write Claudia's words: free, private, no paid fallback. Off until chosen. | 36 new tests against a stand-in server: 10 kinds of failure, unsafe addresses, a redirect, no paid model asked. |
 | 4.9.0-public.1 | 2026-12-24 | New ideas are shown, scored and sorted with how similar ideas ended. | 16 new tests; 600 proposals indexed and sorted well under a second. |
 | 4.10.0-public.1 | 2026-12-24 | Readings that an outside failure explains are left out of a result, and shown as open circles. | 11 new tests. 150 changes that did nothing, with a server down 40 hours: 97 wrongly called worse before, 9 now; of 100 that caused failures, at least 90 are still caught. |
+| 4.11.0-public.1 | 2026-12-24 | The last 7 days of every agent as a strip on the Fleet page, with outages, planned rest and hours without a record. | 13 new tests, among them: a down agent is not blamed for hours Claudia was off, and a one-minute outage can still be seen. |
 
 ## Next candidates (best first; re-ranked every week)
 

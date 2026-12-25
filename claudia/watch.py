@@ -48,7 +48,7 @@ from typing import Any
 
 from claudia import agent_schedule as S
 from claudia import changes as changes_mod
-from claudia import fleet
+from claudia import fleet, uptime
 
 log = logging.getLogger(__name__)
 
@@ -93,6 +93,7 @@ class FleetWatch:
         self.last_pass_at: datetime | None = None
         self.gap: tuple | None = None                  # fix round 1 (C4): (last pass before, first pass after) the
         self.gap_end_at: datetime | None = None        # latest gap of more than 5 minutes, local; and its end, aware
+        self.record: uptime.Recorder | None = None     # 4.11.0: what each agent did, kept for the Fleet page
 
     def _clock(self, now: datetime) -> datetime:
         """Start (or restart, after a sleep) the watch and return now as PC-local time without zone."""
@@ -176,6 +177,7 @@ class FleetWatch:
             ctx.say(text, key=key)
 
         first = self.passes == 0
+        doing: dict[str, str] = {}
         self.passes += 1
         for a in agents:
             if a.name.lower() == "claudia":
@@ -187,6 +189,9 @@ class FleetWatch:
                 state = "starting"              # C4: its window began while she was not looking; give it time
             quiet = now - self.started_at < self._quiet_for(a)
             stamp = a.heartbeat.isoformat() if a.heartbeat else "none"
+            kind = uptime.kind_of(a, state)
+            if kind != uptime.DOWN or not quiet:        # as with the messages: not judged in the quiet time
+                doing[a.name] = kind
             if state in fleet.BAD_STATES:
                 if before in fleet.BAD_STATES:
                     self.states[key] = state    # bad -> bad: no second red
@@ -217,6 +222,10 @@ class FleetWatch:
                 say(f"🔁 {a.name} is now running {a.version} (was {self.versions[key]}).", f"ver-{key}-{a.version}")
             if a.running and a.version:
                 self.versions[key] = a.version
+
+        if self.record is None:
+            self.record = uptime.Recorder(home / "logs", getattr(ctx, "guard", None))
+        self.record.note(doing, now)
 
         if self.last_changes is None or now - self.last_changes >= CHANGES_EVERY:
             self.last_changes = now

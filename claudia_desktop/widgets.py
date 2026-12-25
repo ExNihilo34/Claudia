@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any, Callable
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRect, QRectF, QSize, Qt, Signal
@@ -764,6 +765,70 @@ class Steps(QWidget):
                 x = min(max(0.0, c.x() - w / 2), self.width() - w)
                 p.drawText(QPointF(x, y + r + T.px(6) + fm.ascent()), name)
         p.end()
+
+
+class Strip(QWidget):
+    """What an agent did over the last days: full bars where it ran, a thin line where it rested, a red block below the
+    line where it should have run and did not, and nothing but dots where nobody looked. Height says it as well as colour."""
+
+    SAY = {"up": "Running", "rest": "Off as planned, starting or stopped on purpose", "down": "Down", "unknown": "No record: Claudia was off"}
+
+    def __init__(self):
+        super().__init__()
+        self.spans: list = []
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFixedHeight(T.px(34) + QFontMetrics(T.font(12)).height())
+
+    def set(self, spans: list, words: str = "") -> None:
+        self.spans = spans
+        self.setAccessibleName(f"The last days. {words}")
+        self.update()
+
+    def _x(self, t) -> float:
+        first, last = self.spans[0].start, self.spans[-1].end
+        return 1 + (self.width() - 2) * (t - first).total_seconds() / max(1.0, (last - first).total_seconds())
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        """A short outage is thin on the screen, so the nearest one within a few pixels answers first."""
+        at, near = event.position().x(), None
+        if self.spans:
+            downs = [s for s in self.spans if s.kind == "down" and self._x(s.start) - T.px(5) <= at <= self._x(s.end) + T.px(5)]
+            near = downs[0] if downs else next((s for s in self.spans if self._x(s.start) <= at <= self._x(s.end)), None)
+        self.setToolTip(f"{self.SAY[near.kind]}: {near.start.astimezone():%a %b %d, %I:%M %p} to {near.end.astimezone():%a %I:%M %p}" if near else "")
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        if not self.spans:
+            return
+        p = QPainter(self)
+        f = T.font(12)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        tall, thin, mid = T.px(18), max(2, T.px(3)), T.px(5) + T.px(18)
+        for s in sorted(self.spans, key=lambda s: s.kind == "down"):          # an outage is drawn last, so it is never covered
+            a, b = self._x(s.start), self._x(s.end)
+            if s.kind == "up":
+                p.fillRect(QRectF(a, mid - tall, max(1.0, b - a), tall), T.colour("good"))
+            elif s.kind == "rest":
+                p.fillRect(QRectF(a, mid - thin, max(1.0, b - a), thin), T.colour("muted"))
+            elif s.kind == "down":
+                wide = max(b - a, float(T.px(3)))
+                p.fillRect(QRectF(min(a, self.width() - 1 - wide) - 1, 0, wide + 2, mid + T.px(5)), self.palette().window())
+                p.fillRect(QRectF(min(a, self.width() - 1 - wide), 0, wide, mid + T.px(5)), T.colour("bad"))
+            else:
+                p.setPen(QPen(T.colour("control"), max(1, T.px(1.5)), Qt.PenStyle.DotLine))
+                p.drawLine(QPointF(a, mid - 1), QPointF(b, mid - 1))
+        first, last = self.spans[0].start.astimezone(), self.spans[-1].end.astimezone()
+        day, free = first.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1), 0.0
+        while day <= last:
+            x, name = self._x(day), f"{day:%a}"
+            p.setPen(QPen(T.colour("border"), 1))
+            p.drawLine(QPointF(x, mid + 1), QPointF(x, mid + T.px(6)))
+            if x >= free and x + fm.horizontalAdvance(name) <= self.width():
+                p.setPen(T.colour("muted"))
+                p.drawText(QPointF(x, self.height() - fm.descent()), name)
+                free = x + fm.horizontalAdvance(name) + T.px(10)
+            day += timedelta(days=1)
 
 
 class BeforeAfter(QWidget):

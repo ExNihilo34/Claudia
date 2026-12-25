@@ -619,7 +619,7 @@ def _schedule_words(ctx: Context) -> dict[str, str]:
 
 
 def _cmd_fleet(ctx: Context, args: str) -> str:
-    from . import fleet, telemetry
+    from . import fleet, telemetry, uptime
     agents = _live_fleet(ctx)
     root = Path(ctx.settings.base_dir).parent
     name = args.strip()
@@ -627,7 +627,7 @@ def _cmd_fleet(ctx: Context, args: str) -> str:
         agent = fleet.find(agents, name)
         if agent is None:
             return f"No agent named '{name}'. I can see: {', '.join(a.name for a in agents) or 'none'}."
-        return telemetry.discord_detail(telemetry.card(agent, root, now=ctx.now()))
+        return telemetry.discord_detail(uptime.add_rows([telemetry.card(agent, root, now=ctx.now())], Path(ctx.settings.base_dir) / "logs", ctx.now())[0])
     text = telemetry.discord_summary(telemetry.cards(agents, root, now=ctx.now()))
     notes = fleet.schedule_problem_lines(fleet.last_schedule)          # 3.3.1: a mistake in the schedule file
     return (text + "".join(f"\nnote: {n}" for n in notes[:3]))[:1900] if notes else text

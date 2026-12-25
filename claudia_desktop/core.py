@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import builds, changes, emergency, fleet, inbox, telemetry
+from claudia import builds, changes, emergency, fleet, inbox, telemetry, uptime
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -149,6 +149,7 @@ class Snapshot:
     purposes: list[tuple[str, float]] = field(default_factory=list)  # this month, largest first
     free_calls: int = 0                                     # this month, written by the owner's own Oracle
     writer: str = "claude"                                  # who writes Claudia's words: "claude" or "oracle"
+    uptime: dict[str, list] = field(default_factory=dict)   # agent name -> what it did over the last 7 days
     problems: list[str] = field(default_factory=list)       # files that could not be read, in plain words
 
     def card(self, name: str) -> dict | None:
@@ -256,6 +257,7 @@ class Reader:
         s.claudia = part("Claudia's own state", lambda: claudia_state(home, now), Claudia(reason="Claudia's state could not be read."))
         agents = part("the fleet", lambda: fleet.discover(root, home / "config" / "agents.toml", now=now), [])
         s.cards = part("the agents' figures", lambda: telemetry.cards(agents, root, now=now), [])
+        s.uptime = part("the record of who ran when", lambda: uptime.recent(home / "logs", now), {})
         s.problems += part("the schedule", lambda: fleet.schedule_problem_lines(fleet.last_schedule), [])
         s.changes = part("the change history", lambda: self._changes(agents), [])
         shown = [c for c in s.changes if c.kind not in ("deploy", "measurement")]

@@ -111,11 +111,12 @@ def named(question: str, names: Any) -> list[str]:
 def _cards(ctx: Any) -> dict[str, dict]:
     """The same figures the window and !fleet show, by lower-case name, also for agents nobody registered."""
     try:
-        from . import fleet, telemetry
+        from . import fleet, telemetry, uptime
         root = Path(ctx.settings.base_dir).parent
         now = ctx.now() if hasattr(ctx, "now") else None
         agents = fleet.discover(root, getattr(ctx.settings, "agents_toml", None), now=now)
-        return {c["name"].lower(): c for c in telemetry.cards(agents, root, now=now)}
+        cards = uptime.add_rows(telemetry.cards(agents, root, now=now), Path(ctx.settings.base_dir) / "logs", now or fleet.utcnow())
+        return {c["name"].lower(): c for c in cards}
     except Exception:  # noqa: BLE001 - an answer must not fail because the fleet cannot be read
         return {}
 

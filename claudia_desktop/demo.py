@@ -41,6 +41,33 @@ def beat(path: Path, version: str, age_s: float = 5.0, now: datetime | None = No
     os.replace(tmp, path)
 
 
+def _uptime(home: Path, now: datetime) -> None:
+    """A week of who ran when: Claudia looked all week except for one night, NineS fell over twice."""
+    from claudia import uptime
+    rows = [{"ts": _iso(now - timedelta(days=9)), "watch": "on", "last": None}]
+    start = now - timedelta(days=9)
+
+    def say(agent: str, kind: str, when: datetime) -> None:
+        rows.append({"ts": _iso(when), "agent": agent, "is": kind})
+    dark, light = now - timedelta(days=4, hours=9), now - timedelta(days=4, hours=2)
+    for name in ("Zapp", "Meowth", "Morpheus", "Scout", "NineS"):
+        say(name, "up", start)
+    for a, long in ((timedelta(days=2, hours=5), timedelta(minutes=47)), (timedelta(days=5, hours=12), timedelta(hours=3, minutes=10))):
+        say("NineS", "down", now - a)
+        say("NineS", "up", now - a + long)
+    say("NineS", "down", now - timedelta(minutes=62))
+    for d in range(9, 0, -1):
+        on = now - timedelta(days=d) + timedelta(hours=3)
+        say("Key", "up", on)
+        say("Key", "rest", on + timedelta(minutes=30))
+    rows = [r for r in rows if not _iso(dark) < r["ts"] < _iso(light)]
+    rows.append({"ts": _iso(light), "watch": "on", "last": _iso(dark)})
+    rows += [{"ts": _iso(light), "agent": n, "is": "rest" if n == "Key" else "up"} for n in ("Zapp", "Meowth", "Morpheus", "Scout", "NineS", "Key")]
+    rows.sort(key=lambda r: r["ts"])
+    _w(home / "logs" / uptime.FILE, "".join(json.dumps(r) + "\n" for r in rows))
+    _j(home / "logs" / uptime.ALIVE, {"ts": _iso(now)})
+
+
 AGENTS = {   # name: (home, code folder, version, heartbeat age or None for "keep it fresh")
     "Zapp": ("Zapp", "Zapp/releases/Zapp_v6.2.0", "6.2.0", None),
     "Meowth": ("Meowth", "Meowth/Meowth_v1.10.0", "1.10.0", None),
@@ -204,6 +231,7 @@ def build(root: Path, now: datetime | None = None) -> Path:
        f"version = 1\n\n[Key]\non = [\"{h:%H:%M}-{(h + timedelta(minutes=30)):%H:%M}\"]\n\n[Morpheus]\nevery_minutes = 10\nallow_minutes = 20\n")
     # Key's last heartbeat: the end of yesterday's window, so it is calmly off now
     beat(root / "Key_v2.3.0" / "health.json", "2.3.0", (local - (h - timedelta(hours=23, minutes=31))).total_seconds(), now)
+    _uptime(home, now)
     # what the trading agents publish
     partners = root / "fleet" / "partners"
     _j(partners / "desk_Zapp.json", {"agent": "Zapp", "time": now.timestamp() - 9, "desk": {
