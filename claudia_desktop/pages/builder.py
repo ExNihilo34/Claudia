@@ -456,7 +456,7 @@ class SessionView(QWidget):
         if self.chatting:
             self._composer("Describe the agent, or answer the question above", 74)
             tools = QWidget()
-            flow = Flow(6)
+            flow = Flow(gap=6)
             tools.setLayout(flow)
             for words, on, tip in (
                 ("Attach a folder…", self._attach_folder, "An existing agent to improve, or a folder it should use"), ("Attach a file…", self._attach_file, ""),
@@ -708,7 +708,7 @@ class BuilderPage(Page):
         lay.addWidget(self.run_facts)
         lay.addWidget(label("What it wrote", "head"))
         docs = QWidget()
-        self.run_docs = Flow(6)
+        self.run_docs = Flow(gap=6)
         docs.setLayout(self.run_docs)
         lay.addWidget(docs)
         self.doc_text = QPlainTextEdit()
@@ -907,8 +907,12 @@ class BuilderPage(Page):
     def _head(self) -> None:
         """While nothing is being built the page itself asks what to build, so the two buttons would only say it again."""
         asks = self.stack.currentIndex() == 0 and self.now.currentIndex() == 0
-        for w in (self.b_up, self.b_plan):
-            w.setVisible(not asks)
+        self.b_plan.setVisible(not asks)
+        self.b_up.setVisible(not asks and self.width() >= T.px(700))          # it is also in the menu of the first page, and the list of agents there
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._head()
 
     def _tab(self, i: int) -> None:
         self.stack.setCurrentIndex(i)

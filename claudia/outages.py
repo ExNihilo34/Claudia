@@ -33,6 +33,13 @@ _WARN = re.compile(r"\bWARN(?:ING)?\b")
 _OUTSIDE = re.compile(PATTERN, re.I)
 _HEAD = re.compile(r"^\W{0,2}\d{4}-\d\d-\d\d[ T][\d:.,]+\s?(?:Z|[+-]\d\d:?\d\d)?\W*(?:(?:DEBUG|INFO|WARN(?:ING)?|ERROR|CRITICAL|FATAL)\b\W*)?")
 
+_PART = re.compile(r"^\w+(?:\.\w+)+:\s+")
+
+
+def plain(words: str) -> str:
+    """"nines.main: map server did not answer" without the name of the part of the program that wrote it."""
+    return _PART.sub("", str(words))
+
 
 @dataclass
 class Outage:
@@ -119,7 +126,7 @@ def look(agent: str, spans: dict[str, list[Span]], folders: Iterable[Path], chan
 def _cause(o: Outage) -> str:
     if len(o.together) >= 2:
         return f"{', '.join(o.together[:-1])} and {o.together[-1]} went down at the same moment. That points to the PC or its internet, not to {o.agent}."
-    said = f"\"{o.trouble}\"" if o.trouble else ""
+    said = f"\"{plain(o.trouble)}\"" if o.trouble else ""
     if o.version:
         return f"{o.version} had been switched on less than a day before. Suspect that first." + (f" The last problem in the log: {said}" if said else "")
     if said and o.outside:

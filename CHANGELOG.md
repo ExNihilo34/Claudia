@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.59.0-public.1 | 2026-12-24 | Nothing is cut off, however small the window or large the words. Package version: 4.59.0.
+  - Every page was measured in the smallest window with words at 100, 130, 150 and 175 %. Seven places needed more width than
+    they had, so buttons, boxes and lists were cut at the edge: the Logs page and its tools, the Builder's first page and its two
+    buttons, History, Settings and Tools. They wrap now, and larger words ask for a somewhat wider window.
+  - Words beside a button stand at its middle.
+  - A problem is said without the name of the part of the program that wrote it: "map server did not answer in 10 s" instead of
+    "nines.main: map server did not answer in 10 s". A request for a fix still carries the whole line.
+  - The tour names your notes, the small window and the Disk tab.
+  - claudia_desktop/widgets.py, claudia_desktop/window.py, claudia_desktop/pages/logs.py, claudia_desktop/pages/settings.py,
+    claudia_desktop/pages/start.py, claudia_desktop/pages/builder.py, claudia/outages.py, claudia/problems.py,
+    claudia/aftercare.py, claudia/week.py, claudia/highlights.py, tests/desktop/test_nothing_cut_off.py.
+
 - v4.58.0-public.1 | 2026-12-24 | A small window that stays in sight. Package version: 4.58.0.
   - Ctrl+M, or "Small window" on the Fleet page and in the tray: every agent at a glance, always on top of what you work in. What
     is wrong stands first and is said in words, not only in colour.

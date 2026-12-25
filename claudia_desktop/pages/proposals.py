@@ -57,7 +57,7 @@ class ProposalsPage(Page):
         self.search.textChanged.connect(lambda _: self._list())
         self.chips = QButtonGroup(self)
         chips = QWidget()
-        flow = Flow(6)
+        flow = Flow(gap=6)
         chips.setLayout(flow)
         self.chip: dict[str, object] = {}
         for key, words, _ in FILTERS:

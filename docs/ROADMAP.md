@@ -84,6 +84,7 @@ with private details removed. A public edition is named after the private versio
 | 4.56.0-public.1 | 2026-12-24 | What each agent takes on the disk, which old versions do not run any more, and whether a backup of each opens. | 9 new: every file counted once, links and closed folders, out of time, nothing touched, no way to delete, counted once, a full disk leads there. |
 | 4.57.0-public.1 | 2026-12-24 | What the owner wants kept in mind about an agent goes along with every answer, score and build about it. | 9 new: written, read and taken away, no key and no way out of the folder, owner only, scoring, the card, the build and its rules, the help file, the page. |
 | 4.58.0-public.1 | 2026-12-24 | A small window, always on top, as a list or a strip: every agent at a glance while working in something else. | 5 new: worst first and in words, clicks lead to the big window, the strip and its place, a new look, there again next time and closed by Esc. |
+| 4.59.0-public.1 | 2026-12-24 | Every page fits the smallest window with words of any size, and problems are said without program names. | 7 new: every page, tab and opened detail measured at three sizes of words, the smallest window, a problem in plain words. |
 
 ## Next candidates (best first; re-ranked every week)
 

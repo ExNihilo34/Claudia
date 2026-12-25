@@ -209,7 +209,6 @@ class Window(QMainWindow):
         self.ui = core.load_ui_state(self.home)
         self.setWindowTitle("Claudia" + (" (demo)" if demo else ""))
         self.setWindowIcon(app_icon())
-        self.setMinimumSize(640, 480)
         self._closing = self._quitting = False
         self.tray = Tray(self)
         self.mini = None                              # the small window, while it is open
@@ -303,6 +302,8 @@ class Window(QMainWindow):
         lay.addWidget(self.rail)
         lay.addWidget(self.stack, 1)
         self.setCentralWidget(body)
+        room = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry().width()
+        self.setMinimumSize(max(640, min(T.px(520), room - 40)), 480)       # larger words need a wider window to stand whole
         self.toast_box = Toast(body)
         self.update_counts()
 

@@ -702,8 +702,8 @@ def log_lines(path: Path, limit: int = 1500, since: datetime | None = None) -> l
 
 def log_words(line: str) -> str:
     """A log line without its time and without the part of the program that wrote it."""
-    from claudia.outages import _HEAD
-    return re.sub(r"^\w+(?:\.\w+)+:\s+", "", _HEAD.sub("", line).strip())
+    from claudia.outages import _HEAD, plain
+    return plain(_HEAD.sub("", line).strip())
 
 
 def in_words(line: str) -> str:

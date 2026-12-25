@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Iterable
 
-from .outages import _BAD, _HEAD, _read, alike, look
+from .outages import _BAD, _HEAD, _read, alike, look, plain
 from .safety import redact
 from .uptime import Span, length_words
 
@@ -58,7 +58,7 @@ class Care:
         if self.fresh:
             text, n = self.fresh[0]
             more = f", and {len(self.fresh) - 1} more like it" if len(self.fresh) > 1 else ""
-            out.append(f"its log shows a problem {n} times that the week before did not have (\"{text}\"{more})")
+            out.append(f"its log shows a problem {n} times that the week before did not have (\"{plain(text)}\"{more})")
         elif self.many:
             out.append(f"its log shows about {self.a_day[1]:.0f} problems a day, where it was {self.a_day[0]:.0f}")
         return f"{on}. Since then " + " and ".join(out) + "."

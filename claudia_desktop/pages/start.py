@@ -13,7 +13,7 @@ from claudia import builds
 
 from ..core import RUN_TONE, RUN_WORDS, Snapshot, local, money
 from ..theme import T
-from ..widgets import Columns, Pane, Scroll, Status, button, clear, column, label, row
+from ..widgets import Columns, Flow, Pane, Scroll, Status, button, clear, column, label, row
 
 EACH = 4                       # rows per box; the Plans and Builds tabs have the rest
 BUSY = ("running", "starting", "waiting")
@@ -113,8 +113,7 @@ class StartView(QWidget):
         self.folders: list[str] = []
         self.who.currentIndexChanged.connect(lambda _: self._ready())
         self.b_go = button("Start talking", self.start, "primary", "Ctrl+Enter")
-        line = row(self.who, button("Another folder…", self._folder, "quiet", "Improve something that is not in the list"), self.b_go, None, gap=10)
-        ask.lay.addLayout(line)
+        ask.lay.addLayout(Flow(self.who, button("Another folder…", self._folder, "quiet", "Improve something that is not in the list"), self.b_go, gap=10))
         self.hint = label("", "muted")
         ask.lay.addWidget(self.hint)
         lay.addWidget(ask)

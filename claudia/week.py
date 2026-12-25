@@ -224,11 +224,11 @@ def look(agents: Iterable[tuple[str, Iterable[Path]]], home: Path, changes: Iter
     for p in problems.scan(agents, end, gone=True):
         if not p.times:
             w.gone += 1
-            w.trouble.append(Line("good", p.agent, f"gone, it came {p.before} times the week before: {p.text}", "logs", p.agent))
+            w.trouble.append(Line("good", p.agent, f"gone, it came {p.before} times the week before: {p.said}", "logs", p.agent))
             continue
         w.keeps += 1
         w.keeps_new += p.trend() == "new this week"
-        w.trouble.append(Line("bad" if p.error else "warn", p.agent, f"{p.words()}: {p.text}", "logs", p.agent))
+        w.trouble.append(Line("bad" if p.error else "warn", p.agent, f"{p.words()}: {p.said}", "logs", p.agent))
     w.trouble.sort(key=lambda x: x.tone == "good")
     own, built = _spent(home, start, end)
     own_b, built_b = _spent(home, start - WEEK, start)

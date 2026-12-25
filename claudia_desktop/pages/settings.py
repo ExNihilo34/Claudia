@@ -11,7 +11,7 @@ from ..core import Snapshot, local
 from ..phone_view import PhonePane
 from ..settings_files import FIELDS, GROUPS, Field, SettingsError, SettingsFiles
 from ..theme import NAMES, SIZES, T
-from ..widgets import Banner, Columns, DayBar, Pane, Scroll, Sheet, button, column, confirm, label, row, set_tone
+from ..widgets import Banner, Columns, DayBar, Flow, Pane, Scroll, Sheet, button, column, confirm, label, row, set_tone
 from . import Page
 
 
@@ -148,13 +148,14 @@ class SettingsPage(Page):
             grid.addWidget(n, i, 0)
             grid.addWidget(w, i, 1)
             self._field_rows.append((f"{name} this window".lower(), n, w, p))
-        grid.addWidget(self.motion, 2, 0)
+        grid.addWidget(self.motion, 2, 0, 1, 2)
         self._field_rows.append(("less movement this window".lower(), self.motion, self.motion, p))
         self.notify = QCheckBox("Tell me when something new needs me")
         self.notify.setToolTip("A notification from Windows, only while this window is not in front")
         self.notify.setChecked(bool(self.app.ui.get("notify", True)))
         self.notify.toggled.connect(lambda on: self.app.keep(notify=on))
-        self.stay = QCheckBox("Keep watching from the tray when I close the window")
+        self.stay = QCheckBox("Keep watching when I close the window")
+        self.stay.setToolTip("She stays among the small icons by the clock. Right-click her mark there to quit.")
         self.stay.setChecked(bool(self.app.ui.get("stay", False)))
         self.stay.toggled.connect(lambda on: self.app.keep(stay=on))
         if not self.app.tray.icon:
@@ -173,8 +174,8 @@ class SettingsPage(Page):
         p.lay.addWidget(label("Everything else", "head"))
         p.lay.addWidget(label("Risk levels, locked settings, the list of agents and the builder's models live in their own files. They change rarely, so there is no form for them.", "muted"))
         config = self.app.home / "config"
-        p.lay.addLayout(row(button("Agents list", lambda: self.app.open_path(config / "agents.toml")), button("Builder", lambda: self.app.open_path(config / "triumvirate.toml")),
-                            button("Risk levels", lambda: self.app.open_path(config / "tiers.toml")), button("Settings backups", lambda: self.app.open_path(self.files.backups)), None))
+        p.lay.addLayout(Flow(button("Agents list", lambda: self.app.open_path(config / "agents.toml")), button("Builder", lambda: self.app.open_path(config / "triumvirate.toml")),
+                            button("Risk levels", lambda: self.app.open_path(config / "tiers.toml")), button("Settings backups", lambda: self.app.open_path(self.files.backups))))
         return p
 
     # ------------------------------------------------------------------ fields

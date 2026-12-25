@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 60: 4.59.0, nothing cut off (2026-12-24)
+
+**Seen** by measuring every page at 640 pixels: seven places needed more width than they had. **Design.** Tools wrap, words stand
+at the middle of the button beside them. **Improvement.** A test measures every page and tab from now on. **Checks (PASS).** 7 new
+tests; looked at in light 130 % at 680 x 620 and in dark at 1440 x 900.
+
 ## Run 59: 4.58.0, the small window (2026-12-24)
 
 **Seen**: to know how the agents are, the whole window had to come to the front. **Design.** A list 240 pixels wide, or a strip 45

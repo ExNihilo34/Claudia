@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Iterable
 
 from . import logbook
-from .outages import _BAD, _HEAD, _WARN, alike
+from .outages import _BAD, _HEAD, _WARN, alike, plain
 from .outside import PATTERN, log_files, when_of
 from .safety import redact
 
@@ -40,6 +40,11 @@ class Problem:
     @property
     def outside(self) -> bool:
         return bool(_OUTSIDE.search(self.text))
+
+    @property
+    def said(self) -> str:
+        """For people. `text` keeps the name of the part that wrote it, for whoever repairs it."""
+        return plain(self.text)
 
     @property
     def id(self) -> str:
@@ -133,7 +138,7 @@ def discord_text(found: list[Problem], agent: str = "") -> str:
         return f"Nothing keeps going wrong{' in ' + agent if agent else ''}: no problem came three times or more in the last 7 days."
     lines = [f"**What keeps going wrong{' in ' + agent if agent else ''}, last 7 days**"]
     for p in found[:10]:
-        lines.append(f"{'🔴' if p.error else '🟡'} {p.agent}: {p.words()}: {p.text[:140]}")
+        lines.append(f"{'🔴' if p.error else '🟡'} {p.agent}: {p.words()}: {p.said[:140]}")
     if len(found) > 10:
         lines.append(f"...and {len(found) - 10} more: open Logs in the Claudia window.")
     return "\n".join(lines)[:1900]

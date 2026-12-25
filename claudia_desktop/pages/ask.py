@@ -84,7 +84,7 @@ class AskPage(Page):
         self.wait.hide()
         pane.lay.addWidget(self.wait)
         quick = QWidget()
-        flow = Flow(6)
+        flow = Flow(gap=6)
         quick.setLayout(flow)
         self.quick = []
         for words, command in QUICK:
@@ -199,7 +199,7 @@ class AskPage(Page):
         if not got:
             return
         box = QWidget()
-        flow = Flow(6)
+        flow = Flow(gap=6)
         box.setLayout(flow)
         for what, key, words in got:
             b = button(words, lambda w=what, k=key: self._follow(w, k))

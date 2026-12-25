@@ -337,6 +337,7 @@ UPDATE_SUMMARIES = {
     "4.56.0": "a Disk tab that shows what each agent takes and which old versions do not run any more",
     "4.57.0": "your own note about each agent, which goes along with every answer, score and build",
     "4.58.0": "a small window with every agent at a glance, always on top, as a list or a strip",
+    "4.59.0": "nothing is cut off in a small window or with large words",
 }
 
 

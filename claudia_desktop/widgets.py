@@ -116,11 +116,13 @@ class Scroll(QScrollArea):
 class Flow(QLayout):
     """Buttons that wrap onto the next line when the window is narrow or the text is large."""
 
-    def __init__(self, gap: int = 8):
+    def __init__(self, *parts: QWidget, gap: int = 8):
         super().__init__()
         self._items: list = []
         self._gap = T.px(gap)
         self.setContentsMargins(0, 0, 0, 0)
+        for w in parts:
+            self.addWidget(w)
 
     def addItem(self, item) -> None:  # noqa: N802
         self._items.append(item)
@@ -157,17 +159,24 @@ class Flow(QLayout):
         return out
 
     def _place(self, rect: QRect, dry: bool) -> int:
-        x, y, line = rect.x(), rect.y(), 0
+        lines: list[list] = [[]]
+        x = 0
         for it in self._items:
             if it.widget() is not None and it.widget().isHidden():
                 continue
             hint = it.sizeHint()
-            if x > rect.x() and x + hint.width() > rect.right() + 1:
-                x, y, line = rect.x(), y + line + self._gap, 0
-            if not dry:
-                it.setGeometry(QRect(x, y, min(hint.width(), rect.width()), hint.height()))
-            x, line = x + hint.width() + self._gap, max(line, hint.height())
-        return y + line - rect.y()
+            if x and x + hint.width() > rect.width():
+                lines.append([])
+                x = 0
+            lines[-1].append((it, x, hint))
+            x += hint.width() + self._gap
+        y = rect.y()
+        for line in lines:
+            high = max((h.height() for _, _, h in line), default=0)
+            for it, x, hint in line if not dry else ():
+                it.setGeometry(QRect(rect.x() + x, y + (high - hint.height()) // 2, min(hint.width(), rect.width()), hint.height()))      # words beside a button stand at its middle
+            y += high + self._gap
+        return y - self._gap - rect.y()
 
 
 class Columns(QLayout):
@@ -677,6 +686,11 @@ class MasterDetail(QWidget):
         if narrow != self.narrow:
             self.narrow = narrow
         self._arrange()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        """As narrow as the wider of the two: when there is no room for both, one gives way."""
+        a, b = self.left.minimumSizeHint(), self.right.minimumSizeHint()
+        return QSize(max(a.width(), b.width()), max(a.height(), b.height()))
 
     def _arrange(self) -> None:
         self.left.setVisible(not (self.narrow and self.open))

@@ -16,7 +16,7 @@ from claudia.outside import when_of
 
 from ..core import MOVING, STATUS_WORDS, WAITING, Snapshot, local, log_lines, log_troubles, when
 from ..theme import T
-from ..widgets import Bars, Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, Troubles, button, column, label, restyle, row, stacked
+from ..widgets import Bars, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Troubles, button, column, label, restyle, row, stacked
 from . import Page
 
 NAMES = ("*.log", "logs/*.log", "data/*.log", "logs/*.txt", "data/logs/*.log")
@@ -80,9 +80,7 @@ class LogsPage(Page):
         self.follow.setToolTip("Stay at the newest line")
         self.follow.toggled.connect(lambda _: self._draw())
         pane = Pane(10, 12)
-        line = row(self.agent, self.file, self.level, None, self.follow)
-        line.setStretch(1, 2)
-        pane.lay.addLayout(line)
+        pane.lay.addLayout(Flow(self.agent, self.file, self.level, self.follow))
         pane.lay.addWidget(self.search)
         self.since = None                                 # reading from this moment on; None is the end of the log
         self.day_words = label("", "muted", wrap=False)
@@ -94,7 +92,7 @@ class LogsPage(Page):
         self.day.chosen.connect(self._go)
         self.day_box = QWidget()
         lay = column(self.day_box, 2)
-        lay.addLayout(row(self.day_words, None, self.end, self.prev, self.next))
+        lay.addLayout(Flow(self.day_words, self.prev, self.next, self.end))
         lay.addWidget(self.day)
         pane.lay.addWidget(self.day_box)
         for keys, by in (("F3", 1), ("Shift+F3", -1)):
@@ -149,8 +147,8 @@ class LogsPage(Page):
         lay.addWidget(self.p_facts)
         self.p_help = button("Help file…", lambda: self.now and self.app.help_file(self.now.agent, f"Why does this keep happening: {self.now.text[:200]}"), "quiet",
                              "Everything known about this agent on one page, without keys, to give to Claude")
-        lay.addLayout(row(self.p_fix, self.p_log, self.p_hide, None))
-        lay.addLayout(row(self.p_help, self.p_ask, None))
+        lay.addLayout(Flow(self.p_fix, self.p_log, self.p_hide))
+        lay.addLayout(Flow(self.p_help, self.p_ask))
         lay.addStretch(1)
         self.now: problems.Problem | None = None
         right = Pane(0, 18)
@@ -173,7 +171,7 @@ class LogsPage(Page):
         n = sum(p.id in aside for p in self.found)
         self.hidden.setText(f"Show the {'one' if n == 1 else n} I set aside")
         self.hidden.setVisible(bool(n))
-        rows = [Item(p.id, p.text, f"{p.agent}, {p.words()}", "set aside" if p.id in aside else "", "muted" if p.id in aside else "bad" if p.error else "warn", data=p)
+        rows = [Item(p.id, p.said, f"{p.agent}, {p.words()}", "set aside" if p.id in aside else "", "muted" if p.id in aside else "bad" if p.error else "warn", data=p)
                 for p in self.found if p.id not in aside or self.hidden.isChecked()]
         self.plist.show_items(rows, select_first=True)
         self.pleft.setCurrentIndex(0 if rows else 1)
@@ -185,7 +183,8 @@ class LogsPage(Page):
         self.now = p
         self.pright.setCurrentIndex(1)
         self.p_who.setText(f"{p.agent}, {'error' if p.error else 'warning'}")
-        self.p_text.setText(p.text)
+        self.p_text.setText(p.said)
+        self.p_text.setToolTip(p.text)
         today = utcnow().astimezone().date()
         self.p_bars.set([(f"{today - timedelta(days=13 - i):%b %d}", float(n)) for i, n in enumerate(p.per_day)])
         trend = p.trend()
