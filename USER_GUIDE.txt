@@ -1,4 +1,4 @@
-CLAUDIA 4.68.0 - USER GUIDE (plain language)
+CLAUDIA 4.69.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -89,6 +89,11 @@ THE SMALL WINDOW (new in 4.58.0)
   Ctrl+M, or "Small window" on the Fleet page: every agent at a glance, on top of whatever you work in. "As a strip" lays it
   along the edge of a wide screen. Drag it anywhere; it stays there and is back the next time. A click on an agent opens it.
   Type a question into it and press Enter: the answer comes up right there (new in 4.64.0). Esc clears it.
+
+WHEN SOMETHING IS WRONG WITH CLAUDIA HERSELF (new in 4.69.0)
+  Tools, "Help file about her...": her last errors in full, her settings (keys only as there or not there), this computer and how
+  the agents are, on one page to paste into a chat with Claude. You read it first, and nothing is sent from the window. If the
+  window itself trips over something, it says so and offers the same page. Without the window:  python -m claudia helpfile Claudia
 
 WHAT YOU ARE ABOUT TO CHANGE (new in 4.68.0)
   Settings: under each changed setting stands what it was, with "Put it back" for that one alone. The bar at the bottom says the

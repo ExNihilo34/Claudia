@@ -6,6 +6,7 @@ import os
 import time
 from dataclasses import replace
 from pathlib import Path
+from typing import Any, Callable
 
 import shiboken6
 from PySide6.QtCore import QByteArray, QPropertyAnimation, QRect, Qt, QTimer, QUrl
@@ -79,6 +80,8 @@ class Toast(QFrame):
         self.text = label("")
         self.text.setMaximumWidth(T.px(560))
         self.undo = button("Undo", lambda: parent.undo(), "quiet", "Take it back  Ctrl+Z")
+        self._what: Callable[[], Any] | None = None
+        self.act = button("", self._act, "quiet")
         self.x = button("Close", self.hide, "quiet")
         lay = QHBoxLayout(self)
         lay.setContentsMargins(T.px(16), T.px(8), T.px(8), T.px(8))
@@ -86,6 +89,7 @@ class Toast(QFrame):
         lay.addWidget(self.shape)
         lay.addWidget(self.text, 1)
         lay.addWidget(self.undo)
+        lay.addWidget(self.act)
         lay.addWidget(self.x)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -96,9 +100,17 @@ class Toast(QFrame):
     def restyle(self) -> None:
         self.setStyleSheet(f"#toast {{ background: {T.c['surface2']}; border: 1px solid {T.c['control']}; border-radius: {T.px(10)}px; }}")
 
-    def say(self, text: str, tone: str, undo: bool = False) -> None:
+    def _act(self) -> None:
+        self.hide()
+        if self._what:
+            self._what()
+
+    def say(self, text: str, tone: str, undo: bool = False, act: tuple[str, Callable[[], Any]] | None = None) -> None:
         self.shape.set(tone)
         self.undo.setVisible(undo)
+        words, self._what = act or ("", None)
+        self.act.setText(words)
+        self.act.setVisible(bool(act))
         self.text.setText(text)
         self.setAccessibleName(text)
         self.show()
@@ -112,10 +124,10 @@ class Toast(QFrame):
         p = self.parentWidget()
         w = min(p.width() - T.px(40), T.px(640))
         self.text.setMaximumWidth(w)
-        self.setFixedWidth(min(w, max(T.px(320), self.text.fontMetrics().horizontalAdvance(self.text.text()) + T.px(150 + (80 if self.undo.isVisibleTo(self) else 0)))))
+        self.setFixedWidth(min(w, max(T.px(320), self.text.fontMetrics().horizontalAdvance(self.text.text()) + T.px(150 + 80 * self.undo.isVisibleTo(self) + 110 * self.act.isVisibleTo(self)))))
         self.adjustSize()
         h = self.layout().heightForWidth(self.width()) if self.layout().hasHeightForWidth() else self.sizeHint().height()
-        self.resize(self.width(), max(h, T.px(44)))
+        self.resize(self.width(), max(h + self.height() - self.contentsRect().height(), T.px(44)))      # with its border, or the last line is cut
         self.move((p.width() - self.width()) // 2, p.height() - self.height() - T.px(22))
 
 
@@ -250,6 +262,7 @@ class Window(QMainWindow):
         self.setWindowTitle("Claudia" + (" (demo)" if demo else ""))
         self.setWindowIcon(app_icon())
         self._closing = self._quitting = False
+        self._told_wrong = 0.0
         self.tray = Tray(self)
         self.mini = None                              # the small window, while it is open
         self.held: tuple[str, str] | None = None
@@ -678,9 +691,18 @@ class Window(QMainWindow):
         QGuiApplication.clipboard().setText(text)
         self.toast(words, "good")
 
-    def toast(self, text: str, tone: str = "good") -> None:
-        self.toast_box.say(text, tone)
+    def toast(self, text: str, tone: str = "good", act: tuple[str, Callable[[], Any]] | None = None) -> None:
+        self.toast_box.say(text, tone, act=act)
         self.say(text)
+
+    def went_wrong(self) -> None:
+        """An unexpected error in the window was just written down. Said once in ten minutes: a fault in drawing would come back with every picture."""
+        now = time.monotonic()
+        if self._closing or now < self._told_wrong:
+            return
+        self._told_wrong = now + 600
+        self.toast("Something in this window went wrong. It is written down. Claudia and the agents go on.", "warn",
+                   ("Help file…", lambda: self.help_file("Claudia", "Something in her window went wrong. What is it, and how is it repaired?")))
 
     def say(self, text: str) -> None:
         """Tell a screen reader."""

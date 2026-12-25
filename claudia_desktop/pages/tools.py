@@ -84,7 +84,8 @@ class ToolsPage(Page):
         for title, items in (
             ("Checks", [("computer", "Check this computer", "Python, room on the disk, messages beside the clock, start with Windows, the way to your iPhone.", self.check_computer),
                         ("check", "Check Claudia", "Looks for missing keys, wrong ids, agents that do not answer. Changes nothing, costs nothing.", self._check),
-                        ("builder", "Check the builder", "Python, folders, keys and models. No AI model is called.", self._check_builder)]),
+                        ("builder", "Check the builder", "Python, folders, keys and models. No AI model is called.", self._check_builder),
+                        ("help", "Help file about her…", "Her own trouble, errors, settings and this computer on one page, without keys, to give to Claude.", lambda: self.app.help_file("Claudia"))]),
             ("Work now", [("scribe", "Read the break room now", "Collects ideas from the agents' chat, as she does every morning. Uses her monthly allowance.", lambda: self._cli("scribe", "Read the break room now?")),
                           ("triage", "Score new ideas now", "Gives each new idea its risk level. Uses her monthly allowance.", lambda: self._cli("triage", "Score new ideas now?"))]),
             ("Start with Windows", [("on", "Start Claudia when I log on", "Adds a task to Windows Task Scheduler that starts her out of sight.", lambda: self._cli("install-startup", "Start Claudia whenever you log on?")),

@@ -24,7 +24,8 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def _log(home: Path) -> None:
+def _log(home: Path, windows: list | None = None) -> None:
+    """Writes to claudia_app.log. An error that nobody expected is written there too, and the window (once there is one) says so."""
     try:
         (home / "logs").mkdir(parents=True, exist_ok=True)
         h = RotatingFileHandler(home / "logs" / "claudia_app.log", maxBytes=500_000, backupCount=2, encoding="utf-8")
@@ -38,6 +39,10 @@ def _log(home: Path) -> None:
         logging.getLogger("claudia_desktop").error("unexpected error in the window", exc_info=(kind, value, trace))
         if sys.__stderr__:
             sys.__excepthook__(kind, value, trace)
+        for w in (windows or [])[-1:]:
+            if issubclass(kind, Exception):
+                from PySide6.QtCore import QTimer
+                QTimer.singleShot(0, w, w.went_wrong)
     sys.excepthook = hook
 
 
@@ -61,7 +66,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"There is no folder {home}.", file=sys.stderr)
             return 2
     os.environ["CLAUDIA_HOME"] = str(home)
-    _log(home)
+    windows: list = []
+    _log(home, windows)
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Claudia.App")        # her own icon on the task bar
@@ -87,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     theme.apply(app, ui.get("theme", "system"), ui.get("size", 100), ui.get("motion", True))
     app.setWindowIcon(app_icon())
     window = Window(home, demo=args.demo, mock=args.mock, page=args.page, builder_config=args.builder_config)
+    windows.append(window)
     QLocalServer.removeServer(name)
     server = QLocalServer(app)
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)

@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont, QSyntaxHighlighter, QTextCharFormat
 from PySide6.QtWidgets import QBoxLayout, QCheckBox, QDialog, QFileDialog, QLineEdit, QPlainTextEdit, QWidget
 
-from claudia import helpfile
+from claudia import __version__, helpfile
 from claudia.fleet import utcnow
 
 from .theme import T
@@ -41,7 +41,7 @@ class HelpDialog(QDialog):
         self.setModal(True)
         lay = column(self, 12, 18)
         lay.addWidget(label(f"Help file for {name}", "head"))
-        lay.addWidget(label("Everything known about it on one page, to paste into a chat with Claude. You read it first and leave out what you like. Nothing is sent from here.", "muted"))
+        lay.addWidget(label(f"Everything known about {'her' if name == 'Claudia' else 'it'} on one page, to paste into a chat with Claude. You read it first and leave out what you like. Nothing is sent from here.", "muted"))
         self.ask = QLineEdit(question)
         self.ask.setPlaceholderText(f"Your question, for example: Why does {name} stop at night?")
         self.ask.setAccessibleName("Your question")
@@ -97,12 +97,15 @@ class HelpDialog(QDialog):
     def read(self) -> None:
         s = self.app.snap
         card = s.card(self.name)
+        if not card and self.name == "Claudia":              # her own page must be there most of all when she is not
+            card = {"name": "Claudia", "version": __version__, "home": str(self.app.home), "state": "no sign of life"}
         if not card:
             self.count.setText(f"{self.name} is no longer in the fleet.")
             return
         want = (self.ask.text(), self.money.isChecked())
         got = lambda text: self._show(text, want)  # noqa: E731
-        if not self.app.worker.run("helpfile", lambda: helpfile.make(card, s.uptime, s.changes, utcnow(), question=want[0], money=want[1], config_dir=self.app.home / "config"),
+        if not self.app.worker.run("helpfile", lambda: helpfile.make(card, s.uptime, s.changes, utcnow(), question=want[0], money=want[1], config_dir=self.app.home / "config",
+                                                                               cards=s.cards),
                                    got, lambda e: self.count.setText(f"Could not read it: {e}")):
             self.wait.start()                       # still busy with the letter before this one
 

@@ -94,6 +94,7 @@ with private details removed. A public edition is named after the private versio
 | 4.66.0-public.1 | 2026-12-24 | Spending shows what the second model found in each build and what that step cost; a cheaper model is mentioned only on evidence. | 14 new: serious and small, practice builds left out, when a cheaper model is mentioned, seven kinds of damaged records, the chart with keys and in a small space. |
 | 4.67.0-public.1 | 2026-12-24 | One click packs every agent whose running version has no good backup; the page names them. | 8 new: only what is missing, older or damaged ones do not count, one that fails, a nearly full disk, a rehearsal, agents elsewhere, the button in the window. |
 | 4.68.0-public.1 | 2026-12-24 | Settings say what each changed value was, with one click back, and warn when a money limit goes up. | 4 new: one change with both values and back alone, money first among many, keys never shown, the question before leaving. |
+| 4.69.0-public.1 | 2026-12-24 | One page about her own trouble, to give to Claude; an unexpected error in the window is said, with the way to that page. | 8 new: an old error in full, a repeated one once, deep ones cut, her own page, damaged settings, said once in ten minutes, the page while she is away. |
 
 ## Next candidates (best first; re-ranked every week)
 

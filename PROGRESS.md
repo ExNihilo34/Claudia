@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 70: 4.69.0, when something is wrong with Claudia herself (2026-12-24)
+
+**Seen**: a help file existed for each agent, but hers said nothing about the computer or her settings, and an error in the window went
+silently into a log. **Design.** A message with one button, and one page to read before it leaves the computer. **Improvement.** From
+"it does not work" to everything needed to find out why. **Repair.** Two-line messages were cut by two pixels. **Checks (PASS).** 8 new
+tests; keys and long numbers looked for in the page; looked at in dark and in light at 130 %.
+
 ## Run 69: 4.68.0, what you are about to change (2026-12-24)
 
 **Seen** while reading Settings with fresh eyes: "3 changes not saved yet" did not say which, and a slip in a money limit was easy

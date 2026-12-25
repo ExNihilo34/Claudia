@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.69.0-public.1 | 2026-12-24 | Help when something is wrong with Claudia herself. Package version: 4.69.0.
+  - Tools, "Help file about her": her errors, how she is set up, this computer and the state of the agents on one page, to paste
+    into a chat with Claude. Keys are only named as there or not there. It also works while she is not running.
+  - When the window trips over an unexpected error it now says so, once, with a button to that page. Until now the error was only
+    written into a log that nobody opens.
+  - Every help file now holds the last three different errors in full, also when they are older than the end of the log.
+  - Repaired: messages of two lines at the bottom of the window lost the lowest edge of the second line.
+  - claudia/helpfile.py, claudia_desktop/help_view.py, claudia_desktop/window.py, claudia_desktop/__main__.py.
+
 - v4.68.0-public.1 | 2026-12-24 | What you are about to change. Package version: 4.68.0.
   - Settings: under each changed setting stands what it was, with "Put it back" for that one alone. Until now the page only
     counted the changes, and "Discard" threw all of them away.
