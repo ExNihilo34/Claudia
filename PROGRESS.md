@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 32: 4.31.0, the window opens faster (2026-12-25)
+
+**Improvement.** Opening the window built all nine pages before showing anything, most of which were never opened in
+that session. **Measured.** 5 cold starts on this computer, median 0.63 s (0.61 to 0.91) to median 0.31 s (0.28 to 0.32),
+until the window shows its first data. **Design.** No visible change to the pages themselves; everything just arrives sooner. **Checks (PASS).**
+tests/desktop/test_lazy_pages.py, the full suite.
+
 ## Run 31: 4.30.0, what a build step is for (2026-12-24)
 
 **Improvement.** Hovering "Contract" or "Last look" used to say nothing useful; now each of the seven steps explains

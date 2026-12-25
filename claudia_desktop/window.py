@@ -31,6 +31,37 @@ from .tray import Tray
 from .worker import Worker
 
 PAGES = [FleetPage, AskPage, ProposalsPage, BuilderPage, HistoryPage, SpendingPage, LogsPage, ToolsPage, SettingsPage]
+# Built right away: fleet is the first page; ask and builder keep a badge and an answer fresh even while another page
+# is open. The rest are built the first time they are opened, so the window itself appears sooner.
+EAGER = {"fleet", "ask", "builder"}
+
+
+class _Pages(dict):
+    """The nine pages, by key. A page not opened yet is built the first time it is asked for."""
+
+    def __init__(self, classes, make):
+        super().__init__()
+        self._order = [c.key for c in classes]
+        self._by_key = {c.key: c for c in classes}
+        self._make = make
+        for c in classes:
+            if c.key in EAGER:
+                self[c.key] = make(c)
+
+    def __missing__(self, key: str):
+        page = self._make(self._by_key[key])
+        self[key] = page
+        return page
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._by_key
+
+    def __iter__(self):
+        return iter(self._order)
+
+    def built(self):
+        """Only the pages that exist already: nothing is built just to look through them."""
+        return dict.values(self)
 REFRESH_MS = 5000
 HOLD_MS = 6000               # how long a rejection can be taken back before it is sent
 
@@ -123,7 +154,7 @@ class Palette(QDialog):
 
     def _everything(self) -> list[Item]:
         a, s = self.app, self.app.snap
-        out = [Item("p" + p.key, p.title, f"Page, Ctrl+{i + 1}", data=lambda k=p.key: a.go(k)) for i, p in enumerate(a.pages.values())]
+        out = [Item("p" + c.key, c.title, f"Page, Ctrl+{i + 1}", data=lambda k=c.key: a.go(k)) for i, c in enumerate(PAGES)]
         out += [Item("a" + c["name"], c["name"], f"Agent, {c['state']}", data=lambda n=c["name"]: a.go("fleet", n)) for c in s.cards]
         out += [Item("x1", "Request a change", "Describe it and Claudia builds it", data=a.request_change),
                 Item("x2", "Emergency stop", "Zapp and Meowth", data=lambda: a.pages["fleet"].stop_all()),
@@ -215,8 +246,13 @@ class Window(QMainWindow):
         self.rail_lay.addLayout(mark)
         self.group = QButtonGroup(self)
         self.nav: dict[str, NavButton] = {}
-        self.pages: dict[str, QWidget] = {}
         self.stack = QStackedWidget()
+
+        def make(cls):
+            page = cls(self)
+            self.stack.addWidget(page)
+            return page
+        self.pages = _Pages(PAGES, make)
         for i, cls in enumerate(PAGES):
             b = NavButton(cls.icon, cls.title, f"Ctrl+{i + 1}")
             b.clicked.connect(lambda _=False, k=cls.key: self.go(k))
@@ -225,9 +261,6 @@ class Window(QMainWindow):
             if cls is LogsPage:
                 self.rail_lay.addStretch(1)
             self.rail_lay.addWidget(b)
-            page = cls(self)
-            self.pages[cls.key] = page
-            self.stack.addWidget(page)
         self.foot = QWidget()
         fl = column(self.foot, 2)
         fl.setContentsMargins(T.px(13), T.px(10), T.px(6), 0)
@@ -577,7 +610,7 @@ class Window(QMainWindow):
                 self._remember()
                 self.tray.say("Claudia is still here", "She keeps watching from the tray. Right-click her mark there to quit.")
             return
-        for p in self.pages.values():
+        for p in self.pages.built():
             if not p.leave_ok():
                 event.ignore()
                 return

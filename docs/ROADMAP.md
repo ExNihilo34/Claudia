@@ -56,6 +56,7 @@ with private details removed. A public edition is named after the private versio
 | 4.28.0-public.1 | 2026-12-24 | A log is read once, then only what was added; its last day is a bar that leads to the lines with trouble. | 22 new tests; twelve random logs that grow, rotate and break off say the same as reading all of it each time. !problems 2.6 s to 0.03 s. |
 | 4.29.0-public.1 | 2026-12-24 | Fleet, on a brand new computer, now shows what is ready and what is next, instead of a blank page. | 9 new tests: 5 for the plain check (a fresh folder, keys and Discord found, Oracle as the writer, a value never leaks, a damaged .env), 4 for the window (the checklist appears, and disappears once an agent is found). |
 | 4.30.0-public.1 | 2026-12-24 | Hovering any step of a build says, in one sentence, what that step is for. | 3 new tests: every stage has its own words, hovering shows the right words and whether it is done, now or still to come, for the first, middle and last step. |
+| 4.31.0-public.1 | 2026-12-24 | The window builds only what is needed first, so it opens in about a third of the time. | 5 new tests: which pages exist at first, a page is built once and kept, the Go to list names every page without building it, closing only checks the pages that were opened, changing the look still works. |
 
 ## Next candidates (best first; re-ranked every week)
 

@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.31.0-public.1 | 2026-12-24 | The window opens in a third of the time it used to. Package version: 4.31.0.
+  - Building the nine pages up front took most of the time before the window appeared. Now only Fleet, Ask and Builder,
+    which must watch in the background, are built right away; the rest are built the first time you open them, once.
+  - Measured on this computer, 5 starts each: a median of 0.63 s (0.61 to 0.91) went to a median of 0.31 s (0.28 to 0.32) before the window shows its data.
+  - Nothing else about it changed: the same pages, the same buttons, the same keyboard shortcuts, in the same place.
+  - claudia_desktop/window.py _Pages, tests/desktop/test_lazy_pages.py.
+
 - v4.30.0-public.1 | 2026-12-24 | Hovering a build's steps now says what each one is for. Package version: 4.30.0.
   - Contract, Build, Review, Fix, Verify, Last look, Release: hovering any of the seven shapes, on a proposal's build or on
     a build run, now says in one plain sentence what that step is for and whether it is done, happening now or still to come.
