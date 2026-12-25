@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 63: 4.62.0, is the emergency stop ready (2026-12-24)
+
+**Seen** while going through the stop: that its switch cannot be written (a full disk, a folder that may not be changed) was only
+found out when it was pressed. **Design.** A state with a shape and words beside the red button. **Improvement.** It is looked at
+with every refresh, by reading only. **Checks (PASS).** 11 new tests, one of them that nothing in the agent's folder changes; 56
+older test files about stops and agents; looked at in dark and in light at 130 %.
+
 ## Run 62: 4.61.0, before you say yes (2026-12-24)
 
 **Seen** in the code that starts builds: a build that did not fit into the week's money was marked as failed, and the owner had to

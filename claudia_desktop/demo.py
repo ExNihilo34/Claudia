@@ -227,6 +227,7 @@ def build(root: Path, now: datetime | None = None) -> Path:
        "direction = \"lower\"\n\n[agents.Key.metric_sources.repeat_suggestions]\npath = \"logs/metrics.jsonl\"\ndirection = \"lower\"\n\n[agents.NineS.editable.summary_lines]\nfile = \"settings.json\"\ntype = \"int\"\nmin = 1\nmax = 20\n")
     _j(root / "NineS" / "settings.json", {"summary_lines": 12})
     (root / "Zapp" / "releases" / "Zapp_v6.1.0").mkdir(parents=True, exist_ok=True)
+    watching(root)
     for old in ("NineS_v2.9.0", "Key_v2.2.0"):
         (root / old).mkdir(exist_ok=True)
     built = root / "Key_v2.4.0"
@@ -372,6 +373,12 @@ def build(root: Path, now: datetime | None = None) -> Path:
     return home
 
 
+def watching(root: Path) -> None:
+    """What watches over the pretend Zapp writes that it is there."""
+    now = time.time()
+    _j(root / "Zapp" / "data" / "supervisor.json", {"mode": "paper", "since": now - 86400, "state": "running", "message": "Zapp runs.", "heartbeat": now, "pid": 4240, "child_pid": 4242})
+
+
 class Engine:
     """Plays the running Claudia for the demo: heartbeats, the inbox and pretend builds, all in one folder."""
 
@@ -464,6 +471,8 @@ class Engine:
         """Zapp notices its stop switch, finishes its step and shuts down, and its supervisor writes that down."""
         data = self.root / "Zapp" / "data"
         request, now = data / "control" / "stop.request", time.time()
+        if not self.zapp_off and not self.leaving:
+            watching(self.root)
         if request.exists():
             self.leaving = now
             request.unlink()

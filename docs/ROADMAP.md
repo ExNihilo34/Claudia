@@ -87,6 +87,7 @@ with private details removed. A public edition is named after the private versio
 | 4.59.0-public.1 | 2026-12-24 | Every page fits the smallest window with words of any size, and problems are said without program names. | 7 new: every page, tab and opened detail measured at three sizes of words, the smallest window, a problem in plain words. |
 | 4.60.0-public.1 | 2026-12-24 | Ctrl+K finds any version, idea, message or note by a word of it, and opens it where it stands. Damaged build records hide nothing else and never switch a limit off. | 38 new: every kind found and opened, words only in the small print, long texts cut between words, owner only, twenty kinds of damaged cost lines, damaged plans, a record that is mostly gone. |
 | 4.61.0-public.1 | 2026-12-24 | A proposal says how long and how much a build usually takes, and an approved one that does not fit into the week waits for room instead of failing. | 23 new: typical time and price, when there is room again, damaged records, others pass a waiting one, nobody waits for ever, limits as strict as before, the small print under each step. |
+| 4.62.0-public.1 | 2026-12-24 | Whether the emergency stop would work is looked at all the time and stands beside the red button. Only by reading. | 11 new: ready, in doubt, blocked, a full disk, a moved agent, nothing written, the alarm on the page and the phone, the question before a stop. |
 
 ## Next candidates (best first; re-ranked every week)
 

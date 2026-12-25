@@ -304,6 +304,15 @@ def card(agent: AgentLive, fleet_root: Path, *, now: datetime | None = None) -> 
             # the desk file was written before the stop: do not let it say "allowed"
             c["rows"] = [(label, "STOPPED: " + flag.split(":", 1)[0].lower() if label in ("Trading", "Buying") else value)
                          for label, value in c["rows"]]
+    if agent.is_trader:
+        from . import emergency
+        stop = emergency.ready(agent.name, agent.home, now, agent.heartbeat)
+        c["stop"] = {"state": stop.state, "words": stop.words}
+        if stop.state not in (emergency.AWAY, emergency.SET, emergency.BROKEN):
+            c["rows"].append(("Emergency stop", stop.words))
+        if stop.state == emergency.BROKEN:
+            c["tone"] = "bad" if agent.running else c["tone"]
+            c["alerts"].insert(0, f"The emergency stop would NOT work. {stop.words}")
     if not c["headline"]:
         c["headline"] = agent.state
     if c["alerts"] and c["tone"] in ("good", MUTED):

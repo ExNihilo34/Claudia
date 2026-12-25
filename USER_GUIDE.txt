@@ -1,4 +1,4 @@
-CLAUDIA 4.61.0 - USER GUIDE (plain language)
+CLAUDIA 4.62.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -50,6 +50,7 @@ EMERGENCY STOP
   Claudia cannot undo it. To switch back on:
     Zapp:   open the Zapp app, press Start LIVE, type LIVE.
     Meowth: press "Lift the halt" in the Meowth window, or type !unhalt in #meowth.
+  Beside the button stands whether it would work right now ("Stop is ready"). Point at it for the reason (new in 4.62.0).
   In Discord: !estop zapp   !estop meowth   !estop all   (only you; works even when Claudia is frozen).
   If Claudia cannot set a stop she says so in capital letters and tells you to use the agent's own app.
 

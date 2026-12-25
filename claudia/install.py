@@ -340,6 +340,7 @@ UPDATE_SUMMARIES = {
     "4.59.0": "nothing is cut off in a small window or with large words",
     "4.60.0": "Ctrl+K finds what happened: any version, idea, message or note, by a word of it",
     "4.61.0": "before you approve, how long a build usually takes and what it usually costs; one that does not fit into the week waits for room",
+    "4.62.0": "whether the emergency stop would work stands beside the red button, before you need it",
 }
 
 

@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.62.0-public.1 | 2026-12-24 | Is the emergency stop ready? Now you know before you need it. Package version: 4.62.0.
+  - Beside the red button stands "Stop is ready", "Stop in doubt" or "Stop would not work", with the reason for Zapp and for
+    Meowth when you point at it. Claudia looks whether the stop switch can be written, whether there is room on the disk, whether
+    Zapp's own supervisor is there, and whether the agent lives on another computer. She only reads: nothing is put into the
+    folder of a trading agent for this.
+  - A stop that would not work is the first thing in the list on the Fleet page, in Discord and on the iPhone.
+  - The question before a stop says when there is a doubt, and still offers the stop.
+  - "Check this computer" in Tools has a line for it.
+  - claudia/emergency.py, claudia/telemetry.py, claudia/computer.py, claudia_desktop/core.py, claudia_desktop/pages/fleet.py,
+    claudia_desktop/demo.py.
+
 - v4.61.0-public.1 | 2026-12-24 | Before you say yes: how long it usually takes, what it usually costs, and what comes next. Package version: 4.61.0.
   - Every step of a proposal that is still to come has its small print: "40 min" under Built, "by herself" or "you decide" under
     Switched on, the day it is measured. Below it, in a sentence, what builds took lately, the dearest one, and what is left this

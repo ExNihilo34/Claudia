@@ -10,9 +10,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QMenu, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from claudia import __version__, firststeps, highlights, outages, ownernote, restarts, uptime, whatsnew
+from claudia import __version__, emergency, firststeps, highlights, outages, ownernote, restarts, uptime, whatsnew
 
-from ..core import OWN_APP_ONLY, Snapshot, clock, her_page, in_words, is_stopped, later, local, log_tail, news, news_line, when
+from ..core import OWN_APP_ONLY, Snapshot, clock, her_page, in_words, is_stopped, later, local, log_tail, news, news_line, stop_state, when
 from ..theme import T
 from ..tour_view import TourSheet
 from ..widgets import (Banner, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, Tail, button, clear, column, confirm,
@@ -84,6 +84,11 @@ class FleetPage(Page):
         self.stop = button("Emergency stop", self.stop_all, "stop", "Stops Zapp and Meowth at once. Sells nothing.  Ctrl+Shift+S")
         self.small = button("Small window", lambda: self.app.small_window(), "quiet", "Every agent at a glance, always on top of what you work in.  Ctrl+M")
         self.head.addWidget(self.small, 0, Qt.AlignmentFlag.AlignTop)
+        self.stop_shape, self.stop_words = Status("muted", 12), label("", "muted", wrap=False)
+        self.stop_line = QWidget()
+        self.stop_line.setLayout(row(self.stop_shape, self.stop_words, gap=6))
+        self.stop_line.setFixedHeight(self.stop.sizeHint().height())
+        self.head.addWidget(self.stop_line, 0, Qt.AlignmentFlag.AlignTop)
         self.head.addWidget(self.stop, 0, Qt.AlignmentFlag.AlignTop)
 
         self.updated = Banner("", "accent", "What's new", self.show_whats_new)
@@ -200,7 +205,17 @@ class FleetPage(Page):
         if wide != self.wide:
             self.wide = wide
             self._read_tail()
+        self._stop_line()
         self._share_height()
+
+    def _stop_line(self) -> None:
+        """Whether the red button would work, beside it. In a small window the list says it when it would not."""
+        tone, words, everything = stop_state(self.app.snap)
+        self.stop_line.setVisible(bool(words) and self.width() >= T.px(820))
+        self.stop_shape.set(tone or "muted")
+        self.stop_words.setText(words)
+        self.stop_line.setToolTip(everything)
+        self.stop_line.setAccessibleName(f"{words}. {everything}")
 
     def _share_height(self) -> None:
         """Whole rows only, and never so many that the agents below have no room."""
@@ -228,6 +243,7 @@ class FleetPage(Page):
         running = sum(1 for c in s.cards if c["state"] == "running")
         needs, off = self.app.needs()
         self.sub.setText(f"{running} of {len(s.cards) - len(away)} running" + (f", {len(away)} on another computer" if away else "") + (f", updated {clock(datetime.fromtimestamp(s.at))}" if s.at else ""))
+        self._stop_line()
         fresh = news(self.app.ui.get("seen"), s)
         self.news.show_text(f"Since {local(datetime.fromtimestamp(float(self.app.ui['seen'].get('at') or 0), timezone.utc))}: {news_line(fresh)}." if fresh else "", "info")
         self.needs.itemDelegate().lines = 2 if len(needs) <= 4 else 1
@@ -605,8 +621,9 @@ class FleetPage(Page):
 
     def stop_agents(self, names: list[str]) -> None:
         who = " and ".join(names)
+        doubt = [c["stop"]["words"] for c in map(self.app.snap.card, names) if c and c.get("stop", {}).get("state") in (emergency.BROKEN, emergency.UNSURE, emergency.AWAY)]
         if not confirm(self, f"Stop {who} now?", f"This sets the stop switch of {who}. New orders stop. Nothing is sold: what they hold stays as it is.\n\n"
-                       f"Claudia cannot undo this. You start trading again in {'their own apps' if len(names) > 1 else 'its own app'}.", f"Stop {who}", danger=True):
+                       f"Claudia cannot undo this. You start trading again in {'their own apps' if len(names) > 1 else 'its own app'}." + "".join(f"\n\n{d}" for d in doubt), f"Stop {who}", danger=True):
             return
         self.app.estop(names)
 

@@ -737,6 +737,16 @@ def estop(names: list[str], cards: list[dict], root: Path, by: str = "the owner 
     return out
 
 
+def stop_state(s: Snapshot) -> tuple[str, str, str]:
+    """(tone, a word or two, everything) about whether the emergency stop would work now; ("", "", "") when nothing here trades."""
+    stops = [c["stop"] for c in s.cards if c.get("stop") and c["stop"]["state"] != emergency.AWAY]
+    for state, tone, words in ((emergency.BROKEN, "bad", "Stop would not work"), (emergency.UNSURE, "warn", "Stop in doubt"), (emergency.READY, "good", "Stop is ready"),
+                               (emergency.SET, "muted", "Stopped"), (emergency.OFF, "muted", "Nothing to stop")):
+        if any(x["state"] == state for x in stops):
+            return tone, words, "\n".join(x["words"] for x in stops)
+    return "", "", ""
+
+
 def is_stopped(card: dict) -> bool:
     return any(str(a).startswith(("HALTED", "STOP requested", "STOPPED")) for a in list(card.get("alerts", [])) + list(card.get("flags", [])))
 

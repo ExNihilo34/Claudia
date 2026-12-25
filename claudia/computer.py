@@ -137,9 +137,20 @@ def iphone(home: Path) -> tuple[str, str]:
     return tone, words
 
 
+def stops(home: Path) -> tuple[str, str]:
+    """4.62.0: would the emergency stop work, for each agent that trades?"""
+    from . import emergency, fleet
+    agents = [a for a in fleet.discover(home.parent) if a.is_trader]
+    if not agents:
+        return OFF, "No agent that trades is on this computer."
+    rows = [emergency.ready(a.name, a.home, heartbeat=a.heartbeat) for a in agents]
+    tone = BAD if any(r.state == emergency.BROKEN for r in rows) else WARN if any(r.state == emergency.UNSURE for r in rows) else GOOD if any(r.state in (emergency.READY, emergency.SET) for r in rows) else OFF
+    return tone, " ".join(r.words for r in rows)
+
+
 CHECKS: list[tuple[str, Callable[[Path], tuple[str, str]]]] = [
     ("Python", python), ("Its parts", parts), ("Writing", folder), ("Disk", disk), ("Running", one_of_her), ("After a restart", comes_back),
-    ("Start with Windows", with_windows), ("Tailscale", tailscale), ("iPhone", iphone)]
+    ("Emergency stop", stops), ("Start with Windows", with_windows), ("Tailscale", tailscale), ("iPhone", iphone)]
 
 
 def look(home: Path, checks: Any = None) -> list[Finding]:

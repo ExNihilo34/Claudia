@@ -139,6 +139,57 @@ def confirmed(agent: str, home: Path, heartbeat_age_s: float | None, running: bo
     return ""
 
 
+# ------------------------------------------------------------------------------------------ would it work? (4.62.0)
+READY, SET, OFF, AWAY, UNSURE, BROKEN = "ready", "set", "off", "away", "unsure", "broken"
+ROOM = 1_000_000                             # bytes: a stop is one small file, and on a full disk not even that can be written
+
+
+@dataclass(frozen=True)
+class Ready:
+    agent: str
+    state: str                               # one of the six above
+    words: str
+
+
+def ready(agent: str, home: Path, now: datetime | None = None, heartbeat: datetime | None = None) -> Ready:
+    """Would an emergency stop work right now? Looked up beforehand, so that nobody finds out when it matters. It only reads:
+    not even a test file is put in a trading agent's folder. Never raises."""
+    import shutil
+
+    from .moved import look
+    key = (agent or "").strip().lower()
+    name, now, home = key.capitalize(), now or datetime.now(timezone.utc), Path(home)
+    path = stop_path(key, home)
+    try:
+        away = look(home)
+        if away:
+            return Ready(key, AWAY, f"{name} lives on {away.place}. A stop from here does not reach it: use the {name} app there.")
+        if not home.is_dir():
+            return Ready(key, BROKEN, f"{name}'s folder is not there, so its stop switch cannot be set. Use the {name} app.")
+        folder = path.parent
+        while not folder.exists() and folder != home:
+            folder = folder.parent
+        if not folder.is_dir() or not os.access(folder, os.W_OK | os.X_OK) or path.is_dir():
+            return Ready(key, BROKEN, f"I may not write {name}'s stop switch ({path}). Use the {name} app until that is repaired.")
+        if is_stopped(key, home):
+            return Ready(key, SET, f"{name}'s stop switch is set.")
+        if shutil.disk_usage(home).free < ROOM:
+            return Ready(key, BROKEN, f"The disk is full, so {name}'s stop switch cannot be written. Make room now, or use the {name} app.")
+    except (OSError, ValueError) as exc:
+        return Ready(key, UNSURE, f"I cannot tell whether {name}'s stop switch can be set ({type(exc).__name__}). Keep the {name} app at hand.")
+    alive = heartbeat is not None and (now - heartbeat).total_seconds() < PATIENCE_S
+    if key == "meowth":                      # it looks for the file before every order, whatever else it does
+        return Ready(key, READY, "Ready. Meowth looks at its switch before every order.") if alive else Ready(key, OFF, "Meowth does not run now. A halt can be set all the same and holds when it starts.")
+    sup = supervisor(home)
+    beat = sup.get("heartbeat")
+    if beat is not None and (now - beat).total_seconds() < SUPERVISOR_STALE_S and sup.get("state") != "stopped":
+        return Ready(key, READY, "Ready. Zapp looks at its switch every few seconds, and what watches over Zapp ends it if it hangs.")
+    if alive:
+        return Ready(key, UNSURE, "Zapp runs, but " + ("the record of what watches over it cannot be read" if sup.get("unreadable") else "nothing watches over it that would end it if it hangs") +
+                     ". A stop is set as always; keep the Zapp app at hand.")
+    return Ready(key, OFF, "Zapp does not run now, so there is nothing to stop.")
+
+
 # ------------------------------------------------------------------------------------------ did it stop? (4.27.0)
 # How long a stop may take. Zapp looks at its switch every few seconds; its supervisor ends it after 90 s if it hangs, and
 # gives it 20 s more to go. After that something is wrong and only the owner can deal with it.
