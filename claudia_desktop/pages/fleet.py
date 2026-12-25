@@ -11,17 +11,19 @@ from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QMenu, QPlainTextEdit, QS
 
 from claudia import __version__, firststeps, highlights, outages, restarts, uptime, whatsnew
 
-from ..core import OWN_APP_ONLY, Snapshot, clock, is_stopped, later, local, news, news_line, when
+from ..core import OWN_APP_ONLY, Snapshot, clock, in_words, is_stopped, later, local, log_tail, news, news_line, when
 from ..theme import T
 from ..tour_view import TourSheet
-from ..widgets import (Banner, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, button, clear, column, confirm,
+from ..widgets import (Banner, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, Tail, button, clear, column, confirm,
                        label, row, stacked)
 from . import Page
+from .logs import find_logs
 
 STATE_TONE = {"good": "good", "warn": "warn", "bad": "bad"}
 
 
 CHANGES = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
+TAIL = 10                                                 # lines of the log under an agent, where there is room
 MANY = 8                                                  # more versions than this are not a list to read
 
 
@@ -77,6 +79,7 @@ class FleetPage(Page):
         self.agent = ""
         self.counts_from: str | None = None            # the version "What's new" counts from
         self._drawn: tuple | None = None
+        self.wide = False                             # room for two columns, and for the newest lines of the log
         self.stop = button("Emergency stop", self.stop_all, "stop", "Stops Zapp and Meowth at once. Sells nothing.  Ctrl+Shift+S")
         self.head.addWidget(self.stop, 0, Qt.AlignmentFlag.AlignTop)
 
@@ -151,6 +154,14 @@ class FleetPage(Page):
         self.button_flow = Flow()
         self.buttons.setLayout(self.button_flow)
         self.main.addWidget(self.buttons)
+        self.tail_head = label("Latest from its log", "head")
+        self.tail = Tail("The newest lines of its log")
+        self.tail.clicked.connect(lambda: self.app.go("logs", self.agent))
+        self.tail_of = ""
+        self.main.addSpacing(T.px(8))
+        for w in (self.tail_head, self.tail):
+            w.hide()
+            self.main.addWidget(w)
         self.main.addStretch(1)
         side = QWidget()
         self.side = column(side, 8)
@@ -181,6 +192,9 @@ class FleetPage(Page):
         super().resizeEvent(event)
         wide = event.size().width() >= T.px(1380)
         self.flow.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
+        if wide != self.wide:
+            self.wide = wide
+            self._read_tail()
         self._share_height()
 
     def _share_height(self) -> None:
@@ -252,6 +266,7 @@ class FleetPage(Page):
             return
         self.stack.setCurrentIndex(1)
         again = s.restarts.get(c["name"])
+        self._read_tail()
         busy = restarting(s, c["name"]) or any(r.open and r.text.lower() == f"!restart {c['name']}".lower() for r in self.app.desk.requests)
         recent = [x for x in s.changes if x.agent == c["name"] and x.kind != "undocumented"][:6]
         sig = (repr({k: v for k, v in c.items() if k != "heartbeat"}), s.claudia.ready, busy, tuple(x.key for x in recent),
@@ -280,7 +295,7 @@ class FleetPage(Page):
         for a in c["flags"]:
             if a not in c["alerts"] and not a.startswith(("SAYS: ", "STOPPED: ")):          # both are said above already
                 self.alerts.addWidget(Banner(a, "info"))
-        self.facts.show_pairs(c["rows"])
+        self.facts.show_pairs([(k, in_words(v) if k == "Last error in its log" else v) for k, v in c["rows"]])
         clear(self.button_flow)
         name = c["name"]
         for b in self._agent_buttons(c, s, busy):
@@ -339,6 +354,30 @@ class FleetPage(Page):
             b.setEnabled(not is_stopped(c))
             out.append(b)
         return out
+
+    def _read_tail(self) -> None:
+        """What it is doing right now, in its own words. Only where there is room, and only while the page is on screen."""
+        c = self.app.snap.card(self.agent)
+        if not self.wide or not c or c["state"] == "elsewhere":
+            self.tail_head.hide()
+            self.tail.hide()
+            return
+        name = c["name"]
+        if self.tail_of != name:                      # never the lines of the one that was shown before
+            self.tail_of = name
+            self._show_tail(name, [])
+
+        def look() -> list:
+            found = find_logs(c)
+            return log_tail(found[0], TAIL) if found else []
+        self.app.worker.run("tail:" + name, look, lambda lines: self._show_tail(name, lines), lambda _e: self._show_tail(name, []))
+
+    def _show_tail(self, name: str, lines: list) -> None:
+        if name != self.agent:
+            return
+        self.tail.show_lines(lines)
+        for w in (self.tail_head, self.tail):
+            w.setVisible(bool(lines) and self.wide)
 
     # ------------------------------------------------------------------ doing
     def go_back(self) -> None:

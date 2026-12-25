@@ -19,7 +19,7 @@ class Highlight:
 
 ALL = (
     Highlight("4.0.0", "fleet", "What needs you comes first",
-              "The first page starts with what needs you, the most urgent on top. Each agent shows its last seven days, and what came before every outage.", "fleet"),
+              "The first page starts with what needs you, the most urgent on top. What can wait is put off with \"Later\" until a time you choose, and is back at once when it gets worse.", "fleet"),
     Highlight("4.46.0", "phone", "Claudia on your iPhone",
               "See your agents, decide, and stop Zapp and Meowth from the Claudia app. Off until you switch it on, and only over Tailscale.", "settings", "iPhone"),
     Highlight("4.27.0", "stop", "A stop that is watched",
@@ -31,9 +31,11 @@ ALL = (
     Highlight("4.17.0", "changes", "Today, the week and the backups",
               "When each agent should have run and did, what got better or worse, and backups that are read to the end so you know they work.", "history", "today"),
     Highlight("4.0.0", "builder", "Build an agent in a conversation",
-              "Say what you want, see the price, then watch each step. Practice mode costs nothing.", "builder"),
+              "Write what it should do, see the price, then watch each step. Practice mode costs nothing.", "builder"),
     Highlight("4.8.0", "ask", "Her words from your own Oracle",
               "Claudia's answers can come from Oracle on your Mac mini: free and private. She never falls back to a paid model.", "settings", "Who writes Claudia's words"),
+    Highlight("4.53.0", "tools", "Is this computer ready?",
+              "Tools, \"Check this computer\": what is in Claudia's way, from full disks to messages Windows holds back. It changes nothing.", "tools"),
     Highlight("4.0.0", "keys", "Everything from the keyboard",
               "Ctrl+K goes anywhere: a page, an agent, a proposal or a single setting. F1 lists the rest.", "", "shortcuts"),
 )

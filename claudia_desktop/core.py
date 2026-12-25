@@ -689,6 +689,38 @@ def log_lines(path: Path, limit: int = 1500, since: datetime | None = None) -> l
     return out
 
 
+def log_words(line: str) -> str:
+    """A log line without its time and without the part of the program that wrote it."""
+    from claudia.outages import _HEAD
+    return re.sub(r"^\w+(?:\.\w+)+:\s+", "", _HEAD.sub("", line).strip())
+
+
+def in_words(line: str) -> str:
+    """"2026-12-24 21:07:00 ERROR nines.main: could not save" as "could not save (today, 9:07 PM)". Any other line stays as it is."""
+    from claudia.outside import when_of
+    at = when_of(str(line or ""))
+    said = log_words(line) if at else ""
+    return f"{said} ({when(at)})" if said else str(line or "")
+
+
+def log_tail(path: Path, count: int = 10) -> list[tuple[str, str, str]]:
+    """The newest lines of a log as (clock time, words, "bad" | "warn" | ""), oldest first, with anything like a key hidden.
+    Of what stands under an error (its traceback) only the last line is kept, in brackets behind it."""
+    from claudia import logbook, safety
+    from claudia.outages import _BAD, _WARN
+    from claudia.outside import when_of
+    out: list[tuple[str, str, str]] = []
+    for line in telemetry.tail_lines(path, count * 12, 60_000):
+        at = when_of(line)
+        if at:
+            words = log_words(line)
+            if words:
+                out.append((clock(at.astimezone()), words, "bad" if _BAD.search(line) else "warn" if _WARN.search(line) else ""))
+        elif out and out[-1][2] == "bad" and logbook.LAST.match(line.strip()):
+            out[-1] = (out[-1][0], f"{out[-1][1]} ({line.strip()})", "bad")
+    return [(t, safety.redact(words)[:400], tone) for t, words, tone in out[-count:]]
+
+
 def log_troubles(path: Path, now: datetime, hours: int = 24, parts: int = 48) -> list[tuple[datetime, int, int]]:
     """(from when, errors, warnings) for each half hour of the last day, oldest first."""
     from claudia import logbook

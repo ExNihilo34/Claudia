@@ -18,6 +18,7 @@ from . import Page
 
 QUICK = [(saying.QUESTIONS[c], f"!{c}") for c in ("fleet", "queue", "usage", "changes", "problems", "today", "week", "backups", "whatsnew", "help")]
 SHOWN = 120
+WIDEST = 1240
 
 
 class Bubble(QFrame):
@@ -102,6 +103,13 @@ class AskPage(Page):
         pane.lay.addLayout(row(self.box, self.go_button))
         self.lay.addWidget(pane, 1)
         self.sub.setText("Questions use Claudia's monthly allowance. Commands starting with ! are free.")
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        """A conversation is read in a column. On a very wide window it stands in the middle, not from edge to edge."""
+        super().resizeEvent(event)
+        side = max(T.px(22), (event.size().width() - T.px(WIDEST)) // 2)
+        if self.lay.contentsMargins().left() != side:
+            self.lay.setContentsMargins(side, T.px(18), side, T.px(18))
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if obj is self.search and event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape and self.search.text():

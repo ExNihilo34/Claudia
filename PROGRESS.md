@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 56: 4.55.0, the wide screen (2026-12-24)
+
+**Seen** at 3440 x 1400: half of the Fleet page was empty, and a conversation ran from one edge to the other. **Design.** The
+newest lines of the log fill the room under an agent; a conversation has a widest width. **Improvement.** What an agent is doing
+is in sight without opening its log. **Checks (PASS).** 5 new tests; looked at in dark 3440 x 1400, light 2560 x 1300 and dark
+1440 x 900.
+
 ## Run 55: 4.54.0, "Later" (2026-12-24)
 
 **Seen** with seven things in "Needs you": two of them could wait, and stood in the way of the others all day. **Design.** One

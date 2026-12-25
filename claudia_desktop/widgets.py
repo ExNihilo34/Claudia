@@ -1757,6 +1757,66 @@ class NavButton(QAbstractButton):
         p.end()
 
 
+class Tail(QWidget):
+    """The newest lines of a log, one row each, cut where the room ends. A click opens the whole log."""
+
+    clicked = Signal()
+
+    def __init__(self, name: str):
+        super().__init__()
+        self.name, self.lines = name, []
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setAccessibleName(name)
+        self.setMouseTracking(True)
+        self._row = T.px(21)
+
+    def show_lines(self, lines: list[tuple[str, str, str]]) -> None:
+        if lines != self.lines:
+            grown = len(lines) != len(self.lines)
+            self.lines = lines
+            self.setAccessibleDescription(". ".join(f"{t} {words}" for t, words, _tone in lines[-3:]))
+            if grown:
+                self.updateGeometry()
+            self.update()
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(300), len(self.lines) * self._row + T.px(4))
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        i = int((event.position().y() - 2) // self._row)
+        self.setToolTip(self.lines[i][1] if 0 <= i < len(self.lines) else "")
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+        else:
+            super().keyPressEvent(event)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        fm = self.fontMetrics()
+        left = fm.horizontalAdvance("12:00 PM") + T.px(14)
+        for i, (t, words, tone) in enumerate(self.lines):
+            r = QRect(T.px(4), T.px(2) + i * self._row, self.width() - T.px(8), self._row)
+            p.setPen(T.colour("muted"))
+            p.drawText(r, Qt.AlignmentFlag.AlignVCenter, t)
+            if tone:                                             # a shape as well as a colour
+                icons.status_shape(p, tone, QRectF(r.x() + left - T.px(4), r.y() + (self._row - T.px(11)) / 2, T.px(11), T.px(11)), T.tone(tone))
+            p.setPen(T.tone(tone) if tone else T.colour("text"))
+            r.setLeft(r.left() + left + (T.px(14) if tone else 0))
+            p.drawText(r, Qt.AlignmentFlag.AlignVCenter, fm.elidedText(words, Qt.TextElideMode.ElideRight, r.width()))
+        if self.hasFocus():
+            p.setPen(QPen(T.colour("focus"), 2))
+            p.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), T.px(5), T.px(5))
+        p.end()
+
+
 class LogoMark(QWidget):
     def __init__(self, size: int = 28):
         super().__init__()

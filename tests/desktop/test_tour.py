@@ -28,7 +28,7 @@ def test_every_highlight_goes_somewhere_that_exists(window):
 
 def test_only_what_is_new_since_then():
     assert len(highlights.since("3.4.1")) == len(highlights.ALL) == len(highlights.since(None))
-    assert {h.since for h in highlights.since("4.20.0")} == {"4.27.0", "4.46.0"}
+    assert {h.since for h in highlights.since("4.20.0")} == {"4.27.0", "4.46.0", "4.53.0"}
     assert highlights.since(__version__) == []
 
 

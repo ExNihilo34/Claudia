@@ -80,6 +80,7 @@ with private details removed. A public edition is named after the private versio
 | 4.52.0-public.1 | 2026-12-24 | The newest answer has its next steps under it (restart, agent, proposal, page), and the whole conversation can be searched with Ctrl+F. | 21 new: which button an answer gets, never a restart for the trading agents or one on another computer, part of a word is no agent, the search and its way back, and the real buttons. |
 | 4.53.0-public.1 | 2026-12-24 | One button in Tools says what on this computer is ready for her and what is not, with a test message to prove the notifications. | 18 new: missing and outdated parts, writing that leaves nothing behind, one Claudia, Tailscale, a check that breaks, every line a sentence, the command line, and the sheet itself. |
 | 4.54.0-public.1 | 2026-12-24 | What can wait is put off for an hour, a day or a week, and is back at once when it gets worse. | 6 new: moving numbers are the same trouble, back when the time is up, damaged records hide nothing, the times at any hour, the sheet and its way back, nothing announced meanwhile. |
+| 4.55.0-public.1 | 2026-12-24 | On a wide screen an agent shows the newest lines of its log, and a conversation stays in a readable column. | 5 new: the newest lines in plain words with keys hidden, only where there is room, never the lines of the agent shown before, by keyboard, the column. |
 
 ## Next candidates (best first; re-ranked every week)
 

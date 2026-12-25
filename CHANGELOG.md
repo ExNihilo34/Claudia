@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.55.0-public.1 | 2026-12-24 | Your wide screen earns its width. Package version: 4.55.0.
+  - Fleet page, from about 1,650 pixels wide: "Latest from its log" shows an agent's ten newest lines in plain words, with
+    warnings and errors marked by a shape and a colour. A click, or Enter, opens the whole log.
+  - "Last error in its log" reads as a sentence with its time: "could not save (today, 9:07 PM)".
+  - A conversation on the Ask page stands in a readable column in the middle instead of running from edge to edge.
+  - The tour names "Later" and "Check this computer".
+  - claudia_desktop/core.py, claudia_desktop/widgets.py, claudia_desktop/pages/fleet.py, claudia_desktop/pages/ask.py,
+    claudia/highlights.py, tests/desktop/test_latest_lines.py.
+
 - v4.54.0-public.1 | 2026-12-24 | "Later": put off what can wait. Package version: 4.54.0.
   - "Needs you" on the Fleet page has a "Later…" button: tick what can wait and choose for how long, for an hour, until this
     evening, until tomorrow morning or for a week. A right click on one line does the same for that line.
