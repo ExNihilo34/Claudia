@@ -64,7 +64,7 @@ def kind_of(agent: Any, state: str) -> str:
     if state == "running":
         return UP
     stopped = any(str(f).startswith(("HALTED", "STOP requested")) for f in getattr(agent, "flags", ()))
-    return REST if stopped or state in ("off", "starting") else DOWN
+    return REST if stopped or state in ("off", "starting", "elsewhere") else DOWN
 
 
 class Recorder:

@@ -27,3 +27,12 @@ def test_read_leave_out_copy_and_save(window, tmp_path, monkeypatch):
     assert path.read_text(encoding="utf-8") == d.page()
     d.take.click()
     assert QGuiApplication.clipboard().text() == d.page()
+
+
+def test_an_agent_on_another_computer_offers_no_restart(window):
+    """4.23.0."""
+    window.go("fleet", "Kelevra")
+    page = window.pages["fleet"]
+    names = [page.button_flow.itemAt(i).widget().text() for i in range(page.button_flow.count())]
+    assert page.state.text() == "0.6, on the Mac mini" and names[0] == "Read the note" and not {"Restart", "Request a change…"} & set(names)
+    assert "1 on another computer" in page.sub.text()

@@ -110,9 +110,10 @@ class FleetPage(Page):
 
     # ------------------------------------------------------------------ drawing
     def show_snapshot(self, s: Snapshot) -> None:
+        away = [c for c in s.cards if c["state"] == "elsewhere"]
         running = sum(1 for c in s.cards if c["state"] == "running")
         needs = attention(s)
-        self.sub.setText(f"{running} of {len(s.cards)} running" + (f", updated {clock(datetime.fromtimestamp(s.at))}" if s.at else ""))
+        self.sub.setText(f"{running} of {len(s.cards) - len(away)} running" + (f", {len(away)} on another computer" if away else "") + (f", updated {clock(datetime.fromtimestamp(s.at))}" if s.at else ""))
         fresh = news(self.app.ui.get("seen"), s)
         self.news.show_text(f"Since {local(datetime.fromtimestamp(float(self.app.ui['seen'].get('at') or 0), timezone.utc))}: {news_line(fresh)}." if fresh else "", "info")
         self.needs.itemDelegate().lines = 2 if len(needs) <= 4 else 1
@@ -122,7 +123,7 @@ class FleetPage(Page):
         self.needs.setVisible(bool(needs))
         self._share_height()
         self.calm.setVisible(not needs and bool(s.cards))
-        self.agents.show_items([Item(c["name"], c["name"], "" if _plain(c["headline"]) == c["state"] else _plain(c["headline"]), c["state"], STATE_TONE.get(c["tone"], "muted"),
+        self.agents.show_items([Item(c["name"], c["name"], "" if _plain(c["headline"]) == c["state"] else _plain(c["headline"]), state_words(c), STATE_TONE.get(c["tone"], "muted"),
                                      data=c) for c in s.cards])
         if not s.cards:
             self.empty.say("No agents found", f"Claudia looks for agent folders in {self.app.root}. An agent shows up here once it has a health.json or a CURRENT file.")
@@ -145,11 +146,11 @@ class FleetPage(Page):
                tuple((x.kind, x.start) for x in s.uptime.get(c["name"], [])[1:]), int(s.at // 600), repr(s.care.get(c["name"])))
         self.shape.set(STATE_TONE.get(c["tone"], "muted"))
         self.name.setText(c["name"])
-        self.state.setText(f"{c['version']}, {c['state']}" + (f", last heartbeat {c['heartbeat']}" if c["heartbeat"] else ""))
+        self.state.setText(", ".join(x for x in (c["version"].strip("?"), state_words(c)) if x) + (f", last heartbeat {c['heartbeat']}" if c["heartbeat"] and c["state"] != "elsewhere" else ""))
         if sig == self._drawn:
             return
         self._drawn = sig
-        self._show_week(s.uptime.get(c["name"], []))
+        self._show_week([] if c["state"] == "elsewhere" else s.uptime.get(c["name"], []))
         care = s.care.get(c["name"])
         self.care.show_text(care.words(datetime.now(timezone.utc)) if care else "", "warn" if care and care.worry else "good")
         self._back = care.old if care and care.worry and any(d["agent"] == c["name"] and d.get("old_version") == care.old and d.get("new_version") == care.new for d in s.deploys) else ""
@@ -198,7 +199,9 @@ class FleetPage(Page):
     def _agent_buttons(self, c: dict, s: Snapshot, busy: bool) -> list:
         name, out = c["name"], []
         ready, why = s.claudia.ready, s.claudia.reason
-        if name != "Claudia":
+        if c["state"] == "elsewhere":
+            out.append(button("Read the note", lambda: self.app.open_path(dict(c["rows"]).get("The note")), tip="What the move left in its folder: how to look at it there, and how to bring it back"))
+        elif name != "Claudia":
             b = button("Request a change…", lambda: self.app.request_change(name), "primary")
             if not ready:
                 b.setEnabled(False)
@@ -331,6 +334,10 @@ class FleetPage(Page):
                        f"Claudia cannot undo this. You start trading again in {'their own apps' if len(names) > 1 else 'its own app'}.", f"Stop {who}", danger=True):
             return
         self.app.estop(names)
+
+
+def state_words(c: dict) -> str:
+    return f"on {c.get('place') or 'another computer'}" if c["state"] == "elsewhere" else c["state"]
 
 
 def _plain(headline: str) -> str:

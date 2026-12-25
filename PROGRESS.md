@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 24: 4.23.0, agents that live on another computer (2026-12-24)
+
+**Defect.** A moved agent was called dead and could be restarted here; an emergency stop for it would have sounded as if
+it had worked. **Improvement.** The move note is read everywhere. **Design.** "On the Mac mini" in the list, "Read the
+note" on the page. **Checks (PASS).** tests/unit/test_v4230_moved.py, tests/desktop/test_help_file_shown.py.
+
 ## Run 23: 4.22.0, a help file to give to Claude (2026-12-24)
 
 **Improvement.** One page with everything known about an agent's trouble, scrubbed. **Design.** A dialog with the parts to

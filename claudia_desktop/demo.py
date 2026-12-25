@@ -300,6 +300,8 @@ def build(root: Path, now: datetime | None = None) -> Path:
     beat(scout / "health.json", "0.3.0", 5.0, now)
     _w(scout / "logs" / "scout.log", "".join(f"{(local - timedelta(minutes=30 * (5 - i))):%Y-%m-%d %H:%M:%S} INFO scout: {m}\n" for i, m in enumerate(
         ["looked at 2 airports", "1 deal under $200", "looked at 2 airports", "nothing new", "looked at 2 airports", "2 deals under $200"])))
+    _w(root / "Kelevra" / "kelevra_v0.6.py", "print('demo')\n")
+    _w(root / "Kelevra" / "MOVED_TO_MAC_MINI.txt", f"Kelevra moved to the Mac mini on {now - timedelta(days=4):%Y-%m-%d} 12:32.\nDo not start it on this PC: it would run twice. (Made up for the demo.)\n")
     _w(root / "Bookshelf_v0.1.0" / "README.md", "# Bookshelf\nKeeps a reading list.\n")
     _w(root / "Bookshelf_v0.1.0" / "bookshelf.py", "print('demo')\n")
     _j(root / "Bookshelf_v0.1.0" / "settings.json", {"shelf_size": 20, "library_api_key": "-".join(("made", "up", "4demo2show", "1not2a3key"))})

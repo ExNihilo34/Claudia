@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import config
+from claudia import config, moved
 from claudia.proposals import parse_ts
 from claudia.safety import redact
 
@@ -361,6 +361,7 @@ class _Ops:
                 log.exception("state save failed")
 
     def preflight(self) -> None:
+        moved.refuse(self.entry.name, self.entry.folder, "switch versions of it")
         missing = self.entry.missing_fields()
         if missing:
             raise DeployError(f"{self.entry.name}'s registry entry is missing: {', '.join(missing)}.")
@@ -598,6 +599,7 @@ def rollback(agent: str, registry: Any, **kw: Any) -> DeployResult:
     missing = ops.entry.missing_fields()
     if missing:
         raise DeployError(f"{ops.entry.name}'s registry entry is missing: {', '.join(missing)}.")
+    moved.refuse(ops.entry.name, ops.entry.folder, "switch versions of it")
     if ops.limits is not None:
         ops.limits.check_deploy(ops.entry.name)
     if kw.get("target"):

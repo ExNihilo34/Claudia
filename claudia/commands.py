@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import auth
+from . import auth, moved
 from .limits import LimitError
 from .proposals import utcnow
 from .settings_edit import SetError, set_value
@@ -360,6 +360,12 @@ def _decide(ctx: Context, pid: str, approve: bool) -> str:
         return f"{p.id} is Tier 3 (locked) and can never be built."
     if approve and p.status == "awaiting_approval" and getattr(p, "provider_mode", None) is None:
         p.provider_mode = _default_mode(ctx)   # the mode is fixed when the owner approves
+    if approve:
+        try:
+            home = getattr(ctx.registry.get(p.target_agent), "folder", None)
+        except Exception:  # noqa: BLE001 - an unknown agent is reported by the build itself
+            home = None
+        moved.refuse(p.target_agent, home, "build for it")
     before = p.status
     p = apply_decision(p, approve, ctx.store, now=ctx.now(), note="owner")
     _refresh_card(ctx, p)
@@ -391,6 +397,7 @@ def _cmd_evolve(ctx: Context, args: str) -> str:
     except Exception:
         return f"Unknown agent '{agent_raw}'."
     agent = entry.name
+    moved.refuse(agent, getattr(entry, "folder", None), "build for it")
     missing = entry.missing_fields()
     if missing:
         return f"{agent}'s registry entry is incomplete (missing: {', '.join(missing)}); fix config/agents.toml first."
@@ -664,7 +671,7 @@ def _cmd_week(ctx: Context, args: str) -> str:
         return "Usage: !week, or !week 1 for the week before (up to 4 weeks back)."
     agents, base = _live_fleet(ctx), Path(ctx.settings.base_dir)
     found = changes.collect(agents, base.parent, base, backups_dir=getattr(ctx.settings, "backups_dir", None))
-    return week.look([(a.name, {Path(a.home), Path(a.code)}) for a in agents], base, found, ctx.now(), int(word or 0)).text()
+    return week.look([(a.name, {Path(a.home), Path(a.code)}) for a in agents if a.moved is None], base, found, ctx.now(), int(word or 0)).text()
 
 
 def _backups(ctx: Context) -> tuple[list, Path]:

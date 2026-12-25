@@ -75,7 +75,7 @@ class WeekPanel(QWidget):
     def read(self) -> None:
         """Counted off the window's thread: it goes through two weeks of every log."""
         s, back = self.app.snap, self.back
-        who = [(c["name"], {Path(c[k]) for k in ("home", "code") if c.get(k)}) for c in s.cards]
+        who = [(c["name"], {Path(c[k]) for k in ("home", "code") if c.get(k)}) for c in s.cards if c["state"] != "elsewhere"]
         if who:
             self.app.worker.run(f"week{back}", lambda: week.look(who, self.app.home, s.changes, utcnow(), back), self.show_week, self._failed)
 

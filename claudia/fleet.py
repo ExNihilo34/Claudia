@@ -32,6 +32,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from claudia import agent_schedule as S
+from claudia import moved as M
 
 VERSION_RE = re.compile(r"_v(\d+\.\d+\.\d+)$", re.IGNORECASE)
 RUNNING_MAX_AGE_S = 300.0          # same 5 minutes Claudia 2's doctor used
@@ -41,9 +42,10 @@ SKIP_FOLDERS = {"apps", "backups", "fleet", "triumvirate", "triumvirate_runs", "
                 "_to_delete", "anomalyflagger"}
 TRADERS = ("zapp", "meowth")       # real-money agents: the only ones with an emergency stop
 HEARTBEAT_KEYS = ("ts", "timestamp", "last_check")     # 3.3.1: Morpheus writes last_check
-GOOD_STATES = ("running", "off", "starting")           # 3.3.1: off/starting = calm, shown grey
+ELSEWHERE = "elsewhere"           # 4.23.0: it lives on another computer; see moved.py
+GOOD_STATES = ("running", "off", "starting", ELSEWHERE)           # 3.3.1: off/starting = calm, shown grey
 BAD_STATES = ("not responding", "no heartbeat", "missed")
-CALM_STATES = ("off", "starting")
+CALM_STATES = ("off", "starting", ELSEWHERE)
 
 
 def utcnow() -> datetime:
@@ -172,6 +174,7 @@ class AgentLive:
     missed_window: tuple | None = None            # (start, end) of the window/run that went wrong, local
     missed_window_start: datetime | None = None   # missed_window[0], or None
     missed_reason: str = ""                       # "never_started" or "stopped_early"
+    moved: Any = None                             # 4.23.0: moved.Moved when it lives on another computer
     limit_s: float = RUNNING_MAX_AGE_S            # heartbeat age limit used (every 10 min + 20 allowed -> 1800)
 
     @property
@@ -360,6 +363,16 @@ def inspect(home: Path, *, now: datetime | None = None, heartbeat_path: Path | N
         live.state = "running" if live.heartbeat_age_s <= live.limit_s else "not responding"
     else:
         live.state = "no heartbeat"
+    live.moved = M.look(home)
+    if live.moved is not None:
+        if live.state == "running" and live.moved.written and live.heartbeat > live.moved.written + timedelta(minutes=10):
+            live.flags.append(f"RUNS HERE TOO: its note says that it lives on {live.moved.place}. It may be running twice; stop it on one of them")
+        else:
+            live.state, live.schedule_words = ELSEWHERE, live.moved.words() + ". Not started, changed or watched from here"
+            live.plan = None
+            if not live.current_version:        # an agent kept as single files: kelevra_v0.6.py
+                found = [m[1] for p in home.glob("*_v*.py") if (m := re.search(r"_v(\d+(?:\.\d+)+)\.py$", p.name))]
+                live.version = live.current_version = max(found, key=version_key, default="")
     if not live.version or live.state != "running":
         live.version = live.version if live.state == "running" else (live.current_version or live.version)
     releases = release_folders(home)
@@ -367,8 +380,10 @@ def inspect(home: Path, *, now: datetime | None = None, heartbeat_path: Path | N
         live.newest_on_disk = version_of(releases[-1])
     if live.state == "running" and live.current_version and live.version and live.version != live.current_version:
         live.flags.append(f"CURRENT names {live.current_version} but {live.version} is running (restart pending)")
-    if live.newest_on_disk and version_key(live.newest_on_disk) > version_key(live.current_version or "0"):
+    if live.moved is None and live.newest_on_disk and version_key(live.newest_on_disk) > version_key(live.current_version or "0"):
         live.flags.append(f"{live.newest_on_disk} is built but not switched on")
+    if live.state == ELSEWHERE:                 # a stop file here says nothing about how it is there
+        return live
     low = live.name.lower()
     if low == "meowth" and (home / "HALT").exists():
         first = read_text(home / "HALT", 300).strip().splitlines()
@@ -421,13 +436,13 @@ def discover(fleet_root: Path, agents_toml: Path | None = None, *, now: datetime
     for child in children:
         if not child.is_dir() or child.name.lower() in SKIP_FOLDERS or child.name.startswith((".", "_")):
             continue
-        if os.path.normcase(str(child)) in seen_homes or not (child / "CURRENT").is_file():
+        if os.path.normcase(str(child)) in seen_homes or not ((child / "CURRENT").is_file() or M.look(child)):
             continue
         name = agent_name(child)
         if name.lower() not in out:
             out[name.lower()] = inspect(child, now=now, schedule=schedule)
     order = {"zapp": 0, "meowth": 1}
-    return sorted(out.values(), key=lambda a: (order.get(a.name.lower(), 5), a.name.lower() == "claudia", a.name.lower()))
+    return sorted(out.values(), key=lambda a: (order.get(a.name.lower(), 5), a.state == ELSEWHERE, a.name.lower() == "claudia", a.name.lower()))
 
 
 def find(agents: list[AgentLive], name: str) -> AgentLive | None:

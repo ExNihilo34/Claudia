@@ -85,6 +85,7 @@ class FleetWatch:
     def __init__(self) -> None:
         self.states: dict[str, str] = {}
         self.flags: dict[str, tuple[str, ...]] = {}
+        self.twice: set[str] = set()                # agents seen running here although they live elsewhere
         self.versions: dict[str, str] = {}
         self.last_changes: datetime | None = None
         self.passes = 0
@@ -227,6 +228,10 @@ class FleetWatch:
                     say(f"🟢 {a.name} {a.version} is back (heartbeat {fleet.age_text(a.heartbeat_age_s)}).",
                         f"hb-up-{key}-{stamp}")
                 self.states[key] = state
+            elif state == fleet.ELSEWHERE:          # 4.23.0: said once, and never called dead for it
+                if before not in (None, state):
+                    say(f"📦 {a.name} lives on {a.moved.place} now. I no longer watch it from here and will not start it here.", f"moved-{key}-{a.moved.since}")
+                self.states[key] = state
             elif before not in fleet.BAD_STATES:
                 self.states[key] = state    # off/starting after good: silent (the scheduled start and stop)
             # off/starting after bad: no message, the bad state is kept (its green comes when it really runs)
@@ -240,6 +245,10 @@ class FleetWatch:
                         + (" and it is running." if a.running else " (Zapp exits after a stop; it stays off until you start it)." if key == "zapp" else "."),
                         f"stop-clear-{key}-{now.isoformat()}")
             self.flags[key] = stops
+            twice = next((f for f in a.flags if f.startswith("RUNS HERE TOO")), "")
+            if twice and key not in self.twice:
+                say(f"🔴 {a.name} runs here{twice[len('RUNS HERE TOO'):].replace(': its', ', but its', 1)}.", f"twice-{key}-{a.moved.since}-{now:%Y-%m-%d}")
+            (self.twice.add if twice else self.twice.discard)(key)
 
             if not first and a.running and a.version and self.versions.get(key) not in (None, a.version):
                 say(f"🔁 {a.name} is now running {a.version} (was {self.versions[key]}).", f"ver-{key}-{a.version}")

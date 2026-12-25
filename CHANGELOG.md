@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.23.0-public.1 | 2026-12-24 | Agents that live on another computer. Package version: 4.23.0.
+  - When an agent is moved to the Mac mini, the move leaves a note in its old folder, MOVED_TO_MAC_MINI.txt. Claudia now
+    reads that note. The agent is shown as "on the Mac mini", in grey, at the end of the list. Before, one with a CURRENT
+    file was called dead, with a red message and a Restart button.
+  - She never starts, switches or builds for such an agent here, whoever asks and from wherever: it must never run on two
+    computers. The refusal is in the last step before a program is started, so no other way leads around it.
+  - If it does run here although the note says otherwise, that is a red alarm.
+  - The emergency stop still sets the switch in this folder, and now says plainly that this does not stop the agent on the
+    other computer. It would have said "sent".
+  - claudia/moved.py, tests/unit/test_v4230_moved.py.
+
 - v4.22.0-public.1 | 2026-12-24 | A help file to give to Claude. Package version: 4.22.0.
   - "Help file" on an agent's page and beside a problem in Logs puts everything known about its trouble on one page: how
     it is, what keeps going wrong, when it was down and what came before, what the running version changed, its files and

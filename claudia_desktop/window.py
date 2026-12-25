@@ -415,7 +415,7 @@ class Window(QMainWindow):
         if not self.snap.claudia.ready:
             self.toast(self.snap.claudia.reason, "warn")
             return
-        names = [c["name"] for c in self.snap.cards]
+        names = [c["name"] for c in self.snap.cards if c["state"] != "elsewhere"]
         cap = f" It may cost up to {core.money(self.snap.job_cap)}." if self.snap.job_cap is not None else ""
         s = Sheet(self, "Request a change", "Say what should be different, in plain words. Claudia builds it as a new version and tests it." + cap, "Send to Claudia")
         who = QComboBox()

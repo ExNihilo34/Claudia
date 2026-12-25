@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import config
+from claudia import config, moved
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +57,7 @@ class ProcessControl:
             log.warning("Could not stop %s: %s", agent.name, exc)
 
     def start(self, agent: Any) -> None:
+        moved.refuse(agent.name, getattr(agent, "folder", None), "start it")            # 4.23.0: the last gate, whoever asks
         args = _split_command(agent.start_command)
         try:
             cwd = agent.current_folder()
@@ -79,6 +80,7 @@ class ProcessControl:
         log.info("Started %s", agent.name)
 
     def restart(self, agent: Any) -> None:
+        moved.refuse(agent.name, getattr(agent, "folder", None), "restart it")
         self.stop(agent)
         self.start(agent)
 

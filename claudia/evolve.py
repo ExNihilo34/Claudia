@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 import claudia as _claudia_pkg
-from claudia import config
+from claudia import config, moved
 from claudia.action_limits import ActionLimiter, ActionLimitReached
 from claudia.provider_mode import missing_keys, normalise_mode, resolve_provider_mode
 from claudia.proposals import Proposal, utcnow
@@ -1281,6 +1281,7 @@ def evolve_job(proposal: Proposal, ctx: Any, cap_usd: float | None = None, *,
                 log.exception("could not post evolve message")
 
     entry = registry.get(proposal.target_agent)
+    moved.refuse(entry.name, getattr(entry, "folder", None), "build for it")          # 4.23.0: before any spending
     missing = entry.missing_fields()
     if missing:
         raise ValueError(f"{entry.name}'s registry entry is incomplete (missing: {', '.join(missing)}).")

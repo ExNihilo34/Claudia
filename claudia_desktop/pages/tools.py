@@ -26,7 +26,7 @@ def health(s: Snapshot) -> dict[str, tuple[str, str]]:
     if not c.ready:
         return {name: ("muted", words) for name, words in (("The agents", "Nobody watches them until she runs."),
                                                            ("Her answers", "None until she runs."), ("Discord", "Not connected."))}
-    n = sum(1 for x in s.cards if x["name"] != "Claudia")
+    n = sum(1 for x in s.cards if x["name"] != "Claudia" and x["state"] != "elsewhere")
     agents = ("good", f"Looks at {n} agent{'s' if n != 1 else ''} every minute. Last sign of life {fleet.age_text(c.age_s)}.") if n else ("muted", "No agents yet.")
     if s.writer == "oracle":
         answers = ("good", "Written by your own Oracle, free.")

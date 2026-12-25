@@ -116,6 +116,10 @@ def estop(agent: str, home: Path, *, by: str = "Claudia", reason: str = "", now:
         log.error("EMERGENCY STOP for %s FAILED: %s", name, exc)
         raise EstopError(f"I could NOT set {name}'s stop switch ({exc.__class__.__name__}: {exc}). "
                          f"Stop it in the {name} app now.") from exc
+    from .moved import look
+    away = look(home)
+    if away:                                        # 4.23.0: the switch here does not reach the other computer; never sound as if it did
+        raise EstopError(f"{name} lives on {away.place}. I set its stop switch on this computer, but that does NOT stop it there. Stop it in the {name} app on {away.place} now.")
     log.warning("EMERGENCY STOP set for %s by %s: %s", name, by, _clean(reason) or "no reason given")
     head = "EMERGENCY STOP sent to Zapp." if key == "zapp" else "EMERGENCY HALT set for Meowth."
     return EstopResult(key, True, path, message=f"{head} {WHAT_IT_DOES[key]} {HOW_TO_UNDO[key]}")

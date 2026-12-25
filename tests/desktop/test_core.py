@@ -11,7 +11,7 @@ from claudia_desktop import core, demo
 def test_snapshot_reads_the_whole_fleet_and_says_what_needs_the_owner(home, engine):
     engine.tick()
     s = core.Reader(home).read()
-    assert [c["name"] for c in s.cards] == ["Zapp", "Meowth", "Key", "Morpheus", "NineS", "Claudia"] and not s.problems
+    assert [c["name"] for c in s.cards] == ["Zapp", "Meowth", "Key", "Morpheus", "NineS", "Claudia", "Kelevra"] and not s.problems
     kinds = [(a.target, a.tone) for a in core.attention(s)]
     assert kinds[0][1] == "bad" and any(t == "accent" for _, t in kinds)
     assert [t for _, t in kinds] == sorted((t for _, t in kinds), key=["bad", "accent", "warn"].index)

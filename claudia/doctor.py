@@ -256,6 +256,11 @@ def _command_target(cmd: Any) -> Path | None:
 def _check_agent(entry: Any, now: datetime, schedule: Any = None, info: list[str] | None = None) -> list[str]:
     problems: list[str] = []
     name = getattr(entry, "name", "?")
+    away = _live(entry, now, schedule)
+    if away is not None and away.state == "elsewhere":
+        if info is not None:
+            info.append(f"{name}: {away.schedule_words[:1].lower()}{away.schedule_words[1:]} (not a problem).")
+        return problems
     try:
         missing = list(entry.missing_fields())
     except Exception as exc:

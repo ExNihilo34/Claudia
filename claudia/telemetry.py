@@ -276,11 +276,19 @@ def card(agent: AgentLive, fleet_root: Path, *, now: datetime | None = None) -> 
         c["alerts"].insert(0, f"{agent.name} has never written a heartbeat file that I can find.")
     elif agent.state == "missed":
         c["alerts"].insert(0, agent.schedule_words)
+    if agent.moved is not None:
+        c["place"] = agent.moved.place
+        if agent.calm:                      # what its old files here say is history, not how it is
+            c["rows"], c["alerts"], c["headline"] = [("What this means", "It is not started, changed or watched from this computer, so that it never runs twice.")], [], agent.moved.words()
+        c["rows"].append(("The note", str(agent.moved.note)))
     if agent.planned and agent.schedule_words:
         c["rows"].insert(0, ("Schedule", agent.schedule_words))
         if agent.calm:                      # "Off by schedule until 9:00 PM (runs ...)" / "Starting (window ...)"
             c["headline"] = agent.schedule_words + (f" | {c['headline']}" if c["headline"] else "")
     for flag in agent.flags:
+        if flag.startswith("RUNS HERE TOO"):
+            c["tone"] = "bad"
+            c["alerts"].insert(0, "Runs here too" + flag[len("RUNS HERE TOO"):] + ".")
         if flag.startswith(("HALTED", "STOP requested")):
             c["tone"] = "bad"
             c["alerts"].insert(0, flag)
