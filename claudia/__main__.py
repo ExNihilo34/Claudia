@@ -90,6 +90,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="log intended actions without performing them")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("bot", help="start the Discord bot and its schedulers")
+    sub.add_parser("app", help="open Claudia's window (app --demo shows a made-up fleet)", add_help=False)
     s = sub.add_parser("scribe", help="run one Scribe pass now")
     s.add_argument("--since", type=_positive_float, default=24.0, help="hours of #break-room to read (default 24)")
     sub.add_parser("triage", help="score and post untriaged proposals now")
@@ -124,7 +125,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("builds", help="the builder's recent builds and weekly spend (read-only)")
     x = sub.add_parser("estop", help="EMERGENCY STOP for Zapp and/or Meowth (stops only; sells nothing)")
     x.add_argument("agent", choices=["zapp", "meowth", "all"])
-    b = sub.add_parser("builder", help="run the built-in builder (the former Triumvirate), e.g. builder ui")
+    b = sub.add_parser("builder", help="run the built-in builder (the former Triumvirate), e.g. builder doctor")
     b.add_argument("builder_args", nargs=argparse.REMAINDER)
     return p
 
@@ -313,6 +314,10 @@ def _run(args: argparse.Namespace, settings) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["app"]:                      # the window opens even when the settings have a mistake: it can fix them
+        from claudia_desktop.__main__ import main as window
+        return window(argv[1:])
     args = parser.parse_args(argv)
     if args.dry_run:
         os.environ["DRY_RUN"] = "1"

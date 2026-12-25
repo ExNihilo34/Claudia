@@ -1,0 +1,916 @@
+"""The window's own parts: lists, facts, notices, dialogs and small charts. All drawn by Qt, all usable by keyboard."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFontMetrics, QKeySequence, QPainter, QPen, QShortcut, QTextOption
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
+                               QLabel, QLayout, QListView, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget,
+                               QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
+
+from . import icons
+from .theme import T
+
+
+# ------------------------------------------------------------------------------------------ small helpers
+def restyle(w: QWidget) -> None:
+    w.style().unpolish(w)
+    w.style().polish(w)
+
+
+def label(text: str = "", role: str = "", tone: str = "", wrap: bool = True, select: bool = False) -> QLabel:
+    w = QLabel(text)
+    w.setTextFormat(Qt.TextFormat.PlainText)            # agents' own words must never be read as markup
+    w.setWordWrap(wrap)
+    if role:
+        w.setProperty("role", role)
+    if tone:
+        w.setProperty("tone", tone)
+    if select:
+        w.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    if wrap:
+        w.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        w.setMinimumWidth(40)
+    return w
+
+
+def set_tone(w: QWidget, tone: str) -> None:
+    if w.property("tone") != tone:
+        w.setProperty("tone", tone)
+        restyle(w)
+
+
+def button(text: str, on: Callable[[], Any] | None = None, kind: str = "", tip: str = "", name: str = "") -> QPushButton:
+    b = QPushButton(text)
+    if kind:
+        b.setProperty("kind", kind)
+    if tip:
+        b.setToolTip(tip)
+    b.setAccessibleName(name or text.replace("&", "").rstrip("…"))
+    b.setAutoDefault(False)
+    if on:
+        b.clicked.connect(lambda _=False: on())
+    return b
+
+
+def column(parent: QWidget | None = None, gap: int = 10, margin: int = 0) -> QVBoxLayout:
+    lay = QVBoxLayout(parent) if parent is not None else QVBoxLayout()
+    lay.setSpacing(T.px(gap))
+    lay.setContentsMargins(*[T.px(margin)] * 4)
+    return lay
+
+
+def row(*items: Any, gap: int = 8) -> QHBoxLayout:
+    lay = QHBoxLayout()
+    lay.setSpacing(T.px(gap))
+    lay.setContentsMargins(0, 0, 0, 0)
+    for it in items:
+        if it is None:
+            lay.addStretch(1)
+        elif isinstance(it, QLayout):
+            lay.addLayout(it)
+        else:
+            lay.addWidget(it)
+    return lay
+
+
+def clear(layout: QLayout) -> None:
+    while layout.count():
+        it = layout.takeAt(0)
+        if it.widget():
+            it.widget().hide()
+            it.widget().deleteLater()
+        elif it.layout():
+            clear(it.layout())
+            it.layout().deleteLater()
+
+
+class Pane(QFrame):
+    """A quiet surface with one job. The only box style in the window."""
+
+    def __init__(self, gap: int = 10, margin: int = 16):
+        super().__init__()
+        self.setObjectName("pane")
+        self.lay = column(self, gap, margin)
+
+
+class Scroll(QScrollArea):
+    def __init__(self, inner: QWidget):
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        # Wrapped labels report the height they would need when very narrow. Ignored: only height-for-width counts.
+        inner.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
+        self.setWidget(inner)
+
+
+class Flow(QLayout):
+    """Buttons that wrap onto the next line when the window is narrow or the text is large."""
+
+    def __init__(self, gap: int = 8):
+        super().__init__()
+        self._items: list = []
+        self._gap = T.px(gap)
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item) -> None:  # noqa: N802
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, i: int):  # noqa: N802
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i: int):  # noqa: N802
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):  # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return self._place(QRect(0, 0, width, 0), dry=True)
+
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802
+        super().setGeometry(rect)
+        self._place(rect, dry=False)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:  # noqa: N802
+        out = QSize()
+        for it in self._items:
+            out = out.expandedTo(it.minimumSize())
+        return out
+
+    def _place(self, rect: QRect, dry: bool) -> int:
+        x, y, line = rect.x(), rect.y(), 0
+        for it in self._items:
+            if it.widget() is not None and it.widget().isHidden():
+                continue
+            hint = it.sizeHint()
+            if x > rect.x() and x + hint.width() > rect.right() + 1:
+                x, y, line = rect.x(), y + line + self._gap, 0
+            if not dry:
+                it.setGeometry(QRect(x, y, min(hint.width(), rect.width()), hint.height()))
+            x, line = x + hint.width() + self._gap, max(line, hint.height())
+        return y + line - rect.y()
+
+
+class Status(QWidget):
+    """The status shape on its own, for headings."""
+
+    def __init__(self, tone: str = "muted", size: int = 14):
+        super().__init__()
+        self._tone, self._size = tone, size
+        self.setFixedSize(T.px(size) + 2, T.px(size) + 2)
+
+    def set(self, tone: str) -> None:
+        self._tone = tone
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        icons.status_shape(p, self._tone, QRectF(1, 1, self.width() - 2, self.height() - 2), T.tone(self._tone))
+        p.end()
+
+
+class Banner(QFrame):
+    """A notice inside the page: what happened, and what to do about it."""
+
+    def __init__(self, text: str = "", tone: str = "info", action: str = "", on: Callable[[], Any] | None = None):
+        super().__init__()
+        self.setObjectName("banner")
+        self.text = label(text, select=True)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(T.px(12), T.px(9), T.px(12), T.px(9))
+        lay.addWidget(self.text, 1)
+        self.action = button(action, on, "quiet") if action else None
+        if self.action:
+            lay.addWidget(self.action)
+        self.show_text(text, tone)
+
+    def show_text(self, text: str, tone: str = "info") -> None:
+        self.text.setText(text)
+        self.setAccessibleName(text)
+        set_tone(self, tone)
+        self.setVisible(bool(text))
+
+
+class Empty(QWidget):
+    """What an empty page says: why it is empty and the one useful next step."""
+
+    def __init__(self, title: str, text: str, action: str = "", on: Callable[[], Any] | None = None, icon: str = ""):
+        super().__init__()
+        self._icon = icon
+        lay = column(self, 8, 24)
+        lay.addStretch(2)
+        lay.addSpacing(T.px(54) if icon else 0)
+        self.head = label(title, "head")
+        self.body = label(text, "muted")
+        for w in (self.head, self.body):
+            w.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+            lay.addWidget(w)
+        if action:
+            lay.addLayout(row(None, button(action, on, "primary"), None))
+        lay.addStretch(3)
+
+    def say(self, title: str, text: str) -> None:
+        self.head.setText(title)
+        self.body.setText(text)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        if self._icon:
+            p = QPainter(self)
+            s = T.px(40)
+            icons.paint(p, self._icon, QRectF((self.width() - s) / 2, self.head.y() - s - T.px(12), s, s), T.colour("muted"), 1.4)
+            p.end()
+
+
+class Facts(QWidget):
+    """Label and value pairs. Side by side when there is room, stacked when there is not."""
+
+    def __init__(self, pairs: list | None = None):
+        super().__init__()
+        self._pairs: list[tuple[str, str]] | None = None
+        self._wide = True
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(T.px(18))
+        self.grid.setVerticalSpacing(T.px(7))
+        self.values: list[QLabel] = []
+        self.names: list[QLabel] = []
+        self.show_pairs(pairs or [])
+
+    def show_pairs(self, pairs) -> None:
+        pairs = [(str(a), str(b)) for a, b in pairs if str(b) != ""]
+        if pairs == self._pairs:
+            return
+        same = self._pairs is not None and [a for a, _ in pairs] == [a for a, _ in self._pairs]
+        self._pairs = pairs
+        if same:
+            for w, (_, value) in zip(self.values, pairs):          # keeps a text selection where it is
+                if w.text() != value:
+                    w.setText(value)
+            return
+        clear(self.grid)
+        self.names = [label(a, "label") for a, _ in pairs]
+        self.values = [label(b, select=True) for _, b in pairs]
+        for (a, b), v in zip(pairs, self.values):
+            v.setAccessibleName(f"{a}: {b}")
+        self._lay()
+
+    def _lay(self) -> None:
+        for i, (n, v) in enumerate(zip(self.names, self.values)):
+            top = Qt.AlignmentFlag.AlignTop
+            if self._wide:
+                self.grid.addWidget(n, i, 0, top)
+                self.grid.addWidget(v, i, 1)
+            else:
+                self.grid.addWidget(n, i * 2, 0, 1, 2)
+                self.grid.addWidget(v, i * 2 + 1, 0, 1, 2)
+        for r in range(self.grid.rowCount() + 1):
+            self.grid.setRowStretch(r, 0)
+        self.grid.setRowStretch(len(self.names) * (1 if self._wide else 2), 1)        # spare height goes below, not between
+        self.grid.setColumnStretch(0, 2 if self._wide else 1)
+        self.grid.setColumnStretch(1, 5 if self._wide else 0)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        wide = event.size().width() >= T.px(340)
+        if wide != self._wide:
+            self._wide = wide
+            for w in self.names + self.values:
+                self.grid.removeWidget(w)
+            self._lay()
+
+
+# ------------------------------------------------------------------------------------------ lists
+@dataclass
+class Item:
+    key: str
+    title: str
+    detail: str = ""
+    side: str = ""                 # short text at the right of the title line
+    tone: str = ""                 # status shape in front; "" = none
+    say: str = ""                  # what a screen reader says after the title
+    data: Any = field(default=None, compare=False)
+
+
+class Items(QAbstractListModel):
+    def __init__(self):
+        super().__init__()
+        self.rows: list[Item] = []
+
+    def rowCount(self, parent=QModelIndex()) -> int:  # noqa: N802, B008
+        return 0 if parent.isValid() else len(self.rows)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or index.row() >= len(self.rows):
+            return None
+        it = self.rows[index.row()]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return it.title
+        if role == Qt.ItemDataRole.AccessibleTextRole:
+            return ". ".join(x for x in (it.title, it.side, it.say, it.detail) if x)
+        if role == Qt.ItemDataRole.UserRole:
+            return it
+        if role == Qt.ItemDataRole.ToolTipRole and len(it.detail) > 60:
+            return it.detail
+        return None
+
+
+class _RowPainter(QStyledItemDelegate):
+    def __init__(self, view: "RowList", lines: int):
+        super().__init__(view)
+        self.lines = lines
+
+    def sizeHint(self, _option, index) -> QSize:  # noqa: N802
+        it = index.data(Qt.ItemDataRole.UserRole)
+        big, small = QFontMetrics(T.font(14, 600)), QFontMetrics(T.font(13))
+        h = big.height() + T.px(18)
+        if it is not None and it.detail:
+            h += T.px(3) + small.lineSpacing() * self._used(it, small)
+        return QSize(T.px(120), h)
+
+    def _used(self, it: Item, fm: QFontMetrics) -> int:
+        if self.lines == 1:
+            return 1
+        view = self.parent()
+        width = max(T.px(120), view.viewport().width() - T.px(32) - (T.px(24) if it.tone else 0))
+        return min(self.lines, max(1, -(-fm.horizontalAdvance(it.detail) * 11 // (10 * width))))
+
+    def paint(self, p: QPainter, option, index) -> None:
+        it: Item = index.data(Qt.ItemDataRole.UserRole)
+        if it is None:
+            return
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(option.rect).adjusted(2, 1, -2, -1)
+        chosen = bool(option.state & QStyle.StateFlag.State_Selected)
+        hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        focus = bool(option.state & QStyle.StateFlag.State_HasFocus) and self.parent().hasFocus()
+        if chosen or hover:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(T.colour("select" if chosen else "surface2"))
+            p.drawRoundedRect(r, T.px(8), T.px(8))
+        if focus:
+            p.setPen(QPen(T.colour("focus"), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r.adjusted(1, 1, -1, -1), T.px(8), T.px(8))
+        x = r.left() + T.px(12)
+        title_font, small = T.font(14, 600), T.font(13)
+        fm, fs = QFontMetrics(title_font), QFontMetrics(small)
+        y = r.top() + T.px(8)
+        if it.tone:
+            s = T.px(12)
+            icons.status_shape(p, it.tone, QRectF(x, y + (fm.height() - s) / 2, s, s), T.tone(it.tone))
+            x += T.px(24)
+        right = r.right() - T.px(12)
+        if it.side:
+            p.setFont(small)
+            p.setPen(T.colour("muted"))
+            side = fs.elidedText(it.side, Qt.TextElideMode.ElideRight, int((right - x) * .6))
+            w = fs.horizontalAdvance(side)
+            p.drawText(QPointF(right - w, y + fm.ascent()), side)
+            right -= w + T.px(10)
+        p.setFont(title_font)
+        p.setPen(T.colour("text"))
+        p.drawText(QPointF(x, y + fm.ascent()), fm.elidedText(it.title, Qt.TextElideMode.ElideRight, int(right - x)))
+        if it.detail:
+            p.setFont(small)
+            p.setPen(T.colour("muted") if not chosen else T.colour("text"))
+            top = y + fm.height() + T.px(3)
+            box = QRectF(x, top, r.right() - T.px(12) - x, r.bottom() - top)
+            if self._used(it, fs) == 1:
+                p.drawText(QPointF(x, top + fs.ascent()), fs.elidedText(it.detail, Qt.TextElideMode.ElideRight, int(box.width())))
+            else:
+                opt = QTextOption()
+                opt.setWrapMode(QTextOption.WrapMode.WordWrap)
+                p.setClipRect(box)
+                p.drawText(box, _fit(it.detail, fs, int(box.width()), self._used(it, fs)), opt)
+        p.restore()
+
+
+def _fit(text: str, fm: QFontMetrics, width: int, lines: int) -> str:
+    """Cut text so that it fits in so many lines, ending with an ellipsis when it was cut."""
+    words, out, line, used = text.split(), [], "", 1
+    for w in words:
+        test = f"{line} {w}".strip()
+        if fm.horizontalAdvance(test) > width and line:
+            if used == lines:
+                return " ".join(out[:-1] + [fm.elidedText(line + " " + w, Qt.TextElideMode.ElideRight, width)]) if out else fm.elidedText(test, Qt.TextElideMode.ElideRight, width)
+            used, line = used + 1, w
+            out.append(w)
+        else:
+            line = test
+            if out:
+                out[-1] = f"{out[-1]} {w}"
+            else:
+                out.append(w)
+    return " ".join(out)
+
+
+class RowList(QListView):
+    """A list of Items that keeps its selection and scroll position when the data is refreshed."""
+
+    chosen = Signal(object)          # Item, on any change of selection the user can see
+    opened = Signal(object)          # Item, on Enter or double click
+
+    def __init__(self, name: str, lines: int = 2):
+        super().__init__()
+        self.items = Items()
+        self.setModel(self.items)
+        self.setItemDelegate(_RowPainter(self, lines))
+        self.setAccessibleName(name)
+        self.setMouseTracking(True)
+        self.setUniformItemSizes(False)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.selectionModel().currentChanged.connect(self._moved)
+        self.activated.connect(lambda i: self.opened.emit(i.data(Qt.ItemDataRole.UserRole)))
+        self.clicked.connect(lambda i: self.opened.emit(i.data(Qt.ItemDataRole.UserRole)))
+        self._quiet = False
+        self.fit = False
+
+    def _moved(self, new: QModelIndex, _old: QModelIndex) -> None:
+        if not self._quiet and new.isValid():
+            self.chosen.emit(new.data(Qt.ItemDataRole.UserRole))
+
+    def current(self) -> Item | None:
+        i = self.currentIndex()
+        return i.data(Qt.ItemDataRole.UserRole) if i.isValid() else None
+
+    def show_items(self, rows: list[Item], select_first: bool = False) -> None:
+        old = self.items.rows
+        if rows == old:
+            for a, b in zip(old, rows):
+                a.data = b.data
+            return
+        key = self.current().key if self.current() else None
+        if [r.key for r in rows] == [r.key for r in old]:
+            self.items.rows = rows
+            self.items.dataChanged.emit(self.items.index(0), self.items.index(len(rows) - 1))
+            self.scheduleDelayedItemsLayout()
+            return
+        at = self.verticalScrollBar().value()
+        self._quiet = True
+        self.items.beginResetModel()
+        self.items.rows = rows
+        self.items.endResetModel()
+        self._quiet = False
+        if key and self.pick(key, quiet=True):
+            pass
+        elif select_first and rows:
+            self.setCurrentIndex(self.items.index(0))
+        self.verticalScrollBar().setValue(at)
+        self.updateGeometry()
+
+    def pick(self, key: str, quiet: bool = False) -> bool:
+        for i, it in enumerate(self.items.rows):
+            if it.key == key:
+                self._quiet = quiet
+                self.setCurrentIndex(self.items.index(i))
+                self._quiet = False
+                return True
+        return False
+
+    def clear_choice(self) -> None:
+        self._quiet = True
+        self.selectionModel().clear()
+        self._quiet = False
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self.scheduleDelayedItemsLayout()
+        if self.fit:
+            self.updateGeometry()
+
+    def _content_height(self) -> int:
+        return sum(self.sizeHintForRow(i) for i in range(len(self.items.rows))) + 4
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(260), self._content_height() if self.fit else T.px(300))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(160), min(self._content_height(), T.px(120)) if self.fit else T.px(80))
+
+
+class MasterDetail(QWidget):
+    """A list beside its detail. In a narrow window the detail replaces the list, with a way back."""
+
+    def __init__(self, left: QWidget, right: QWidget, back: str = "Back to the list", ratio: tuple[int, int] = (2, 3), narrow: int = 760):
+        super().__init__()
+        self.left, self.right, self.narrow_at = left, right, narrow
+        self.narrow = False
+        self.open = False
+        self.back = button(back, self.show_list, "quiet")
+        self.back.setIcon(icons.icon("back", T.colour("accent"), T.px(16)))
+        self.back.hide()
+        self.split = QSplitter()
+        self.split.setChildrenCollapsible(False)
+        self.split.setHandleWidth(T.px(12))
+        holder = QWidget()
+        lay = column(holder, 6)
+        lay.addWidget(self.back, 0, Qt.AlignmentFlag.AlignLeft)
+        lay.addWidget(right, 1)
+        self.holder = holder
+        self.split.addWidget(left)
+        self.split.addWidget(holder)
+        self.split.setStretchFactor(0, ratio[0])
+        self.split.setStretchFactor(1, ratio[1])
+        self._ratio = ratio
+        self._placed = False
+        column(self, 0).addWidget(self.split)
+        self._esc = QShortcut(QKeySequence("Esc"), self, self.show_list, context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._esc.setEnabled(False)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        narrow = event.size().width() < T.px(self.narrow_at)
+        if not self._placed and not narrow:
+            a, b = self._ratio
+            w = event.size().width()
+            first = min(T.px(520), w * a // (a + b))
+            self.split.setSizes([first, w - first])
+            self._placed = True
+        if narrow != self.narrow:
+            self.narrow = narrow
+        self._arrange()
+
+    def _arrange(self) -> None:
+        self.left.setVisible(not (self.narrow and self.open))
+        self.holder.setVisible(not self.narrow or self.open)
+        self.back.setVisible(self.narrow and self.open)
+        self._esc.setEnabled(self.narrow and self.open)
+
+    def show_detail(self) -> None:
+        self.open = True
+        self._arrange()
+
+    def show_list(self) -> None:
+        self.open = False
+        self._arrange()
+        views = self.left.findChildren(RowList)
+        if views:
+            views[0].setFocus()
+
+
+# ------------------------------------------------------------------------------------------ dialogs
+class Sheet(QDialog):
+    """Every dialog in the window: a title, plain words, and buttons in the same order each time."""
+
+    def __init__(self, parent: QWidget, title: str, text: str = "", ok: str = "OK", danger: bool = False, cancel: str = "Cancel"):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setModal(True)
+        self.lay = column(self, 12, 22)
+        self.lay.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        self.lay.addWidget(label(title, "head"))
+        if text:
+            self.lay.addWidget(label(text))
+        self.body = column(None, 10)
+        self.lay.addLayout(self.body)
+        self.problem = label("", tone="bad")
+        self.problem.hide()
+        self.lay.addWidget(self.problem)
+        self.ok = button(ok, self._try, "stop" if danger else "primary")
+        self.ok.setAutoDefault(True)
+        self.no = button(cancel, self.reject) if cancel else None
+        self.lay.addLayout(row(None, *([self.no] if self.no else []), self.ok))
+        (self.no if danger and self.no else self.ok).setDefault(True)
+        if danger and self.no:
+            self.no.setAutoDefault(True)
+            self.no.setFocus()
+        self.check: Callable[[], str] = lambda: ""
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._fit()
+        super().showEvent(event)
+
+    def _fit(self) -> None:
+        """As tall as the words need at a comfortable width, never larger than the screen or the window behind it."""
+        room = self.screen().availableGeometry().size()
+        w = min(T.px(500), room.width() - 40)
+        self.lay.activate()
+        h = min(self.lay.totalHeightForWidth(w) if self.lay.hasHeightForWidth() else self.lay.totalSizeHint().height(), room.height() - 60)
+        self.setMinimumSize(min(w, T.px(320)), min(h, T.px(120)))
+        self.resize(w, h)
+
+    def _try(self) -> None:
+        wrong = self.check()
+        self.problem.setText(wrong)
+        self.problem.setVisible(bool(wrong))
+        self._fit()
+        if not wrong:
+            self.accept()
+
+
+def confirm(parent: QWidget, title: str, text: str, ok: str = "OK", danger: bool = False) -> bool:
+    return Sheet(parent, title, text, ok, danger).exec() == QDialog.DialogCode.Accepted
+
+
+def tell(parent: QWidget, title: str, text: str) -> None:
+    Sheet(parent, title, text, "Close", cancel="").exec()
+
+
+def ask_text(parent: QWidget, title: str, text: str, value: str = "", ok: str = "Send", limit: int = 1500) -> str | None:
+    s = Sheet(parent, title, text, ok)
+    box = QPlainTextEdit(value)
+    box.setAccessibleName(title)
+    box.setTabChangesFocus(True)
+    box.setMinimumHeight(T.px(110))
+    s.body.addWidget(box)
+    s.check = lambda: ("Write something first." if not box.toPlainText().strip() else
+                       f"That is {len(box.toPlainText()):,} characters; the most Claudia takes is {limit:,}." if len(box.toPlainText()) > limit else "")
+    box.setFocus()
+    return box.toPlainText().strip() if s.exec() == QDialog.DialogCode.Accepted else None
+
+
+def ask_money(parent: QWidget, title: str, text: str, value: float, high: float, ok: str = "Add") -> float | None:
+    s = Sheet(parent, title, text, ok)
+    box = QDoubleSpinBox()
+    box.setAccessibleName(title)
+    box.setPrefix("$ ")
+    box.setDecimals(2)
+    box.setRange(0.01, max(0.01, high))
+    box.setValue(value)
+    s.body.addWidget(box)
+    box.setFocus()
+    box.selectAll()
+    return box.value() if s.exec() == QDialog.DialogCode.Accepted else None
+
+
+def ask_choice(parent: QWidget, title: str, text: str, choices: list[tuple[str, str]], current: str = "", ok: str = "Use this") -> str | None:
+    s = Sheet(parent, title, text, ok)
+    box = QComboBox()
+    box.setAccessibleName(title)
+    for value, words in choices:
+        box.addItem(words, value)
+    box.setCurrentIndex(max(0, box.findData(current)))
+    s.body.addWidget(box)
+    box.setFocus()
+    return box.currentData() if s.exec() == QDialog.DialogCode.Accepted else None
+
+
+# ------------------------------------------------------------------------------------------ small drawings
+class Meter(QWidget):
+    """Spent against a limit, as a bar with the words beside it. The words carry the meaning; the bar only helps."""
+
+    def __init__(self, name: str = "", spent: float = 0.0, limit: float | None = None, unit: str = "$"):
+        super().__init__()
+        self.name, self.spent, self.limit, self.unit = name, spent, limit, unit
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.set(name, spent, limit)
+
+    def set(self, name: str, spent: float, limit: float | None) -> None:
+        self.name, self.spent, self.limit = name, spent, limit
+        self.setAccessibleName(f"{name}: {self.words()}")
+        self.setToolTip(f"{name}: {self.words()}")
+        self.update()
+
+    def words(self) -> str:
+        return f"${self.spent:,.2f} of ${self.limit:,.2f}" if self.limit else f"${self.spent:,.2f}, no limit set"
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(220), QFontMetrics(T.font(13)).height() + T.px(14))
+
+    minimumSizeHint = sizeHint
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        f = T.font(13)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        words = self.words()
+        w = fm.horizontalAdvance(words)
+        p.setPen(T.colour("muted"))
+        p.drawText(QPointF(self.width() - w, fm.ascent()), words)
+        p.setPen(T.colour("text"))
+        p.drawText(QPointF(0, fm.ascent()), fm.elidedText(self.name, Qt.TextElideMode.ElideRight, self.width() - w - T.px(12)))
+        bar = QRectF(0, fm.height() + T.px(4), self.width(), T.px(6))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(T.colour("border"))
+        p.drawRoundedRect(bar, bar.height() / 2, bar.height() / 2)
+        part = min(1.0, self.spent / self.limit) if self.limit else 0
+        if part > 0:
+            p.setBrush(T.colour("bad" if part >= 1 else "warn" if part >= .8 else "accent"))
+            p.drawRoundedRect(QRectF(0, bar.y(), max(bar.height(), bar.width() * part), bar.height()), bar.height() / 2, bar.height() / 2)
+        p.end()
+
+
+class Steps(QWidget):
+    """Where something is on its way: done, now, still to come."""
+
+    def __init__(self, names: list[str]):
+        super().__init__()
+        self.names, self.at, self.tone = names, 0, "accent"
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set(self, at: int, tone: str = "accent") -> None:
+        self.at, self.tone = at, tone
+        now = "finished" if at >= len(self.names) else f"now at {self.names[at]}, step {at + 1} of {len(self.names)}" if at >= 0 else "not started"
+        self.setAccessibleName("Progress: " + now)
+        self.setToolTip("Progress: " + now)
+        self.update()
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(300), T.px(26) + QFontMetrics(T.font(12)).height())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(160), self.sizeHint().height())
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        n, r = len(self.names), T.px(7)
+        f = T.font(12)
+        fm = QFontMetrics(f)
+        cell = self.width() / n
+        y = r + 2
+        for i in range(n - 1):
+            p.setPen(QPen(T.colour("accent" if i < self.at else "border"), 2))
+            p.drawLine(QPointF(cell * (i + .5) + r + 3, y), QPointF(cell * (i + 1.5) - r - 3, y))
+        room = max(fm.horizontalAdvance(x) for x in self.names) <= cell - 6
+        for i, name in enumerate(self.names):
+            c = QPointF(cell * (i + .5), y)
+            if i < self.at:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(T.colour("accent"))
+                p.drawEllipse(c, r, r)
+                p.setPen(QPen(T.colour("bg"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawPolyline([QPointF(c.x() - r * .42, c.y()), QPointF(c.x() - r * .08, c.y() + r * .36), QPointF(c.x() + r * .45, c.y() - r * .34)])
+            elif i == self.at:
+                icons.status_shape(p, self.tone, QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), T.tone(self.tone))
+            else:
+                p.setPen(QPen(T.colour("control"), 1.5))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(c, r - 1, r - 1)
+            if room or i == self.at:
+                p.setFont(f)
+                p.setPen(T.colour("text" if i == self.at else "muted"))
+                w = fm.horizontalAdvance(name)
+                x = min(max(0.0, c.x() - w / 2), self.width() - w)
+                p.drawText(QPointF(x, y + r + T.px(6) + fm.ascent()), name)
+        p.end()
+
+
+class Bars(QWidget):
+    """Amounts per day as columns, with the largest one written out."""
+
+    def __init__(self, name: str):
+        super().__init__()
+        self.name = name
+        self.rows: list[tuple[str, float]] = []
+        self.words: Callable[[float], str] = lambda v: f"${v:,.2f}"
+        self.setMinimumHeight(T.px(120))
+        self.setMouseTracking(True)
+        self._hover = -1
+
+    def set(self, rows: list[tuple[str, float]]) -> None:
+        self.rows = rows
+        self.setAccessibleName(f"{self.name}. " + (", ".join(f"{a} {self.words(v)}" for a, v in rows if v) or "nothing yet"))
+        self.update()
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        i = int(event.position().x() / (self.width() / len(self.rows))) if self.rows else -1
+        if i != self._hover:
+            self._hover = i
+            self.setToolTip(f"{self.rows[i][0]}: {self.words(self.rows[i][1])}" if 0 <= i < len(self.rows) else "")
+            self.update()
+
+    def leaveEvent(self, _event) -> None:  # noqa: N802
+        self._hover = -1
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        f = T.font(12)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        base, top = self.height() - fm.height() - T.px(6), fm.height() + T.px(6)
+        p.setPen(QPen(T.colour("border"), 1))
+        p.drawLine(QPointF(0, base), QPointF(self.width(), base))
+        if self.rows:
+            peak = max(v for _, v in self.rows) or 1
+            cell = self.width() / len(self.rows)
+            bw = min(T.px(28), cell * .62)
+            most = max(range(len(self.rows)), key=lambda i: self.rows[i][1])
+            step = max(1, round(T.px(52) / cell + .49))
+            for i, (name, v) in enumerate(self.rows):
+                x = cell * i + (cell - bw) / 2
+                h = (base - top) * v / peak
+                if v > 0:
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(T.colour("focus" if i == self._hover else "accent"))
+                    p.drawRoundedRect(QRectF(x, base - h, bw, h), T.px(3), T.px(3))
+                if (i == most and v > 0) or i == self._hover:
+                    text = self.words(v)
+                    w = fm.horizontalAdvance(text)
+                    p.setPen(T.colour("text"))
+                    p.drawText(QPointF(min(max(0.0, x + bw / 2 - w / 2), self.width() - w), base - h - T.px(4)), text)
+                if (len(self.rows) - 1 - i) % step == 0:
+                    w = fm.horizontalAdvance(name)
+                    p.setPen(T.colour("muted"))
+                    p.drawText(QPointF(min(max(0.0, x + bw / 2 - w / 2), self.width() - w), self.height() - fm.descent()), name)
+        p.end()
+
+
+class NavButton(QAbstractButton):
+    """One place in the side bar: icon, name, and how many things there need the owner."""
+
+    def __init__(self, icon: str, text: str, key: str = ""):
+        super().__init__()
+        self.icon_name, self.count, self.count_tone, self.compact = icon, 0, "accent", False
+        self.setText(text)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.key = key
+        self.set_count(0)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+
+    def set_count(self, n: int, tone: str = "accent") -> None:
+        self.count, self.count_tone = n, tone
+        self.setAccessibleName(self.text() + (f", {n} need you" if n else ""))
+        self.setToolTip(self.text() + (f" ({n} need you)" if n else "") + (f"   {self.key}" if self.key else ""))
+        self.update()
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(56 if self.compact else 190), T.px(40))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(48), T.px(34))
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(2, 1, -2, -1)
+        on = self.isChecked()
+        if on or self.underMouse() or self.isDown():
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(T.colour("select" if on else "surface2"))
+            p.drawRoundedRect(r, T.px(8), T.px(8))
+        if on:
+            p.setBrush(T.colour("accent"))
+            p.drawRoundedRect(QRectF(r.left(), r.top() + T.px(9), T.px(3), r.height() - T.px(18)), 1.5, 1.5)
+        if self.hasFocus():
+            p.setPen(QPen(T.colour("focus"), 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r.adjusted(1, 1, -1, -1), T.px(8), T.px(8))
+        s = T.px(19)
+        x = (self.width() - s) / 2 if self.compact else T.px(14)
+        icons.paint(p, self.icon_name, QRectF(x, (self.height() - s) / 2, s, s), T.colour("text" if on else "muted"))
+        f = T.font(14, 600 if on else 400)
+        p.setFont(f)
+        fm = QFontMetrics(f)
+        base = (self.height() - fm.height()) / 2 + fm.ascent()
+        if not self.compact:
+            p.setPen(T.colour("text" if on else "muted"))
+            p.drawText(QPointF(T.px(44), base), self.text())
+        if self.count:
+            fs = T.font(12, 600)
+            fms = QFontMetrics(fs)
+            text = str(self.count)
+            w = max(T.px(20), fms.horizontalAdvance(text) + T.px(12))
+            h = T.px(20) if not self.compact else T.px(16)
+            box = QRectF(self.width() - w - T.px(10), (self.height() - h) / 2, w, h) if not self.compact else QRectF(self.width() / 2 + T.px(3), T.px(2), w, h)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(T.tone(self.count_tone))
+            p.drawRoundedRect(box, h / 2, h / 2)
+            p.setPen(QColor("#111215") if T.name == "dark" else QColor("#ffffff"))
+            p.setFont(fs)
+            p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
+        p.end()
+
+
+class LogoMark(QWidget):
+    def __init__(self, size: int = 28):
+        super().__init__()
+        self.setFixedSize(T.px(size), T.px(size))
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        icons.logo(p, QRectF(0, 0, self.width(), self.height()))
+        p.end()
+
+
+def stacked(*pages: QWidget) -> QStackedWidget:
+    s = QStackedWidget()
+    for w in pages:
+        s.addWidget(w)
+    return s
+
+

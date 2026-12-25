@@ -1,0 +1,240 @@
+"""Proposals: ideas for the agents, from first note to measured result. The owner decides here."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QButtonGroup, QLineEdit, QVBoxLayout, QWidget
+
+from ..core import (FINISHED, MODE_WORDS, MOVING, STATUS_TONE, STATUS_WORDS, TIER_WORDS, WAITING, Action, Snapshot, actions, local, money)
+from ..theme import T
+from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Status, Steps, ask_choice, ask_money, ask_text, button,
+                       clear, column, confirm, label, row, stacked)
+from . import Page
+
+STEPS = ["Idea", "Scored", "Approved", "Built", "Switched on", "Measured"]
+AT = {"new": 0, "awaiting_certification": 0, "triaged": 1, "awaiting_approval": 2, "approved": 3, "building": 3, "escalated": 3, "built": 4,
+      "deploying": 4, "shipped": 5, "measured": 6, "rolled_back": 5, "rejected": 2, "refused": 2, "expired": 1}
+FILTERS = [("waiting", "Waiting for you", WAITING), ("moving", "On their way", MOVING), ("done", "Finished", FINISHED), ("all", "All", ())]
+
+
+def _result(m) -> str:
+    if not isinstance(m, dict):
+        return ""
+    out = str(m.get("verdict") or "")
+    out = out[:1].upper() + out[1:]
+    if m.get("before") is not None and m.get("after") is not None:
+        out += f": typically {m['before']} before, {m['after']} after"
+    if m.get("reason"):
+        out += f". {m['reason']}"
+    return out
+
+
+class ProposalsPage(Page):
+    key, title, icon = "proposals", "Proposals", "proposals"
+
+    def build(self) -> None:
+        self.pid = ""
+        self.which = "waiting"
+        self._drawn: tuple | None = None
+        self.ask = button("Request a change…", lambda: self.app.request_change(), "primary", "Describe a change and Claudia builds it  Ctrl+N")
+        self.head.addWidget(self.ask, 0, Qt.AlignmentFlag.AlignTop)
+
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search proposals")
+        self.search.setAccessibleName("Search proposals")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(lambda _: self._list())
+        self.chips = QButtonGroup(self)
+        chips = QWidget()
+        flow = Flow(6)
+        chips.setLayout(flow)
+        self.chip: dict[str, object] = {}
+        for key, words, _ in FILTERS:
+            b = button(words, kind="chip")
+            b.setCheckable(True)
+            b.setChecked(key == self.which)
+            b.clicked.connect(lambda _=False, k=key: self._filter(k))
+            self.chips.addButton(b)
+            flow.addWidget(b)
+            self.chip[key] = b
+        self.list = RowList("Proposals")
+        self.list.chosen.connect(lambda it: self._choose(it.key))
+        self.list.opened.connect(lambda it: (self._choose(it.key), self.md.show_detail()))
+        self.none = Empty("Nothing is waiting for you", "Ideas from the agents and your own requests show up here when they need a decision.", icon="proposals")
+        self.left = stacked(self.list, self.none)
+        left = Pane(10, 12)
+        left.lay.addWidget(self.search)
+        left.lay.addWidget(chips)
+        left.lay.addWidget(self.left, 1)
+
+        body = QWidget()
+        lay = column(body, 14, 4)
+        self.shape = Status("muted", 14)
+        self.name = label("", "label")
+        self.change = label("", "big", select=True)
+        lay.addLayout(row(self.shape, self.name, gap=8))
+        lay.itemAt(0).layout().setStretch(1, 1)
+        lay.addWidget(self.change)
+        self.steps = Steps(STEPS)
+        lay.addWidget(self.steps)
+        self.notes = QVBoxLayout()
+        self.notes.setSpacing(T.px(6))
+        lay.addLayout(self.notes)
+        self.buttons = QWidget()
+        self.flow = Flow()
+        self.buttons.setLayout(self.flow)
+        lay.addWidget(self.buttons)
+        self.facts = Facts()
+        lay.addWidget(self.facts)
+        lay.addWidget(label("What happened so far", "head"))
+        self.history = Facts()
+        lay.addWidget(self.history)
+        lay.addStretch(1)
+        right = Pane(0, 18)
+        self.stack = stacked(Empty("Choose a proposal", "Its reasons, its risk and what you can do with it are shown here.", icon="proposals"), Scroll(body))
+        right.lay.addWidget(self.stack)
+        self.md = MasterDetail(left, right, "All proposals", (2, 3))
+        self.lay.addWidget(self.md, 1)
+
+    # ------------------------------------------------------------------ drawing
+    def show_snapshot(self, s: Snapshot) -> None:
+        waiting = [p for p in s.proposals if p.get("status") in WAITING]
+        self.sub.setText(f"{len(waiting)} waiting for you. Builds this week: {money(s.evolve_week_usd)}"
+                         + (f" of {money(s.evolve_cap)}" if s.evolve_cap is not None else ""))
+        for key, words, states in FILTERS:
+            n = sum(1 for p in s.proposals if not states or p.get("status") in states)
+            self.chip[key].setText(f"{words} {n}")
+        self.ask.setEnabled(s.claudia.ready)
+        self.ask.setToolTip("Describe a change and Claudia builds it  Ctrl+N" if s.claudia.ready else s.claudia.reason)
+        self._list()
+        self._show()
+
+    def _list(self) -> None:
+        states = next(x[2] for x in FILTERS if x[0] == self.which)
+        q = self.search.text().strip().lower()
+        rows = []
+        for p in self.app.snap.proposals:
+            if states and p.get("status") not in states:
+                continue
+            if q and q not in " ".join(str(p.get(k, "")) for k in ("id", "target_agent", "change", "problem", "author", "status")).lower():
+                continue
+            st = str(p.get("status"))
+            rows.append(Item(p["id"], f"{p.get('target_agent', '?')}: {STATUS_WORDS.get(st, st)}", str(p.get("change") or ""), local(p.get("created_at"), "%b %d"),
+                             STATUS_TONE.get(st, "muted")))
+        self.list.show_items(rows)
+        if q:
+            self.none.say("No match", f"No proposal here contains “{self.search.text().strip()}”. Try All, or a shorter word.")
+        elif self.which == "waiting":
+            self.none.say("Nothing is waiting for you", "Ideas from the agents and your own requests show up here when they need a decision.")
+        else:
+            self.none.say("Nothing here", "No proposal is in this state.")
+        self.left.setCurrentIndex(0 if rows else 1)
+        if rows and not self.app.snap.proposal(self.pid):
+            self.pid = rows[0].key
+        if self.pid:
+            self.list.pick(self.pid, quiet=True)
+
+    def _filter(self, key: str) -> None:
+        self.which = key
+        self.chip[key].setChecked(True)
+        self._list()
+
+    def _show(self) -> None:
+        s = self.app.snap
+        p = s.proposal(self.pid)
+        self.stack.setCurrentIndex(1 if p else 0)
+        if not p:
+            return
+        going = [r for r in self.app.desk.requests if r.open and self.pid in r.text]
+        sig = (repr(p), s.claudia.ready, s.claudia.reason if not s.claudia.ready else "", len(going))
+        if sig == self._drawn:
+            return
+        focused = self.focusWidget().accessibleName() if self.focusWidget() and self.buttons.isAncestorOf(self.focusWidget()) else ""
+        self._drawn = sig
+        st, tier, agent = str(p.get("status")), p.get("tier"), p.get("target_agent", "?")
+        tone = STATUS_TONE.get(st, "muted")
+        self.shape.set(tone)
+        self.name.setText(f"{agent}, {STATUS_WORDS.get(st, st).lower()}, asked for by {p.get('author') or 'unknown'}")
+        self.change.setText(str(p.get("change") or "(no description)"))
+        self.steps.set(AT.get(st, 0), {"escalated": "bad", "rejected": "muted", "refused": "warn", "expired": "muted", "rolled_back": "warn"}.get(st, "accent"))
+        clear(self.notes)
+        run = next((r for r in s.runs if p.get("run_id") and r["run_id"] == p["run_id"]), None)
+        if st == "escalated":
+            why = (run or {}).get("escalation") or next((h.get("note") for h in reversed(p.get("history") or []) if h.get("to") == "escalated"), "")
+            self.notes.addWidget(Banner(str(why or "The build stopped before it finished."), "bad",
+                                        "Open the build" if run else "", (lambda r=run: self.app.go("builder", r["run_id"])) if run else None))
+        if p.get("measure_note"):
+            self.notes.addWidget(Banner(str(p["measure_note"]), "warn"))
+        if st == "awaiting_approval" and tier == 2:
+            self.notes.addWidget(Banner(f"This touches money or orders. After the build you decide once more before {agent} runs it.", "warn"))
+        if going:
+            self.notes.addWidget(Banner(f"{going[0].title}: Claudia is working on it.", "info"))
+        clear(self.flow)
+        for a in actions(p, s.job_cap):
+            b = button(a.label, lambda a=a: self.act(a), "primary" if a.primary else "danger" if a.danger else "")
+            b.setEnabled(s.claudia.ready and not going)
+            if not s.claudia.ready:
+                b.setToolTip(s.claudia.reason)
+            elif a.says:
+                b.setToolTip(a.says)
+            self.flow.addWidget(b)
+            if focused and b.accessibleName() == focused:
+                b.setFocus()
+        self.facts.show_pairs([
+            ("Why", p.get("problem") or ""), ("What it should bring", p.get("expected_gain") or ""),
+            ("Risk", TIER_WORDS.get(tier, "Not scored yet") + (f". {str(p.get('tier_reason'))[:1].upper()}{str(p.get('tier_reason'))[1:]}." if p.get("tier_reason") else "")),
+            ("Models", MODE_WORDS.get(p.get("provider_mode"), str(p.get("provider_mode") or ""))),
+            ("Measured by", str(p.get("metric") or "").replace("_", " ")), ("Result", _result(p.get("measurement"))),
+            ("Spent on the build", (money(run["cost"]) if run and run.get("cost") is not None else "") + (f" of {money(float(p['original_cap']) + float(p.get('topped_up') or 0))}" if run and p.get("original_cap") else "")),
+            ("Files it touches", ", ".join(map(str, p.get("touched_paths") or []))), ("Number", p["id"])])
+        self.history.show_pairs([(local(h.get("ts")), STATUS_WORDS.get(h.get("to"), str(h.get("to") or "")) + (f": {h['note']}" if h.get("note") else ""))
+                                 for h in reversed(p.get("history") or []) if isinstance(h, dict)] or [(local(p.get("created_at")), "Written down")])
+
+    # ------------------------------------------------------------------ doing
+    def _choose(self, pid: str) -> None:
+        self.pid = pid
+        self._show()
+
+    def open_item(self, key: str) -> None:
+        p = self.app.snap.proposal(key)
+        if not p:
+            return
+        self.pid = key
+        self.search.clear()
+        want = next((k for k, _, states in FILTERS if p.get("status") in states), "all")
+        if self.which not in (want, "all"):
+            self._filter(want)
+        self._list()
+        self._show()
+        self.md.show_detail()
+
+    def find(self) -> None:
+        self.md.show_list()
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def act(self, a: Action) -> None:
+        p = self.app.snap.proposal(self.pid)
+        if not p:
+            return
+        agent, text = p.get("target_agent", "?"), a.command
+        if a.needs == "text":
+            got = ask_text(self, "Edit the description", a.says, str(p.get("change") or ""), "Save", 2000)
+        elif a.needs == "usd":
+            left = float(p.get("original_cap") or self.app.snap.job_cap or 8.0) - float(p.get("topped_up") or 0)
+            if left < 0.01:
+                self.app.toast("This build already has twice its first budget, which is the most Claudia allows.", "warn")
+                return
+            got = ask_money(self, "Add budget to this build", a.says + f" You can add up to {money(left)}, within your monthly allowance.", min(4.0, left), left)
+            got = f"{got:.2f}" if got else None
+        elif a.needs == "mode":
+            got = ask_choice(self, "Which models build this?", a.says, [(k, v) for k, v in MODE_WORDS.items() if k], str(p.get("provider_mode") or ""))
+        else:
+            got = ""
+            if a.says and (a.primary or a.danger) and not confirm(self, f"{a.label}: {agent}", a.says, a.label.rstrip("…"), danger=a.danger):
+                return
+        if got is None:
+            return
+        self.app.send(text.replace("{text}", " ".join(str(got).split())) if a.needs else text, f"{a.label.rstrip('…')} ({agent})")
+        self._drawn = None
+        self._show()

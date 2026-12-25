@@ -1,12 +1,12 @@
 @echo off
 REM ======================================================================
-REM  Claudia 3.4.0 - set up and test.  Safe to run again.
+REM  Claudia 4.0.0 - set up and test.  Safe to run again.
 REM  Creates a private Python environment (.venv) in this folder and runs
 REM  every test offline. Nothing outside this folder is touched.
 REM ======================================================================
 cd /d "%~dp0"
 where python >nul 2>nul || (echo Python was not found. Install Python 3.11 or newer from python.org and tick "Add python.exe to PATH". & pause & exit /b 1)
-python -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" || (echo Claudia 3 needs Python 3.11 or newer. & pause & exit /b 1)
+python -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)" || (echo Claudia needs Python 3.11 or newer. & pause & exit /b 1)
 if not exist .venv\Scripts\python.exe (
   echo Creating a private Python environment in .venv ...
   python -m venv .venv || (echo Could not create the environment. & pause & exit /b 1)
@@ -25,7 +25,8 @@ for /f "tokens=1 delims==" %%k in ('set') do (echo %%k | findstr /i "KEY TOKEN S
 set RESULT=0
 echo --- Claudia's own tests ---
 set TRIUMVIRATE_SANDBOX=1
-python -m pytest tests\unit tests\acceptance evals\heldout --import-mode=importlib -p no:cacheprovider
+set QT_QPA_PLATFORM=offscreen
+python -m pytest tests\unit tests\acceptance tests\desktop evals\heldout --import-mode=importlib -p no:cacheprovider
 if errorlevel 1 set RESULT=1
 echo --- The builder's tests: these take one to three minutes ---
 set TRIUMVIRATE_SANDBOX=

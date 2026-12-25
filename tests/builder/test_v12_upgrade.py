@@ -366,8 +366,7 @@ def test_ui_launcher_is_crlf_and_version_is_1_2():
     assert __version__.startswith("1.3.")   # 1.3.0: the builder inside Claudia 3
     bat = (ROOT / "start_triumvirate_ui.bat").read_bytes()
     assert b"\r\n" in bat and b"\n" not in bat.replace(b"\r\n", b"") and b"python -m triumvirate %* ui" in bat
-    assert (ROOT / "triumvirate" / "webui" / "static" / "index.html").exists()
-    assert "webui/static/*" in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert not (ROOT / "triumvirate" / "webui").exists()      # 4.0.0: the browser page became a native window
 
 
 def test_ui_subcommand_is_registered():

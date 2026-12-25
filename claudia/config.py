@@ -325,6 +325,14 @@ class Settings:
         return self.base_dir / "start_claudia.bat"
 
 
+def _topup_allowance(evolve: dict) -> float:
+    """The shipped claudia.toml names this limit monthly_topup_allowance_usd, but until 4.0.0 only the short name was
+    read, so a changed limit was ignored and the default stayed in force. Both names count; with both, the lower one."""
+    names = [n for n in ("monthly_topup_allowance_usd", "monthly_topup_allowance") if n in evolve]
+    return min((_num(evolve, n, DEFAULT_MONTHLY_TOPUP_ALLOWANCE, 0.0, 10000.0) for n in names),
+               default=DEFAULT_MONTHLY_TOPUP_ALLOWANCE)
+
+
 def load_settings(base: Path | None = None) -> Settings:
     """Build Settings from config/claudia.toml and the environment."""
     root = Path(base) if base is not None else base_dir()
@@ -381,9 +389,7 @@ def load_settings(base: Path | None = None) -> Settings:
         dedup_days=_int(sched, "dedup_days", 30, 1, 365),
         provider_mode=_provider_mode(evolve),
         auto_approve_tier0=_bool(evolve, "auto_approve_tier0", False),
-        monthly_topup_allowance=_num(
-            evolve, "monthly_topup_allowance", DEFAULT_MONTHLY_TOPUP_ALLOWANCE, 0.0, 10000.0
-        ),
+        monthly_topup_allowance=_topup_allowance(evolve),
         monthly_model_cap=_optional_num(evolve, "monthly_model_cap", 0.0, 100000.0),
         reminder_interval_hours=reminder_interval if reminder_interval is not None else reminder_hours,
         actions_per_run=_int(evolve, "actions_per_run", DEFAULT_ACTIONS_PER_RUN, 0, 10000),

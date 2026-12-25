@@ -1,0 +1,40 @@
+# Progress
+
+Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
+
+## Run 1: 4.0.0, a window of her own (2026-12-24)
+
+**Improvement.** One native window (PySide6, Qt widgets) for everything Claudia does. It replaces the builder's
+browser page and covers the separate desktop app. Three old defects fixed on the way (see CHANGELOG.md).
+
+**Layout choice.** Two layouts were compared on the same task, "find out what needs me and act on it", at
+1280 x 900 with a fleet of six:
+
+| | A: stacked cards, one per agent (the earlier app) | B: list with details beside it (chosen) |
+| --- | --- | --- |
+| Agents seen without scrolling | 2 | 6 |
+| Where decisions show | on another page | at the top of the same list |
+| Clicks to approve a waiting proposal | 3 (page, row, Approve) and the question | 2 (row, Approve) and the question |
+| Small window | cards get longer | list first, details open over it |
+
+**Coverage** (environment: Linux, Python 3.13, Qt off screen, demo fleet in a temporary folder)
+
+| Workflow | Action and expected result | Status | Evidence |
+| --- | --- | --- | --- |
+| Every page draws | 1280x820, 640x480, 1366x768 at 175% text, 3440x1440; no page forces the window larger, no button text is cut | PASS | tests/desktop/test_window.py |
+| Keyboard and names | every control has a name and can take the focus; Ctrl+1 to 9 | PASS | tests/desktop/test_window.py |
+| Colours | text 4.5:1, shapes 3:1, both looks | PASS | tests/desktop/test_theme.py |
+| Approve, reject, switch on | asks first; "no" sends nothing; the state changes on disk | PASS | tests/desktop/test_window.py |
+| Request a change, ask a question | reaches the inbox, the answer comes back | PASS | tests/desktop/test_window.py |
+| Claudia is off | buttons are grey and say why; nothing is written | PASS | tests/desktop/test_window.py, test_core.py |
+| Click not picked up | taken back after 25 s | PASS | tests/desktop/test_core.py |
+| Emergency stop | works while Claudia is off; one failure does not keep the second from stopping | PASS | tests/desktop |
+| Settings | one line changes; zip first; bad value or no backup saves nothing; keys never shown or zipped | PASS | tests/desktop/test_settings_files.py |
+| Builder | practice conversation to finished agent; one click answers one question | PASS | tests/desktop/test_window.py, tests/builder/test_sessions.py |
+| Discord bot, command line, inbox, deployer | unchanged behaviour | PASS | tests/unit, tests/acceptance, evals/heldout |
+| Windows: screen reader, taskbar icon, start with Windows, real display scaling | needs a Windows PC | UNTESTED | |
+| Real models, real Discord | needs keys; not used in tests | N/A | |
+
+**Decisions.** PySide6-Essentials rather than tkinter: per-pixel layout at any text size, real accessibility names,
+and one toolkit for the builder and the panel. The window never edits an agent; it writes to Claudia's inbox and she
+checks every command again.

@@ -11,7 +11,7 @@
     python -m triumvirate backtest AGENT_DIR   re-check a released agent against its baseline
     python -m triumvirate improve [report|auto|rollback|lessons]
     python -m triumvirate doctor [--ping]      check your setup
-    python -m triumvirate ui [--port N]        open the web interface in your browser (v1.2)
+    python -m triumvirate ui                   open the builder in the Claudia window (4.0.0)
 Add --mock to any command to run offline with simulated models (free).
 build and resume accept --provider-mode anthropic_only|tri_provider (flag > spec metadata > config > anthropic_only);
 a resumed run keeps the mode it was started with.
@@ -83,9 +83,10 @@ def _parser() -> argparse.ArgumentParser:
     im.add_argument("action", nargs="?", default="report", choices=["report", "auto", "rollback", "lessons"])
     d = sub.add_parser("doctor", help="check your setup")
     d.add_argument("--ping", action="store_true", help="make one tiny call to each provider (costs < $0.001)")
-    w = sub.add_parser("ui", help="open the web interface in your browser")
-    w.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: a free one)")
-    w.add_argument("--no-browser", action="store_true", help="do not open the browser automatically")
+    w = sub.add_parser("ui", help="open the builder in the Claudia window")
+    # 4.0.0: the browser page is gone; these two are still accepted so older shortcuts keep working.
+    w.add_argument("--port", type=int, default=0, help=argparse.SUPPRESS)
+    w.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
     return p
 
 
@@ -132,10 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         if command == "doctor":
             return cmd_doctor(cfg, args, ui)
         if command == "ui":
-            from triumvirate.webui.server import serve
-
-            return serve(cfg, config_path=args.config, port=int(args.port or 0), open_browser=not args.no_browser,
-                         mock_default=bool(args.mock))
+            return cmd_ui(args, ui)
     except SetupError as exc:
         ui.say(str(exc))
         return 2
@@ -144,6 +142,22 @@ def main(argv: list[str] | None = None) -> int:
                "'python -m triumvirate resume <run id>' (add --mock for a simulated run) to continue.")
         return 130
     return 0
+
+
+def cmd_ui(args, ui: ConsoleUI) -> int:
+    """Open the builder page of the native Claudia window (the browser interface was retired in 4.0.0)."""
+    try:
+        from claudia_desktop.__main__ import main as desktop_main
+    except ImportError as exc:
+        ui.say(f"The Claudia window is not available here ({exc}).\nPlan in this console instead: "
+               "python -m triumvirate chat")
+        return 2
+    argv = ["--page", "builder"]
+    if args.mock:
+        argv.append("--mock")
+    if args.config:
+        argv += ["--builder-config", str(args.config)]
+    return desktop_main(argv)
 
 
 # ---------------------------------------------------------------------- chat / build

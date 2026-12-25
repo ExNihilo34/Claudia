@@ -1,5 +1,6 @@
-# Claudia 3.4.1 (supervisor + the built-in builder, with provider modes)
+# Claudia 4.0.0 (supervisor, her window, and the built-in builder)
 discord.py>=2.3
+PySide6-Essentials>=6.8,<7
 anthropic>=0.30
 python-dotenv>=1.0
 openai>=1.30

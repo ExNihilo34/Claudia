@@ -1,0 +1,501 @@
+"""The window: side bar, pages, one background refresh, one place that talks to Claudia."""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+import shiboken6
+from PySide6.QtCore import QByteArray, QPropertyAnimation, QRect, Qt, QTimer, QUrl
+from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QDesktopServices, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLineEdit, QMainWindow,
+                               QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget)
+
+from claudia import __version__
+
+from . import core, theme
+from .icons import app_icon
+from .pages.ask import AskPage
+from .pages.builder import BuilderPage
+from .pages.fleet import FleetPage
+from .pages.history import HistoryPage
+from .pages.logs import LogsPage
+from .pages.proposals import ProposalsPage
+from .pages.settings import SettingsPage
+from .pages.spending import SpendingPage
+from .pages.tools import ToolsPage
+from .theme import T
+from .widgets import Item, LogoMark, NavButton, RowList, Sheet, Status, button, column, label, row
+from .worker import Worker
+
+PAGES = [FleetPage, AskPage, ProposalsPage, BuilderPage, HistoryPage, SpendingPage, LogsPage, ToolsPage, SettingsPage]
+REFRESH_MS = 5000
+
+
+class Toast(QFrame):
+    """A short message at the bottom. It stays until read when something went wrong."""
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.setObjectName("toast")
+        self.shape = Status("good", 13)
+        self.text = label("")
+        self.text.setMaximumWidth(T.px(560))
+        self.x = button("Close", self.hide, "quiet")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(T.px(16), T.px(8), T.px(8), T.px(8))
+        lay.setSpacing(T.px(10))
+        lay.addWidget(self.shape)
+        lay.addWidget(self.text, 1)
+        lay.addWidget(self.x)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.hide)
+        self.restyle()
+        self.hide()
+
+    def restyle(self) -> None:
+        self.setStyleSheet(f"#toast {{ background: {T.c['surface2']}; border: 1px solid {T.c['control']}; border-radius: {T.px(10)}px; }}")
+
+    def say(self, text: str, tone: str) -> None:
+        self.shape.set(tone)
+        self.text.setText(text)
+        self.setAccessibleName(text)
+        self.show()
+        self.place()
+        self.raise_()
+        self.timer.stop()
+        if tone not in ("bad", "warn"):
+            self.timer.start(6000)
+
+    def place(self) -> None:
+        p = self.parentWidget()
+        w = min(p.width() - T.px(40), T.px(640))
+        self.text.setMaximumWidth(w)
+        self.setFixedWidth(min(w, max(T.px(320), self.text.fontMetrics().horizontalAdvance(self.text.text()) + T.px(150))))
+        self.adjustSize()
+        h = self.layout().heightForWidth(self.width()) if self.layout().hasHeightForWidth() else self.sizeHint().height()
+        self.resize(self.width(), max(h, T.px(44)))
+        self.move((p.width() - self.width()) // 2, p.height() - self.height() - T.px(22))
+
+
+class Palette(QDialog):
+    """Ctrl+K: go anywhere, do anything, by typing part of its name."""
+
+    def __init__(self, app: "Window"):
+        super().__init__(app)
+        self.setWindowTitle("Go to")
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        self.setModal(True)
+        self.app = app
+        lay = column(self, 8, 12)
+        self.box = QLineEdit()
+        self.box.setPlaceholderText("Go to a page, an agent or a proposal, or do something")
+        self.box.setAccessibleName("Go to")
+        self.list = RowList("Results", lines=1)
+        self.none = label("Nothing matches.", "muted")
+        lay.addWidget(self.box)
+        lay.addWidget(self.none)
+        lay.addWidget(self.list, 1)
+        self.setStyleSheet(f"QDialog {{ background: {T.c['surface']}; border: 1px solid {T.c['control']}; }}")
+        self.all = self._everything()
+        self.box.textChanged.connect(self._filter)
+        self.box.returnPressed.connect(self._go)
+        self.list.opened.connect(lambda _: self._go())
+        self.box.installEventFilter(self)
+        self.resize(T.px(560), T.px(420))
+        self.move(app.mapToGlobal(app.rect().center()).x() - self.width() // 2, app.mapToGlobal(app.rect().topLeft()).y() + T.px(90))
+        self._filter("")
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if obj is self.box and event.type() == event.Type.KeyPress and event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+            i = self.list.currentIndex().row() + (1 if event.key() == Qt.Key.Key_Down else -1)
+            if 0 <= i < len(self.list.items.rows):
+                self.list.setCurrentIndex(self.list.items.index(i))
+            return True
+        return super().eventFilter(obj, event)
+
+    def _everything(self) -> list[Item]:
+        a, s = self.app, self.app.snap
+        out = [Item("p" + p.key, p.title, f"Page, Ctrl+{i + 1}", data=lambda k=p.key: a.go(k)) for i, p in enumerate(a.pages.values())]
+        out += [Item("a" + c["name"], c["name"], f"Agent, {c['state']}", data=lambda n=c["name"]: a.go("fleet", n)) for c in s.cards]
+        out += [Item("x1", "Request a change", "Describe it and Claudia builds it", data=a.request_change),
+                Item("x2", "Emergency stop", "Zapp and Meowth", data=lambda: a.pages["fleet"].stop_all()),
+                Item("x3", "Plan a new agent", "Builder", data=lambda: (a.go("builder"), a.pages["builder"].plan())),
+                Item("x4", "Check Claudia", "Tools", data=lambda: (a.go("tools"), a.pages["tools"]._check())),
+                Item("x5", "Light or dark", "This window", data=lambda: a.set_look(theme="light" if T.name == "dark" else "dark")),
+                Item("x6", "Keyboard shortcuts", "Help", data=a.shortcuts)]
+        out += [Item("l" + c["name"], f"{c['name']} log", "Logs", data=lambda n=c["name"]: a.go("logs", n)) for c in s.cards]
+        out += [Item("q" + p["id"], f"{p.get('target_agent')}: {p.get('change')}", core.STATUS_WORDS.get(p.get("status"), ""), data=lambda i=p["id"]: a.go("proposals", i)) for p in s.proposals[:200]]
+        return out
+
+    def _filter(self, text: str) -> None:
+        words = text.lower().split()
+        rows = [it for it in self.all if all(w in f"{it.title} {it.detail}".lower() for w in words)]
+        rows.sort(key=lambda it: 0 if not words or it.title.lower().startswith(words[0]) else 1)
+        self.list.show_items(rows[:40])
+        if rows:
+            self.list.setCurrentIndex(self.list.items.index(0))
+        self.none.setVisible(not rows)
+
+    def _go(self) -> None:
+        it = self.list.current()
+        self.accept()
+        if it:
+            QTimer.singleShot(0, it.data)
+
+
+class Window(QMainWindow):
+    def __init__(self, home: Path, *, demo: bool = False, mock: bool = False, page: str = "fleet", builder_config: Path | None = None, refresh: bool = True):
+        super().__init__()
+        self.home, self.root = Path(home), Path(home).parent
+        self.demo, self.mock = demo, mock
+        self.builder_config = Path(builder_config) if builder_config else self._builder_config()
+        self.reader = core.Reader(self.home)
+        self.desk = core.Desk(self.home)
+        self.worker = Worker(self)
+        self.snap = core.Snapshot()
+        self.ui = core.load_ui_state(self.home)
+        self.setWindowTitle("Claudia" + (" (demo)" if demo else ""))
+        self.setWindowIcon(app_icon())
+        self.setMinimumSize(640, 480)
+        self._closing = False
+        self.current = page if page in {p.key for p in PAGES} else "fleet"
+        self._build()
+        self._place()
+        self._keys()
+        self.go(self.current)
+        self.tick = QTimer(self)
+        self.tick.timeout.connect(self.refresh)
+        self.poller = QTimer(self)
+        self.poller.timeout.connect(self._poll)
+        if refresh:
+            self.refresh()
+            self.tick.start(REFRESH_MS)
+            self.poller.start(500)
+
+    def _builder_config(self) -> Path | None:
+        p = self.home / "config" / "triumvirate.toml"
+        return p if p.is_file() else None
+
+    # ------------------------------------------------------------------ building
+    def _build(self) -> None:
+        body = QWidget()
+        lay = QHBoxLayout(body)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.rail = QWidget()
+        self.rail.setObjectName("rail")
+        self.rail.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.rail_lay = QVBoxLayout(self.rail)
+        self.rail_lay.setContentsMargins(T.px(8), T.px(16), T.px(8), T.px(12))
+        self.rail_lay.setSpacing(T.px(3))
+        self.word = label("Claudia", "big", wrap=False)
+        mark = row(LogoMark(26), self.word, gap=10)
+        mark.setContentsMargins(T.px(9), 0, 0, T.px(14))
+        mark.setStretch(1, 1)
+        self.rail_lay.addLayout(mark)
+        self.group = QButtonGroup(self)
+        self.nav: dict[str, NavButton] = {}
+        self.pages: dict[str, QWidget] = {}
+        self.stack = QStackedWidget()
+        for i, cls in enumerate(PAGES):
+            b = NavButton(cls.icon, cls.title, f"Ctrl+{i + 1}")
+            b.clicked.connect(lambda _=False, k=cls.key: self.go(k))
+            self.group.addButton(b)
+            self.nav[cls.key] = b
+            if cls is LogsPage:
+                self.rail_lay.addStretch(1)
+            self.rail_lay.addWidget(b)
+            page = cls(self)
+            self.pages[cls.key] = page
+            self.stack.addWidget(page)
+        self.foot = QWidget()
+        fl = column(self.foot, 2)
+        fl.setContentsMargins(T.px(13), T.px(10), T.px(6), 0)
+        self.dot = Status("muted", 10)
+        self.foot_text = label("", "label", wrap=False)
+        line = row(self.dot, self.foot_text)
+        line.setStretch(1, 1)
+        fl.addLayout(line)
+        self.version = label(f"{'Demo, ' if self.demo else ''}{__version__}", "label", wrap=False)
+        self.version.setToolTip(str(self.home))
+        fl.addWidget(self.version)
+        self.rail_lay.addWidget(self.foot)
+        lay.addWidget(self.rail)
+        lay.addWidget(self.stack, 1)
+        self.setCentralWidget(body)
+        self.toast_box = Toast(body)
+        self.update_counts()
+
+    def _place(self) -> None:
+        geo = self.ui.get("geometry")
+        if isinstance(geo, str) and self.restoreGeometry(QByteArray.fromBase64(geo.encode())):
+            return
+        area = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        w, h = min(T.px(1280), int(area.width() * .92)), min(T.px(820), int(area.height() * .92))
+        self.setGeometry(QRect(area.x() + (area.width() - w) // 2, area.y() + (area.height() - h) // 2, w, h))
+
+    def _keys(self) -> None:
+        def key(seq: str, on) -> None:
+            QShortcut(QKeySequence(seq), self, on)
+        for i, k in enumerate(self.pages):
+            key(f"Ctrl+{i + 1}", lambda k=k: self.go(k))
+        key("Ctrl+K", self.palette_box)
+        key("F5", lambda: (self.refresh(), self.toast("Up to date.", "good")))
+        key("Ctrl+F", lambda: self.pages[self.current].find())
+        key("Ctrl+N", self.request_change)
+        key("Ctrl+Shift+S", lambda: self.pages["fleet"].stop_all())
+        key("Ctrl+S", lambda: self.pages["settings"].save() if self.current == "settings" else None)
+        key("F1", self.shortcuts)
+        for seq, step in (("Ctrl++", 1), ("Ctrl+=", 1), ("Ctrl+-", -1)):
+            key(seq, lambda step=step: self._zoom(step))
+        key("Ctrl+0", lambda: self.set_look(size=100))
+
+    def _zoom(self, step: int) -> None:
+        i = theme.SIZES.index(T.size) + step
+        if 0 <= i < len(theme.SIZES):
+            self.set_look(size=theme.SIZES[i])
+
+    def shortcuts(self) -> None:
+        from .widgets import Facts
+        s = Sheet(self, "Keyboard shortcuts", ok="Close", cancel="")
+        s.body.addWidget(Facts([("Go anywhere", "Ctrl+K"), ("Pages", "Ctrl+1 to Ctrl+9"), ("Search this page", "Ctrl+F"), ("Request a change", "Ctrl+N"),
+                                ("Emergency stop", "Ctrl+Shift+S"), ("Read everything again", "F5"), ("Larger, smaller, normal text", "Ctrl++  Ctrl+-  Ctrl+0"),
+                                ("Save settings", "Ctrl+S"), ("Back to the list, in a small window", "Esc"), ("This list", "F1")]))
+        s.exec()
+
+    # ------------------------------------------------------------------ moving around
+    def go(self, key: str, item: str = "") -> None:
+        if key not in self.pages:
+            return
+        change = key != self.current or not self.nav[key].isChecked()
+        self.current = key
+        self.nav[key].setChecked(True)
+        page = self.pages[key]
+        self.stack.setCurrentWidget(page)
+        page.show_snapshot(self.snap)
+        if change:
+            page.opened()
+            self._fade(page)
+        if item:
+            page.open_item(item)
+
+    def _fade(self, page: QWidget) -> None:
+        if not T.motion or not self.isVisible():
+            return
+        eff = QGraphicsOpacityEffect(page)
+        page.setGraphicsEffect(eff)
+        anim = QPropertyAnimation(eff, b"opacity", page)
+        anim.setDuration(110)
+        anim.setStartValue(.35)
+        anim.setEndValue(1.0)
+        anim.finished.connect(lambda: page.setGraphicsEffect(None))
+        anim.start(QPropertyAnimation.DeletionPolicy.DeleteWhenStopped)
+
+    def palette_box(self) -> None:
+        Palette(self).exec()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        compact = event.size().width() < T.px(900)
+        if self.nav["fleet"].compact != compact:
+            for b in self.nav.values():
+                b.compact = compact
+                b.updateGeometry()
+            self.word.setVisible(not compact)
+            self.foot_text.setVisible(not compact)
+            self.version.setVisible(not compact)
+        self.rail.setFixedWidth(T.px(64 if compact else 204))
+        if self.toast_box.isVisible():
+            self.toast_box.place()
+
+    # ------------------------------------------------------------------ data
+    def refresh(self) -> None:
+        self.worker.run("snapshot", self.reader.read, self.show_snapshot, lambda e: self.toast(f"Could not read the fleet: {e}", "bad"))
+
+    def show_snapshot(self, s: core.Snapshot) -> None:
+        self.snap = s
+        if self._closing:
+            return
+        self.pages[self.current].show_snapshot(s)
+        self.update_counts()
+
+    def update_counts(self) -> None:
+        s = self.snap
+        needs = core.attention(s)
+        self.nav["fleet"].set_count(len(needs), "bad" if any(a.tone == "bad" for a in needs) else "accent")
+        self.nav["proposals"].set_count(sum(1 for p in s.proposals if p.get("status") in core.WAITING))
+        b = self.pages.get("builder")
+        asking = sum(1 for x in b.busy() if x.status == "waiting") if b else 0
+        self.nav["builder"].set_count(asking)
+        c = s.claudia
+        self.dot.set("muted" if not s.at else "bad" if not c.ready else "warn" if c.frozen or c.stopped else "good")
+        self.foot_text.setText("Reading…" if not s.at else "Not running" if not c.ready else "Paused" if c.frozen or c.stopped else "Running")
+        self.foot.setToolTip(c.reason)
+
+    def _poll(self) -> None:
+        if not self.desk.busy():
+            return
+        changed = self.desk.poll()
+        for r in changed:
+            if not r.open:
+                self._answered(r)
+        if self.current == "ask" or changed:
+            self.pages["ask"].refresh()
+        if changed:
+            self.pages[self.current].show_snapshot(self.snap)
+
+    def _answered(self, r: core.Request) -> None:
+        if not getattr(r, "quiet", False) or (self.current != "ask" and r.state != "answered"):
+            first = r.reply.strip().replace("**", "").split("\n")[0]
+            self.toast(first[:260] or r.title, {"answered": "good", "refused": "warn"}.get(r.state, "bad"))
+        self.refresh()
+        QTimer.singleShot(1500, self.refresh)
+
+    # ------------------------------------------------------------------ doing
+    def send(self, text: str, title: str = "", quiet: bool = False) -> core.Request | None:
+        try:
+            r = self.desk.send(text, title)
+        except ValueError as exc:
+            self.toast(str(exc), "warn")
+            return None
+        r.quiet = quiet
+        if not quiet:
+            self.toast(f"{title or text}: sent to Claudia.", "busy")
+        return r
+
+    def request_change(self, agent: str = "") -> None:
+        if not self.snap.claudia.ready:
+            self.toast(self.snap.claudia.reason, "warn")
+            return
+        names = [c["name"] for c in self.snap.cards]
+        cap = f" It may cost up to {core.money(self.snap.job_cap)}." if self.snap.job_cap is not None else ""
+        s = Sheet(self, "Request a change", "Say what should be different, in plain words. Claudia builds it as a new version and tests it." + cap, "Send to Claudia")
+        who = QComboBox()
+        who.addItems(names)
+        who.setCurrentIndex(max(0, who.findText(agent)))
+        who.setAccessibleName("Agent")
+        what = QPlainTextEdit()
+        what.setPlaceholderText("For example: send the daily summary at 7 PM instead of 9 PM")
+        what.setAccessibleName("What should change")
+        what.setTabChangesFocus(True)
+        what.setMinimumHeight(T.px(110))
+        mode = QComboBox()
+        for v, w in ((None, "Usual models"), ("anthropic-only", core.MODE_WORDS["anthropic_only"]), ("tri-provider", core.MODE_WORDS["tri_provider"])):
+            mode.addItem(w, v)
+        mode.setAccessibleName("Models")
+        note = label("", "muted")
+
+        def explain() -> None:
+            n = who.currentText().lower()
+            note.setText("Anything that touches money or orders asks you again before it is switched on." if n in core.OWN_APP_ONLY else
+                         "Small changes are switched on when their tests pass. Risky ones ask you first.")
+        who.currentIndexChanged.connect(explain)
+        explain()
+        for name, w in (("Agent", who), ("What should change", what), ("Models", mode)):
+            n = label(name, "label")
+            n.setBuddy(w)
+            s.body.addWidget(n)
+            s.body.addWidget(w)
+        s.body.addWidget(note)
+        s.check = lambda: ("Say what should change." if len(what.toPlainText().split()) < 2 else "Please keep it under 1,500 characters." if len(what.toPlainText()) > 1500 else "")
+        what.setFocus()
+        if s.exec():
+            flag = f" --{mode.currentData()}" if mode.currentData() else ""
+            self.send(f"!evolve {who.currentText()}: {' '.join(what.toPlainText().split())}{flag}", f"Change to {who.currentText()}")
+
+    def estop(self, names: list[str]) -> None:
+        results = core.estop(names, self.snap.cards, self.root)
+        ok = all(r[1] for r in results)
+        self.toast(" ".join(r[2] for r in results), "good" if ok else "bad")
+        self.refresh()
+
+    def open_path(self, path) -> None:
+        p = Path(str(path or ""))
+        if not str(path or "") or not p.exists():
+            self.toast(f"That does not exist: {path}" if path else "There is nothing to open.", "warn")
+            return
+        if self.demo and os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(p))):
+            self.copy(str(p), "Windows did not open it, so the path is copied instead.")
+
+    def copy(self, text: str, words: str = "Copied.") -> None:
+        QGuiApplication.clipboard().setText(text)
+        self.toast(words, "good")
+
+    def toast(self, text: str, tone: str = "good") -> None:
+        self.toast_box.say(text, tone)
+        self.say(text)
+
+    def say(self, text: str) -> None:
+        """Tell a screen reader."""
+        if QAccessible.isActive():
+            QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, text))
+
+    # ------------------------------------------------------------------ look
+    def set_look(self, **kw) -> None:
+        self.ui.update(kw)
+        self._remember()
+        if set(kw) - {"motion"}:
+            QTimer.singleShot(0, self._rebuild)
+        else:
+            T.motion = bool(self.ui.get("motion", True))
+
+    def _rebuild(self) -> None:
+        """Lengths and colours are baked into the parts, so a new look draws the window again, on the same page."""
+        settings, builder = self.pages["settings"], self.pages["builder"]
+        pending, live = settings.changes(), builder.view.session
+        key, manager, service = self.current, builder.manager, builder.service
+        at = settings.scroll.verticalScrollBar().value() if key == "settings" else 0
+        old = self.takeCentralWidget()
+        builder.timer.stop()
+        shiboken6.delete(old)                         # now, so the new look is not first applied to every old part
+        theme.apply(QApplication.instance(), self.ui.get("theme", "system"), self.ui.get("size", 100), self.ui.get("motion", True))
+        self._build()
+        nb, ns = self.pages["builder"], self.pages["settings"]
+        if manager is not None:
+            nb.manager, nb.service = manager, service
+            if live is not None:
+                nb.follow(live)
+        ns._loading = True
+        for where, value in pending.items():
+            from .settings_files import FIELDS
+            if FIELDS[where].kind == "secret":
+                ns.secrets[where] = value
+                value = True
+            ns._set(FIELDS[where], value)
+        ns._loading = False
+        ns._touch()
+        self.nav[key].setChecked(True)
+        self.go(key)
+        size = self.size()
+        self.nav["fleet"].compact = not (size.width() < T.px(900))          # makes the next line lay the side bar out again
+        from PySide6.QtGui import QResizeEvent
+        self.resizeEvent(QResizeEvent(size, size))
+        if at:
+            QTimer.singleShot(0, lambda: ns.scroll.verticalScrollBar().setValue(at))
+        if key == "settings":
+            ns.look.setFocus()
+
+    def _remember(self) -> None:
+        core.save_ui_state(self.home, self.ui)
+
+    # ------------------------------------------------------------------ closing
+    def closeEvent(self, event) -> None:  # noqa: N802
+        for p in self.pages.values():
+            if not p.leave_ok():
+                event.ignore()
+                return
+        self._closing = True
+        self.tick.stop()
+        self.poller.stop()
+        self.ui["geometry"] = bytes(self.saveGeometry().toBase64()).decode()
+        self.ui["closed"] = int(time.time())
+        self._remember()
+        self.worker.close()
+        super().closeEvent(event)
+
+

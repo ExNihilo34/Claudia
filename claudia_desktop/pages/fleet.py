@@ -1,0 +1,232 @@
+"""Fleet: is everything all right, and if not, what needs the owner. The first thing Claudia shows."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+
+from ..core import OWN_APP_ONLY, Snapshot, attention, is_stopped, local
+from ..theme import T
+from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Status, button, clear, column, confirm,
+                       label, row, stacked)
+from . import Page
+
+STATE_TONE = {"good": "good", "warn": "warn", "bad": "bad"}
+
+
+class FleetPage(Page):
+    key, title, icon = "fleet", "Fleet", "fleet"
+
+    def build(self) -> None:
+        self.agent = ""
+        self._drawn: tuple | None = None
+        self.stop = button("Emergency stop", self.stop_all, "stop", "Stops Zapp and Meowth at once. Sells nothing.  Ctrl+Shift+S")
+        self.head.addWidget(self.stop, 0, Qt.AlignmentFlag.AlignTop)
+
+        self.needs_head = label("Needs you", "head")
+        self.needs = RowList("Things that need you")
+        self.needs.fit = True
+        self.needs.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.needs.setMaximumHeight(T.px(330))
+        self.needs.opened.connect(self._open_need)
+        self.calm = label("Nothing. Every agent is doing what it should.", "muted")
+        self.agents = RowList("Agents", lines=1)
+        self.agents.chosen.connect(lambda it: self._choose(it.key))
+        self.agents.opened.connect(lambda it: (self._choose(it.key), self.md.show_detail()))
+        left = Pane(8, 12)
+        for w in (self.needs_head, self.calm, self.needs, label("Agents", "head")):
+            left.lay.addWidget(w)
+        left.lay.addWidget(self.agents, 1)
+
+        self.detail = QWidget()
+        self.flow = QBoxLayout(QBoxLayout.Direction.TopToBottom, self.detail)
+        self.flow.setContentsMargins(T.px(4), T.px(4), T.px(4), T.px(4))
+        self.flow.setSpacing(T.px(24))
+        main = QWidget()
+        self.main = column(main, 12)
+        self.shape = Status("muted", 16)
+        self.name = label("", "big", wrap=False)
+        self.state = label("", "muted")
+        self.main.addLayout(row(self.shape, self.name, self.state, gap=10))
+        self.main.itemAt(0).layout().setStretch(2, 1)
+        self.headline = label("", select=True)
+        self.main.addWidget(self.headline)
+        self.alerts = QVBoxLayout()
+        self.alerts.setSpacing(T.px(6))
+        self.main.addLayout(self.alerts)
+        self.facts = Facts()
+        self.main.addWidget(self.facts)
+        self.buttons = QWidget()
+        self.button_flow = Flow()
+        self.buttons.setLayout(self.button_flow)
+        self.main.addWidget(self.buttons)
+        self.main.addStretch(1)
+        side = QWidget()
+        self.side = column(side, 8)
+        self.side.addWidget(label("Recent changes", "head"))
+        self.recent = QVBoxLayout()
+        self.recent.setSpacing(T.px(10))
+        self.side.addLayout(self.recent)
+        self.side.addStretch(1)
+        self.flow.addWidget(main, 3)
+        self.flow.addWidget(side, 2)
+
+        right = Pane(0, 16)
+        self.empty = Empty("Looking for your agents…", "Reading the folders beside Claudia's.", icon="fleet")
+        self.stack = stacked(self.empty, Scroll(self.detail))
+        right.lay.addWidget(self.stack)
+        self.md = MasterDetail(left, right, "All agents", (4, 7))
+        self.lay.addWidget(self.md, 1)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        wide = event.size().width() >= T.px(1380)
+        self.flow.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
+        self._share_height()
+
+    def _share_height(self) -> None:
+        """Whole rows only, and never so many that the agents below have no room."""
+        one = self.needs.sizeHintForRow(0)
+        if one > 0:
+            self.needs.setMaximumHeight(one * max(1, min(7, int(self.height() * 0.42 / one))) + 2)
+
+    # ------------------------------------------------------------------ drawing
+    def show_snapshot(self, s: Snapshot) -> None:
+        running = sum(1 for c in s.cards if c["state"] == "running")
+        needs = attention(s)
+        self.sub.setText(f"{running} of {len(s.cards)} running" + (f", updated {local_time(s.at)}" if s.at else ""))
+        self.needs.itemDelegate().lines = 2 if len(needs) <= 4 else 1
+        self.needs.show_items([Item(f"{a.kind}:{a.target}:{a.detail[:40]}", a.title, a.detail, tone=a.tone,
+                                    say={"bad": "urgent", "warn": "worth a look", "accent": "your decision"}[a.tone], data=a) for a in needs])
+        self.needs_head.setText(f"Needs you ({len(needs)})" if needs else "Needs you")
+        self.needs.setVisible(bool(needs))
+        self._share_height()
+        self.calm.setVisible(not needs and bool(s.cards))
+        self.agents.show_items([Item(c["name"], c["name"], "" if _plain(c["headline"]) == c["state"] else _plain(c["headline"]), c["state"], STATE_TONE.get(c["tone"], "muted"),
+                                     data=c) for c in s.cards])
+        if not s.cards:
+            self.empty.say("No agents found", f"Claudia looks for agent folders in {self.app.root}. An agent shows up here once it has a health.json or a CURRENT file.")
+            self.stack.setCurrentIndex(0)
+            return
+        if not s.card(self.agent):
+            worst = next((c for t in ("bad", "warn") for c in s.cards if c["tone"] == t), s.cards[0])
+            self.agent = worst["name"]
+        self.agents.pick(self.agent, quiet=True)
+        self._show_agent(s)
+
+    def _show_agent(self, s: Snapshot) -> None:
+        c = s.card(self.agent)
+        if not c:
+            return
+        self.stack.setCurrentIndex(1)
+        busy = any(r.open and r.text.lower() == f"!restart {c['name']}".lower() for r in self.app.desk.requests)
+        recent = [x for x in s.changes if x.agent == c["name"] and x.kind != "undocumented"][:6]
+        sig = (repr({k: v for k, v in c.items() if k != "heartbeat"}), s.claudia.ready, busy, tuple(x.key for x in recent))
+        self.shape.set(STATE_TONE.get(c["tone"], "muted"))
+        self.name.setText(c["name"])
+        self.state.setText(f"{c['version']}, {c['state']}" + (f", last heartbeat {c['heartbeat']}" if c["heartbeat"] else ""))
+        if sig == self._drawn:
+            return
+        self._drawn = sig
+        self.headline.setText(_plain(c["headline"]))
+        self.headline.setVisible(bool(c["headline"]))
+        focused = self.focusWidget().accessibleName() if self.focusWidget() and self.buttons.isAncestorOf(self.focusWidget()) else ""
+        clear(self.alerts)
+        for a in c["alerts"]:
+            self.alerts.addWidget(Banner(a, "bad" if c["tone"] == "bad" else "warn"))
+        for a in c["flags"]:
+            if a not in c["alerts"]:
+                self.alerts.addWidget(Banner(a, "info"))
+        self.facts.show_pairs(c["rows"])
+        clear(self.button_flow)
+        name = c["name"]
+        for b in self._agent_buttons(c, s, busy):
+            self.button_flow.addWidget(b)
+            if focused and b.accessibleName() == focused:
+                b.setFocus()
+        clear(self.recent)
+        for x in recent:
+            self.recent.addWidget(label(f"{local(x.when, '%b %d')}{'  ' + x.version if x.version else ''}", "label"))
+            t = label(x.title)
+            t.setContentsMargins(0, 0, 0, T.px(4))
+            self.recent.addWidget(t)
+        if not recent:
+            self.recent.addWidget(label(f"Nothing recorded for {name} yet.", "muted"))
+        else:
+            self.recent.addWidget(button("All changes", lambda: self.app.go("history", name), "quiet"), 0, Qt.AlignmentFlag.AlignLeft)
+
+    def _agent_buttons(self, c: dict, s: Snapshot, busy: bool) -> list:
+        name, out = c["name"], []
+        ready, why = s.claudia.ready, s.claudia.reason
+        if name != "Claudia":
+            b = button("Request a change…", lambda: self.app.request_change(name), "primary")
+            if not ready:
+                b.setEnabled(False)
+                b.setToolTip(why)
+            out.append(b)
+            if name.lower() not in OWN_APP_ONLY:
+                r = button("Restarting…" if busy else "Restart", lambda: self.restart(name))
+                r.setEnabled(ready and not busy)
+                if not ready:
+                    r.setToolTip(why)
+                out.append(r)
+        out.append(button("Ask about it", lambda: self.app.go("ask", f"How is {name} doing?")))
+        out.append(button("Open log", lambda: self.app.go("logs", name)))
+        out.append(button("Open folder", lambda: self.app.open_path(c["home"])))
+        if c["can_estop"]:
+            b = button("Already stopped" if is_stopped(c) else f"Stop {name}", lambda: self.stop_agents([name]), "danger",
+                       f"Sets {name}'s stop switch. Sells nothing. Only {name}'s own app can start trading again.")
+            b.setEnabled(not is_stopped(c))
+            out.append(b)
+        return out
+
+    # ------------------------------------------------------------------ doing
+    def _choose(self, name: str) -> None:
+        self.agent = name
+        self._show_agent(self.app.snap)
+
+    def _open_need(self, it: Item) -> None:
+        a = it.data
+        if a.kind == "agent":
+            self.open_item(a.target)
+        elif a.kind == "proposal":
+            self.app.go("proposals", a.target)
+        elif a.kind == "claudia":
+            self.app.go("tools")
+
+    def open_item(self, key: str) -> None:
+        self.agent = key
+        self.agents.pick(key, quiet=True)
+        self._show_agent(self.app.snap)
+        self.md.show_detail()
+
+    def restart(self, name: str) -> None:
+        if confirm(self, f"Restart {name}?", f"{name} stops and starts again on the same version. It answers nothing for about a minute.", "Restart"):
+            self.app.send(f"!restart {name}", f"Restart {name}")
+
+    def stop_all(self) -> None:
+        names = [c["name"] for c in self.app.snap.cards if c["can_estop"] and not is_stopped(c)]
+        if not names:
+            if any(c["can_estop"] for c in self.app.snap.cards):
+                self.app.toast("Zapp and Meowth are already stopped.", "good")
+                return
+            names = ["Zapp", "Meowth"]
+        self.stop_agents(names)
+
+    def stop_agents(self, names: list[str]) -> None:
+        who = " and ".join(names)
+        if not confirm(self, f"Stop {who} now?", f"This sets the stop switch of {who}. New orders stop. Nothing is sold: what they hold stays as it is.\n\n"
+                       f"Claudia cannot undo this. You start trading again in {'their own apps' if len(names) > 1 else 'its own app'}.", f"Stop {who}", danger=True):
+            return
+        self.app.estop(names)
+
+
+def _plain(headline: str) -> str:
+    return str(headline).replace(" | ", ", ")
+
+
+def local_time(at: float) -> str:
+    from datetime import datetime
+    return f"{datetime.fromtimestamp(at):%H:%M:%S}"
+
+

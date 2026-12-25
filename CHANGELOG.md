@@ -1,5 +1,34 @@
 # Claudia changelog (code folder)
 
+- v4.0.0-public.1 | 2026-12-24 | Claudia has a window of her own. Package version: 4.0.0.
+  A real desktop window (Qt widgets drawn by the program itself: no browser, no local web page, no open port)
+  replaces the builder's browser page and does everything the separate Claudia desktop app did. Discord, the
+  command line, the app inbox, settings files and saved records work exactly as before; nothing is converted.
+  - New `claudia_desktop` package, opened with `claudia_app.bat` or `python -m claudia app`. Nine pages:
+    Fleet, Ask Claudia, Proposals, Builder, History, Spending, Logs, Tools, Settings. `--demo` opens it on a
+    made-up fleet in a temporary folder, so every button can be tried with nothing real behind it.
+  - The Fleet page starts with "Needs you": agents in trouble, builds that stopped and decisions that wait, in
+    order of urgency, instead of leaving you to look through every page.
+  - Settings can be changed in the window. A change is loaded the way Claudia loads it before it is saved, the
+    old file is zipped first, and a key can be replaced but never shown. Limits still have the same ceilings.
+  - Dark and light, six text sizes, keyboard for everything (F1 lists the shortcuts, Ctrl+K goes anywhere),
+    names for screen readers, status by shape as well as colour, and less movement when you ask for it.
+  - A click is never lost or run late: a request she does not pick up in 25 seconds is taken back and says so.
+  - Retained: every Discord command, every command-line command and exit code, the inbox and the modules the
+    fleet's other apps import. Emergency stop still works when Claudia herself is off.
+  - Replaced: `builder ui` opens the builder page of the window. `--port` and `--no-browser` are accepted and
+    ignored. The desktop app's Changes and Deploys pages are one page, History; its Tasks page is Tools.
+  - Retired: the browser page and its web server (`triumvirate/webui`), because a native window needs neither
+    a port nor a token; its folder browser, because the system's own file dialog does that.
+  - Fixed: a double click on a builder question could also answer the NEXT question, for example "yes" to a
+    price. One click now answers one question.
+  - Fixed: `monthly_topup_allowance_usd` in claudia.toml was ignored, because the code read the name without
+    `_usd` (default $10). Both names count now; if both are set, the lower limit wins.
+  - Fixed: some answers said "Refused: Refused:". Titles in the list of changes ended with a stray bracket.
+  - New requirement: PySide6-Essentials (about 80 MB). Run setup_and_test.bat once. The bot and the command
+    line run without it.
+  - Tests: new tests/desktop (the real window, drawn off screen, on the demo fleet).
+
 - v3.4.1-public.1 | 2026-12-20 | Weekly review of the agents' talk: Claudia's meeting-room desk shows what files
   on the PC already say. Package version: 3.4.1. (In the owner's fleet this change was built as 3.3.3 on the
   3.3.2 base the PC runs; here it is carried onto 3.4.0.) No command, setting or limit changes.

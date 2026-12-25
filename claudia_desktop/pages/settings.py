@@ -1,0 +1,277 @@
+"""Settings: a form that cannot break Claudia. Checked first, backed up first, then saved."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QLineEdit, QSpinBox, QWidget
+
+from ..core import Snapshot
+from ..settings_files import GROUPS, Field, SettingsError, SettingsFiles
+from ..theme import SIZES, T
+from ..widgets import Banner, Pane, Scroll, Sheet, button, column, label, row
+from . import Page
+
+
+class _NoWheel:
+    """A number must not change because the page was scrolled over it."""
+
+    def wheelEvent(self, event) -> None:  # noqa: N802
+        event.ignore()
+
+
+class Whole(_NoWheel, QSpinBox):
+    pass
+
+
+class Decimal(_NoWheel, QDoubleSpinBox):
+    pass
+
+
+class Choice(_NoWheel, QComboBox):
+    pass
+
+
+class SettingsPage(Page):
+    key, title, icon = "settings", "Settings", "settings"
+
+    def build(self) -> None:
+        self.files = SettingsFiles(self.app.home, self.app.reader.backups_dir())
+        self.saved: dict[str, Any] = {}
+        self.secrets: dict[str, str] = {}
+        self.inputs: dict[str, QWidget] = {}
+        self.groups: dict[str, QWidget] = {}
+        self._loading = False
+        self.sub.setText("Changes are checked before they are saved, and the old settings are kept as a zip.")
+        self.problem = Banner("", "bad", "Open the file", lambda: self.app.open_path(self.files.toml))
+        self.lay.addWidget(self.problem)
+        self.restart = Banner("", "warn", "Restart Claudia", lambda: (self.app.send("!restart Claudia", "Restart Claudia"), self.restart.hide()))
+        self.lay.addWidget(self.restart)
+        inner = QWidget()
+        lay = column(inner, 14)
+        lay.addWidget(self._window_group())
+        for title, words, fields in GROUPS:
+            p = Pane(10, 18)
+            p.lay.addWidget(label(title, "head"))
+            if words:
+                p.lay.addWidget(label(words, "muted"))
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(T.px(18))
+            grid.setVerticalSpacing(T.px(12))
+            grid.setColumnStretch(0, 3)
+            grid.setColumnStretch(1, 2)
+            for i, f in enumerate(fields):
+                words_box = QWidget()
+                wl = column(words_box, 1)
+                name = label(f.label)
+                wl.addWidget(name)
+                if f.help:
+                    wl.addWidget(label(f.help, "label"))
+                w = self._input(f)
+                name.setBuddy(w)
+                grid.addWidget(words_box, i, 0)
+                grid.addWidget(w, i, 1, Qt.AlignmentFlag.AlignVCenter)
+                self.inputs[f.where] = w
+            p.lay.addLayout(grid)
+            lay.addWidget(p)
+            self.groups[title] = p
+        lay.addWidget(self._files_group())
+        lay.addStretch(1)
+        self.scroll = Scroll(inner)
+        self.lay.addWidget(self.scroll, 1)
+        self.bar = Pane(0, 10)
+        self.changed = label("")
+        self.undo = button("Discard", self.load)
+        self.keep = button("Save", self.save, "primary", "Ctrl+S")
+        line = row(self.changed, self.undo, self.keep)
+        line.setStretch(0, 1)
+        self.bar.lay.addLayout(line)
+        self.bar.hide()
+        self.lay.addWidget(self.bar)
+        self.load()
+
+    # ------------------------------------------------------------------ this window
+    def _window_group(self) -> QWidget:
+        p = Pane(10, 18)
+        p.lay.addWidget(label("This window", "head"))
+        self.look = Choice()
+        self.look.setAccessibleName("Colours")
+        for v, w in (("system", "Same as this computer"), ("dark", "Dark"), ("light", "Light")):
+            self.look.addItem(w, v)
+        self.look.setCurrentIndex(max(0, self.look.findData(self.app.ui.get("theme", "system"))))
+        self.size = Choice()
+        self.size.setAccessibleName("Text size")
+        for n in SIZES:
+            self.size.addItem(f"{n}%", n)
+        self.size.setCurrentIndex(max(0, self.size.findData(self.app.ui.get("size", 100))))
+        self.motion = QCheckBox("Less movement")
+        self.motion.setChecked(not self.app.ui.get("motion", True))
+        self.look.currentIndexChanged.connect(lambda _: self.app.set_look(theme=self.look.currentData()))
+        self.size.currentIndexChanged.connect(lambda _: self.app.set_look(size=self.size.currentData()))
+        self.motion.toggled.connect(lambda on: self.app.set_look(motion=not on))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(T.px(18))
+        grid.setVerticalSpacing(T.px(12))
+        grid.setColumnStretch(0, 3)
+        grid.setColumnStretch(1, 2)
+        for i, (name, w) in enumerate((("Colours", self.look), ("Text size", self.size))):
+            n = label(name)
+            n.setBuddy(w)
+            grid.addWidget(n, i, 0)
+            grid.addWidget(w, i, 1)
+        grid.addWidget(self.motion, 2, 0)
+        p.lay.addLayout(grid)
+        self.groups["This window"] = p
+        return p
+
+    def _files_group(self) -> QWidget:
+        p = Pane(10, 18)
+        p.lay.addWidget(label("Everything else", "head"))
+        p.lay.addWidget(label("Risk levels, locked settings, the list of agents and the builder's models live in their own files. They change rarely, so there is no form for them.", "muted"))
+        config = self.app.home / "config"
+        p.lay.addLayout(row(button("Agents list", lambda: self.app.open_path(config / "agents.toml")), button("Builder", lambda: self.app.open_path(config / "triumvirate.toml")),
+                            button("Risk levels", lambda: self.app.open_path(config / "tiers.toml")), button("Settings backups", lambda: self.app.open_path(self.files.backups)), None))
+        return p
+
+    # ------------------------------------------------------------------ fields
+    def _input(self, f: Field) -> QWidget:
+        if f.kind == "bool":
+            w: QWidget = QCheckBox("On")
+            w.toggled.connect(self._touch)
+        elif f.kind == "choice":
+            w = Choice()
+            for v, words in f.choices:
+                w.addItem(words, v)
+            w.currentIndexChanged.connect(self._touch)
+        elif f.kind == "int":
+            w = Whole()
+            w.setRange(int(f.low), int(f.high))
+            w.valueChanged.connect(self._touch)
+        elif f.kind == "float":
+            w = Decimal()
+            w.setRange(f.low, f.high)
+            w.setDecimals(2 if f.unit else 1)
+            w.setPrefix(f"{f.unit} " if f.unit else "")
+            w.valueChanged.connect(self._touch)
+        elif f.kind == "secret":
+            w = button("", lambda f=f: self._replace(f))
+        else:
+            w = QLineEdit()
+            w.textChanged.connect(self._touch)
+        w.setAccessibleName(f.label)
+        if f.help:
+            w.setAccessibleDescription(f.help)
+        return w
+
+    def _set(self, f: Field, value: Any) -> None:
+        w = self.inputs[f.where]
+        if f.kind == "bool":
+            w.setChecked(bool(value))
+        elif f.kind == "choice":
+            w.setCurrentIndex(max(0, w.findData(value)))
+        elif f.kind in ("int", "float"):
+            try:
+                w.setValue(int(value) if f.kind == "int" else float(value))
+            except (TypeError, ValueError):
+                w.setValue(w.minimum())
+        elif f.kind == "secret":
+            new = f.where in self.secrets
+            w.setText("New key, not saved yet" if new else "Set. Replace…" if value else "Not set. Add…")
+            w.setAccessibleName(f"{f.label}: {w.text()}")
+        else:
+            w.setText(str(value or ""))
+
+    def _get(self, f: Field) -> Any:
+        w = self.inputs[f.where]
+        return (w.isChecked() if f.kind == "bool" else w.currentData() if f.kind == "choice" else w.value() if f.kind in ("int", "float") else w.text().strip())
+
+    def load(self) -> None:
+        self._loading = True
+        self.secrets.clear()
+        try:
+            self.saved = self.files.values()
+            self.problem.show_text("")
+        except SettingsError as exc:
+            self.problem.show_text(str(exc), "bad")
+            for w in self.inputs.values():
+                w.setEnabled(False)
+        else:
+            for _, _, fields in GROUPS:
+                for f in fields:
+                    self.inputs[f.where].setEnabled(True)
+                    self._set(f, self.saved[f.where])
+            self.saved = {f.where: self._get(f) for _, _, fields in GROUPS for f in fields if f.kind != "secret"}
+        self._loading = False
+        self._touch()
+
+    def changes(self) -> dict[str, Any]:
+        out = {f.where: self._get(f) for _, _, fields in GROUPS for f in fields if f.kind != "secret" and f.where in self.saved and self._get(f) != self.saved[f.where]}
+        return {**out, **self.secrets}
+
+    def _touch(self, *_a) -> None:
+        if self._loading or not hasattr(self, "bar"):
+            return
+        n = len(self.changes())
+        self.bar.setVisible(bool(n))
+        self.changed.setText(f"{n} change{'s' if n != 1 else ''} not saved yet")
+
+    def _replace(self, f: Field) -> None:
+        s = Sheet(self, f.label, "Paste the new key. It is written to the .env file in Claudia's folder and never shown again.", "Use this key")
+        box = QLineEdit()
+        box.setEchoMode(QLineEdit.EchoMode.Password)
+        box.setAccessibleName(f.label)
+        s.body.addWidget(box)
+        s.check = lambda: SettingsFiles.check(f.where, box.text())
+        box.setFocus()
+        if s.exec():
+            self.secrets[f.where] = box.text().strip()
+            self._set(f, True)
+            self._touch()
+
+    def save(self) -> bool:
+        ch = self.changes()
+        if not ch:
+            return True
+        if self.app.demo and any(k.startswith("env:") and k in self.secrets for k in ch):
+            self.app.toast("The demo does not store keys.", "warn")
+            return False
+        try:
+            self.files.save(ch)
+        except SettingsError as exc:
+            self.problem.show_text(str(exc), "bad")
+            self.app.say(str(exc))
+            return False
+        self.load()
+        self.app.toast(f"Saved {len(ch)} change{'s' if len(ch) != 1 else ''}. The old settings are in the backups folder.", "good")
+        if self.app.snap.claudia.ready:
+            self.restart.show_text("Claudia uses the new settings after a restart.", "warn")
+        self.app.refresh()
+        return True
+
+    # ------------------------------------------------------------------ page
+    def show_snapshot(self, s: Snapshot) -> None:
+        pass
+
+    def opened(self) -> None:
+        if not self.changes():
+            self.load()
+
+    def open_item(self, key: str) -> None:
+        g = self.groups.get(key)
+        if g:
+            self.scroll.ensureWidgetVisible(g, 0, T.px(10))
+            self.scroll.verticalScrollBar().setValue(g.y())
+            w = next((x for x in g.findChildren(QWidget) if x.focusPolicy() & Qt.FocusPolicy.TabFocus), None)
+            if w:
+                w.setFocus()
+
+    def leave_ok(self) -> bool:
+        n = len(self.changes())
+        if not n:
+            return True
+        s = Sheet(self, "Save your changes?", f"{n} setting{'s are' if n != 1 else ' is'} changed but not saved.", "Save", cancel="Keep editing")
+        drop = button("Discard", lambda: s.done(2))
+        s.lay.itemAt(s.lay.count() - 1).layout().insertWidget(0, drop)
+        answer = s.exec()
+        return self.save() if answer == 1 else answer == 2

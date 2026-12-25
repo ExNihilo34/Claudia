@@ -1,0 +1,477 @@
+"""What the window shows and what it may offer, with no user interface in here (so tests run without a screen).
+
+Snapshot      everything the pages show, read in one go from the agents' and Claudia's files
+attention()   what needs the owner, worst first: the list on the Fleet page and the numbers in the side bar
+actions()     which buttons a proposal gets, and in plain words what each one does
+Desk          sends a request to the running Claudia and follows it until she answers or it is taken back
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from claudia import builds, changes, emergency, fleet, inbox, telemetry
+from claudia.fleet import parse_ts, read_json
+
+MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
+STALE_S = 180.0                    # her heartbeat is written about once a minute
+PICKUP_S = 25.0                    # not picked up after this long: take the request back and say so
+REPLY_S = 240.0                    # picked up, still thinking (a question to the model can take a while)
+OWN_APP_ONLY = ("zapp", "meowth")
+
+WAITING = ("awaiting_approval", "escalated", "built")                                   # needs the owner
+MOVING = ("new", "awaiting_certification", "triaged", "approved", "building", "deploying")
+FINISHED = ("shipped", "measured", "rejected", "expired", "refused", "rolled_back")
+
+STATUS_WORDS = {
+    "new": "New", "awaiting_certification": "Waiting for the other agents", "triaged": "Scored",
+    "awaiting_approval": "Waiting for you", "approved": "Approved, build starts soon", "building": "Building",
+    "escalated": "Build stopped, needs you", "built": "Built, not switched on", "deploying": "Switching on",
+    "shipped": "Switched on, measuring", "measured": "Measured", "rejected": "Rejected", "expired": "Expired",
+    "refused": "Refused", "rolled_back": "Rolled back",
+}
+STATUS_TONE = {"awaiting_approval": "accent", "escalated": "bad", "built": "accent", "building": "busy", "deploying": "busy",
+               "approved": "busy", "shipped": "good", "measured": "good", "rolled_back": "warn", "refused": "warn"}
+TIER_WORDS = {0: "Tier 0: cosmetic", 1: "Tier 1: changes behaviour", 2: "Tier 2: money or orders", 3: "Tier 3: locked, never built"}
+MODE_WORDS = {"anthropic_only": "Claude models only", "tri_provider": "Claude, OpenAI and Gemini", None: "Claudia's default"}
+
+
+def version_tuple(value: Any) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", str(value or ""))[:3])
+
+
+def home_default() -> Path:
+    from claudia.config import base_dir
+    return base_dir()
+
+
+def local(value: Any, fmt: str = "%b %d, %H:%M") -> str:
+    ts = value if isinstance(value, datetime) else parse_ts(value)
+    return ts.astimezone().strftime(fmt) if ts else ""
+
+
+def money(value: Any) -> str:
+    try:
+        return f"${float(value):,.2f}"
+    except (TypeError, ValueError):
+        return ""
+
+
+# --------------------------------------------------------------------------------------- the running Claudia
+@dataclass
+class Claudia:
+    ready: bool = False
+    version: str = ""
+    reason: str = "Checking whether Claudia is running."
+    frozen: bool = False
+    stopped: bool = False
+    rehearsal: bool = False
+    age_s: float | None = None
+
+
+def claudia_state(home: Path, now: datetime | None = None) -> Claudia:
+    """Is Claudia running and new enough to read the inbox? In plain words when not."""
+    home = Path(home)
+    now = now or datetime.now(timezone.utc)
+    state = read_json(home / "state.json", {})
+    state = state if isinstance(state, dict) else {}
+    out = Claudia(frozen=bool(state.get("frozen")), stopped=(home / "STOP").exists())
+    data = read_json(home / "health.json", {})
+    data = data if isinstance(data, dict) else {}
+    beat = fleet.beat_time(data)
+    out.version = str(data.get("version") or "")
+    if beat is None:
+        out.reason = "Claudia is not running: she has not written a heartbeat yet."
+        return out
+    out.age_s = max(0.0, (now - beat).total_seconds())
+    if out.age_s > STALE_S:
+        out.reason = f"Claudia is not running: her last heartbeat was {fleet.age_text(out.age_s)}."
+    elif version_tuple(out.version) < MIN_CLAUDIA:
+        out.reason = f"The running Claudia is {out.version or 'an older version'}. These buttons need 3.1.0 or newer."
+    else:
+        out.ready, out.reason = True, "Claudia is running and listening."
+    return out
+
+
+# --------------------------------------------------------------------------------------- the snapshot
+@dataclass
+class Snapshot:
+    at: float = 0.0
+    claudia: Claudia = field(default_factory=Claudia)
+    cards: list[dict] = field(default_factory=list)
+    changes: list[changes.Change] = field(default_factory=list)
+    summary: dict = field(default_factory=dict)
+    proposals: list[dict] = field(default_factory=list)
+    deploys: list[dict] = field(default_factory=list)      # newest first, each with "agent"
+    runs: list[dict] = field(default_factory=list)
+    week: dict = field(default_factory=dict)
+    month_usd: float = 0.0
+    month_cap: float | None = None
+    evolve_week_usd: float = 0.0
+    evolve_cap: float | None = None
+    job_cap: float | None = None
+    days: list[tuple[str, float]] = field(default_factory=list)      # Claudia's own spend per day, oldest first
+    purposes: list[tuple[str, float]] = field(default_factory=list)  # this month, largest first
+    problems: list[str] = field(default_factory=list)       # files that could not be read, in plain words
+
+    def card(self, name: str) -> dict | None:
+        return next((c for c in self.cards if c["name"].lower() == str(name).lower()), None)
+
+    def proposal(self, pid: str) -> dict | None:
+        return next((p for p in self.proposals if p.get("id") == pid), None)
+
+
+class Reader:
+    """Reads the snapshot. Keeps what has not changed on disk, so a refresh every few seconds stays light."""
+
+    def __init__(self, home: Path):
+        self.home = Path(home)
+        self.root = self.home.parent
+        self._cache: dict[str, tuple[Any, Any]] = {}
+
+    def _stamp(self, path: Path) -> tuple:
+        try:
+            st = os.stat(path)
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return (0, -1)
+
+    def cached(self, key: str, paths: list[Path], make: Callable[[], Any]) -> Any:
+        stamp = tuple(self._stamp(p) for p in paths)
+        hit = self._cache.get(key)
+        if hit is None or hit[0] != stamp:
+            hit = self._cache[key] = (stamp, make())
+        return hit[1]
+
+    def _proposals(self) -> list[dict]:
+        folder = self.home / "proposals" / "queue"
+        out, seen = [], set()
+        try:
+            entries = [e for e in os.scandir(folder) if e.name.endswith(".json")]
+        except OSError:
+            return []
+        for e in entries:
+            seen.add("p:" + e.name)
+            row = self.cached("p:" + e.name, [Path(e.path)], lambda e=e: read_json(Path(e.path)))
+            if isinstance(row, dict) and row.get("id"):
+                out.append(row)
+        for gone in [k for k in self._cache if k.startswith("p:") and k not in seen]:
+            del self._cache[gone]
+        out.sort(key=lambda p: str(p.get("created_at") or ""), reverse=True)
+        return out
+
+    def _deploys(self) -> list[dict]:
+        data = read_json(self.home / "evolve" / "deploys.json", {})
+        rows = []
+        for agent, rec in (data.items() if isinstance(data, dict) else []):
+            for r in (rec if isinstance(rec, list) else [rec]):
+                if isinstance(r, dict):
+                    rows.append({"agent": str(agent), **r, "ts": r.get("ts") or r.get("deployed_at") or ""})
+        rows.sort(key=lambda r: str(r["ts"]), reverse=True)
+        return rows
+
+    def _usage(self, now: datetime, days: int = 14) -> tuple[float, list, list]:
+        """This month's total (UTC months, as Claudia's own limit counts them), the last days, and what it was for."""
+        for k in [k for k in self._cache if k.startswith("usage")]:
+            del self._cache[k]
+        today = now.astimezone().date()
+        by_day = {today - timedelta(days=i): 0.0 for i in range(days - 1, -1, -1)}
+        total, why = 0.0, {}
+        for line in telemetry.tail_lines(self.home / "logs" / "usage.jsonl", 50_000, 12_000_000):
+            try:
+                r = json.loads(line)
+                ts, cost = parse_ts(r.get("ts")), float(r.get("cost") or 0)
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if ts is None:
+                continue
+            day = ts.astimezone().date()
+            if day in by_day:
+                by_day[day] += cost
+            if (ts.year, ts.month) == (now.year, now.month):
+                total += cost
+                key = str(r.get("stage") or "other")
+                why[key] = why.get(key, 0.0) + cost
+        return total, [(f"{d:%b %d}", v) for d, v in by_day.items()], sorted(why.items(), key=lambda x: -x[1])
+
+    def read(self, now: datetime | None = None) -> Snapshot:
+        now = now or datetime.now(timezone.utc)
+        s = Snapshot(at=time.time())
+
+        def part(what: str, make: Callable[[], Any], fallback: Any) -> Any:
+            try:
+                return make()
+            except Exception as exc:  # noqa: BLE001 - one odd file must never blank the window
+                s.problems.append(f"Could not read {what} ({exc.__class__.__name__}).")
+                return fallback
+
+        home, root = self.home, self.root
+        s.claudia = part("Claudia's own state", lambda: claudia_state(home, now), Claudia(reason="Claudia's state could not be read."))
+        agents = part("the fleet", lambda: fleet.discover(root, home / "config" / "agents.toml", now=now), [])
+        s.cards = part("the agents' figures", lambda: telemetry.cards(agents, root, now=now), [])
+        s.problems += part("the schedule", lambda: fleet.schedule_problem_lines(fleet.last_schedule), [])
+        s.changes = part("the change history", lambda: self._changes(agents), [])
+        shown = [c for c in s.changes if c.kind not in ("deploy", "measurement")]
+        s.summary = part("the change history", lambda: changes.summary(shown, now=now), {})
+        s.proposals = part("the proposals", self._proposals, [])
+        s.deploys = part("the deploy record", lambda: self.cached("deploys", [home / "evolve" / "deploys.json"], self._deploys), [])
+        cfg = part("claudia.toml", lambda: self.cached("cfg", [home / "config" / "claudia.toml"], self._limits), {})
+        s.month_cap, s.evolve_cap, s.job_cap = cfg.get("month"), cfg.get("week"), cfg.get("job")
+        s.month_usd, s.days, s.purposes = part("the spending record", lambda: self.cached(
+            f"usage{now:%Y-%m-%d}", [home / "logs" / "usage.jsonl"], lambda: self._usage(now)), (0.0, [], []))
+        s.runs = part("the build records", lambda: builds.runs(self.runs_dir(), home, 60), [])
+        s.week = part("the builder's spending", lambda: builds.weekly_spend(home), {"models": [], "total": 0.0, "week_start": ""})
+        state = read_json(home / "state.json", {}) or {}
+        since = now - timedelta(days=7)
+        s.evolve_week_usd = part("this week's build spend", lambda: sum(
+            float(e.get("cost") or 0) for e in (state.get("evolve_history") or []) if (parse_ts(e.get("ts")) or since) > since), 0.0)
+        return s
+
+    def _changes(self, agents) -> list[changes.Change]:
+        paths = [self.home / "evolve" / "deploys.json", self.root / "fleet" / "partners" / "changes.jsonl", self.root]
+        for a in agents:
+            paths += [a.home / "CHANGELOG.md", a.home / "CURRENT", a.home, a.home / "releases", self.backups_dir() / a.name / "settings"]
+        key = tuple((a.name, a.version, a.state) for a in agents)
+        return self.cached("changes" + repr(key), paths, lambda: self._collect(agents))
+
+    def _collect(self, agents) -> list[changes.Change]:
+        for k in [k for k in self._cache if k.startswith("changes")]:
+            del self._cache[k]
+        return changes.collect(agents, self.root, self.home, backups_dir=self.backups_dir())
+
+    def _toml(self) -> dict:
+        from claudia.config import load_toml
+        return self.cached("toml", [self.home / "config" / "claudia.toml"], lambda: load_toml(self.home / "config" / "claudia.toml"))
+
+    def _limits(self) -> dict:
+        lim = self._toml().get("limits", {})
+        return {"month": lim.get("monthly_model_cap_usd"), "week": lim.get("weekly_evolve_budget_usd"), "job": lim.get("job_cap_usd")}
+
+    def _path(self, key: str, default: str) -> Path:
+        try:
+            raw = str((self._toml().get("paths") or {}).get(key) or "").strip()
+        except Exception:  # noqa: BLE001 - a broken settings file is reported by read()
+            raw = ""
+        return Path(raw) if raw else self.root / default
+
+    def runs_dir(self) -> Path:
+        return self._path("triumvirate_runs_dir", "Triumvirate_runs")
+
+    def backups_dir(self) -> Path:
+        return self._path("backups_dir", "backups")
+
+
+# --------------------------------------------------------------------------------------- what needs the owner
+@dataclass(frozen=True)
+class Attention:
+    kind: str              # agent | proposal | claudia | file
+    target: str            # agent name or proposal id
+    title: str
+    detail: str
+    tone: str              # bad | warn | accent
+
+
+def attention(s: Snapshot) -> list[Attention]:
+    out: list[Attention] = []
+    if s.at and not s.claudia.ready:
+        out.append(Attention("claudia", "Claudia", "Claudia is not listening", s.claudia.reason, "bad"))
+    elif s.claudia.frozen or s.claudia.stopped:
+        out.append(Attention("claudia", "Claudia", "Claudia is paused", "She starts nothing new until you resume her."
+                             if s.claudia.frozen else "A STOP file is in her folder. Remove it to let her work again.", "warn"))
+    for c in s.cards:
+        if c["name"] == "Claudia":
+            continue
+        for alert in c["alerts"]:
+            urgent = c["tone"] == "bad"
+            out.append(Attention("agent", c["name"], c["name"], alert, "bad" if urgent else "warn"))
+    words = {"awaiting_approval": ("Approve or reject", "accent"), "escalated": ("Build stopped, needs you", "bad"),
+             "built": ("Ready to switch on", "accent")}
+    for p in s.proposals:
+        if p.get("status") in words:
+            label, tone = words[p["status"]]
+            out.append(Attention("proposal", p["id"], f"{p.get('target_agent', '?')}: {label}", str(p.get("change") or ""), tone))
+    out += [Attention("file", "", "A file could not be read", text, "warn") for text in s.problems]
+    order = {"bad": 0, "accent": 1, "warn": 2}
+    return sorted(out, key=lambda a: order[a.tone])
+
+
+# --------------------------------------------------------------------------------------- what a proposal offers
+@dataclass(frozen=True)
+class Action:
+    key: str
+    label: str
+    command: str           # what is sent to Claudia; {text} is filled in by a dialog
+    says: str              # the confirmation, in plain words
+    primary: bool = False
+    danger: bool = False
+    needs: str = ""        # "" | "text" | "usd" | "mode": asked for in a dialog first
+    expect: tuple[str, ...] = ()     # statuses that prove it happened
+
+
+def actions(p: dict, job_cap: float | None = None) -> list[Action]:
+    """The buttons for a proposal in its present state, most likely first. Claudia checks everything again."""
+    pid, agent, st, tier = p.get("id", ""), p.get("target_agent", "?"), p.get("status"), p.get("tier")
+    cap = f" It may cost up to {money(job_cap)}." if job_cap is not None else ""
+    trades = agent.lower() in OWN_APP_ONLY
+    out: list[Action] = []
+    if st == "awaiting_approval" and tier != 3:
+        after = "If the build passes its tests, she also switches it on." if tier in (0, 1) else "You decide again before it is switched on."
+        out.append(Action("approve", "Approve", f"!approve {pid}", f"Claudia builds this as a new version of {agent}.{cap} {after}",
+                          primary=True, expect=("approved", "building", "built", "deploying", "shipped")))
+    if st == "built" or (st == "escalated" and p.get("version_folder")):
+        out.append(Action("deploy", "Switch on", f"!deploy {pid}",
+                          f"{agent} restarts on the new version. Claudia zips a backup first and goes back by herself if {agent} does "
+                          f"not report in." + (f" {agent} trades real money: turning its trading back on is done in its own app." if trades else ""),
+                          primary=True, expect=("deploying", "shipped", "measured", "rolled_back")))
+    if st == "escalated":
+        out.append(Action("resume", "Resume build", f"!resume {pid}", "The build carries on where it stopped, inside the budget that is left.",
+                          primary=not p.get("version_folder"), expect=("building", "built", "escalated")))
+        out.append(Action("topup", "Add budget…", f"!topup {pid} {{text}}", "Adds money this build may spend. It does not start the build.", needs="usd"))
+        out.append(Action("package", "Package for an assistant", f"!package {pid}",
+                          "Puts a cleaned-up bundle of the run in Claudia's escalations folder. She sends it nowhere."))
+    if st in ("new", "awaiting_certification", "triaged", "awaiting_approval"):
+        out.append(Action("edit", "Edit…", f"!edit {pid} {{text}}", "Replaces the description. Claudia scores it again.", needs="text"))
+    if st in ("new", "awaiting_certification", "triaged", "awaiting_approval", "approved"):
+        out.append(Action("mode", "Choose models…", f"!mode {pid} {{text}}", "Sets which AI models build it.", needs="mode"))
+    if st in ("shipped", "measured"):
+        out.append(Action("measure", "Measure now", f"!measure {pid}", "Compares the agent's own numbers from before and after the change."))
+    if tier is not None and st not in ("new",):
+        out.append(Action("why", "Why this tier?", f"!why {pid}", ""))
+    if st in ("new", "awaiting_certification", "triaged", "awaiting_approval", "approved", "escalated", "built"):
+        out.append(Action("reject", "Reject", f"!reject {pid}", "The proposal is closed and nothing is built or switched on.",
+                          danger=True, expect=("rejected",)))
+    return out
+
+
+# --------------------------------------------------------------------------------------- talking to Claudia
+REFUSED = ("refused", "sorry", "not from here", "unknown", "not run", "usage:", "i could not", "commands start with")
+
+
+def is_refusal(reply: str, ok: bool = True) -> bool:
+    low = (reply or "").strip().lower()
+    return (not ok) or low.startswith(REFUSED) or "failed unexpectedly" in low or "can never be built" in low
+
+
+@dataclass
+class Request:
+    rid: str
+    text: str
+    title: str
+    sent: float
+    state: str = "sent"        # sent | working | answered | refused | taken_back | late
+    reply: str = ""
+    on_done: Callable[["Request"], None] | None = None
+
+    @property
+    def open(self) -> bool:
+        return self.state in ("sent", "working", "late")
+
+
+class Desk:
+    """Sends one request at a time per wording, so a double click cannot run something twice."""
+
+    def __init__(self, home: Path, clock: Callable[[], float] = time.time):
+        self.home, self.clock = Path(home), clock
+        self.requests: list[Request] = []
+
+    def duplicate(self, text: str) -> Request | None:
+        return next((r for r in self.requests if r.open and r.text == text.strip()), None)
+
+    def send(self, text: str, title: str = "", on_done: Callable[[Request], None] | None = None) -> Request:
+        """Raises ValueError with a plain reason when nothing was sent."""
+        text = (text or "").strip()
+        if self.duplicate(text):
+            raise ValueError("That is already on its way to Claudia.")
+        st = claudia_state(self.home)
+        if not st.ready:
+            raise ValueError(st.reason + " Nothing was sent.")
+        refusal = inbox.own_app_refusal(text)
+        if refusal:
+            raise ValueError(refusal)
+        try:
+            rid = inbox.submit(self.home, text, source="app")
+        except OSError as exc:
+            raise ValueError(f"Could not write to Claudia's inbox ({exc.__class__.__name__}). Nothing was sent.") from exc
+        r = Request(rid, text, title or text, self.clock(), on_done=on_done)
+        self.requests = [x for x in self.requests if x.open][-50:] + [r]
+        return r
+
+    def poll(self) -> list[Request]:
+        """Look for replies. Returns the requests whose state changed."""
+        changed = []
+        for r in [x for x in self.requests if x.open]:
+            before = r.state
+            reply = inbox.read_reply(self.home, r.rid)
+            age = self.clock() - r.sent
+            if reply is not None:
+                r.reply = str(reply.get("reply") or "")
+                r.state = "refused" if is_refusal(r.reply, bool(reply.get("ok", True))) else "answered"
+            elif (inbox.inbox_dir(self.home) / f"{r.rid}.json").exists():
+                if age > PICKUP_S and inbox.cancel(self.home, r.rid):
+                    r.state, r.reply = "taken_back", "Claudia did not pick this up, so it was taken back. Nothing happened. Check that she is running, then try again."
+            else:
+                r.state = "late" if age > REPLY_S else "working"
+            if r.state != before:
+                changed.append(r)
+                if not r.open and r.on_done:
+                    r.on_done(r)
+        return changed
+
+    def busy(self) -> bool:
+        return any(r.open for r in self.requests)
+
+
+# --------------------------------------------------------------------------------------- emergency stop
+def estop(names: list[str], cards: list[dict], root: Path, by: str = "the owner in the Claudia app") -> list[tuple[str, bool, str]]:
+    """Set the stop switch of each named agent. One agent failing never keeps the next from being stopped."""
+    out = []
+    for name in names:
+        home = next((Path(c["home"]) for c in cards if c["name"].lower() == name.lower()), Path(root) / name.capitalize())
+        try:
+            r = emergency.estop(name, home, by=by, reason="emergency stop button in the Claudia app")
+            out.append((name.capitalize(), r.ok, r.message))
+        except Exception as exc:  # noqa: BLE001 - always say plainly when a stop did not go through
+            out.append((name.capitalize(), False, str(exc)))
+    return out
+
+
+def is_stopped(card: dict) -> bool:
+    return any(str(a).startswith(("HALTED", "STOP requested")) for a in list(card.get("alerts", [])) + list(card.get("flags", [])))
+
+
+def log_lines(path: Path, limit: int = 1500) -> list[tuple[str, str]]:
+    """(level, line) of a log's end, with anything that looks like a key hidden."""
+    from claudia.safety import redact
+    out, level = [], "INFO"
+    for line in telemetry.tail_lines(path, limit, 600_000):
+        m = re.search(r"\b(DEBUG|INFO|WARNING|ERROR|CRITICAL)\b", line[:60])
+        level = m.group(1) if m else level
+        out.append((level, redact(line)))
+    return out
+
+
+def ui_state_path(home: Path) -> Path:
+    return Path(home) / "state" / "app_window.json"
+
+
+def load_ui_state(home: Path) -> dict:
+    data = read_json(ui_state_path(home), {})
+    return data if isinstance(data, dict) else {}
+
+
+def save_ui_state(home: Path, data: dict) -> None:
+    path = ui_state_path(home)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass

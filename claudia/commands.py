@@ -844,7 +844,7 @@ def handle_command(text: str, user_id: Any, ctx: Context) -> str:
         ctx.limits.check_action(name)
         return handler(ctx, args)
     except LimitError as exc:
-        return f"Refused: {exc}"
+        return str(exc) if str(exc).startswith("Refused") else f"Refused: {exc}"      # 4.0.0: never "Refused: Refused:"
     except (ValueError, KeyError) as exc:
         return f"Sorry: {exc}"
     except Exception as exc:  # noqa: BLE001

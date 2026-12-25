@@ -20,7 +20,7 @@ CONTENTS
   4. First-time setup, step by step
   5. Before your first paid build (read this once)
   6. Building a new agent
-  6a. The web interface (new in 1.2)
+  6a. The builder in Claudia's window
   7. Attaching files (existing agents, documents, data)
   8. Costs: the estimate before, the total after, weekly limits
   9. What you get when an agent is finished
@@ -99,7 +99,7 @@ Double-click files in Claudia's folder:
   run_pilot.bat            the recommended FIRST PAID BUILD: a tiny rehearsal
                            agent, capped at $4 for that build only (section 5)
   start_triumvirate.bat    start a conversation and build an agent (text)
-  start_triumvirate_ui.bat the same, in your web browser (section 6a)
+  start_triumvirate_ui.bat the same, in Claudia's window (section 6a)
   (improving an agent: see section 11; upgrade_agent.bat is kept in old_launchers)
   resume_run.bat           continue a build that stopped and asked you
   show_weekly_usage.bat    this week's spending per AI model
@@ -327,7 +327,7 @@ same five points the screen shows, in plain words:
 ==============================================================================
 
 1. Double-click start_triumvirate.bat (or start_triumvirate_ui.bat for the
-   web interface, section 6a; the steps are the same).
+   window, section 6a; the steps are the same).
 2. Describe what you want in plain words, for example:
      "An agent that checks three websites I name every Sunday and
       sends me a Discord summary of what changed."
@@ -380,62 +380,30 @@ conversation.json), so a crash or a closed window does not lose your
 answers.
 
 ==============================================================================
-6a. THE WEB INTERFACE (NEW IN 1.2)
+6a. THE BUILDER IN CLAUDIA'S WINDOW
 ==============================================================================
 
-Double-click start_triumvirate_ui.bat. A black window prints an address
-such as http://127.0.0.1:8765/?token=... and your browser opens it. Keep
-that window open while you use the interface; close it (or press Ctrl+C in
-it) to stop. A build that is running when you close it keeps its saved
-progress and can be resumed, like a closed command window.
+Double-click start_triumvirate_ui.bat (or open_builder.bat, or the Builder
+page of Claudia's window). Nothing opens in a browser and nothing listens on
+a port. Close the window to stop: a build that is running keeps its saved
+progress and can be continued later.
 
-What the pages show:
-  Overview   this week's spending per company (three pillars: Claude,
-             Gemini, ChatGPT, each divided by model, against the weekly
-             caps), whether your keys are present, how many lessons and real
-             builds exist, the recent builds, and buttons to start.
-  Plan       the conversation. The right-hand column shows the draft
-             specification updating as you talk (changed fields light up)
-             and the cost so far; the strip at the top shows who is "in the
-             room" for each reply - the three advisors lit up, or Triumvirate
-             alone - and why. The questions Triumvirate asks (the safety
-             question, the contract questions, the one-time notice, "Begin
-             building?") appear as cards with buttons, worded exactly as on
-             the command line. Attach files with the "Attach a file or
-             folder" button (it opens a folder picker) or by typing /attach.
-             Below the form you can build any saved specification, see its
-             estimate first, and run the pilot.
-  Build      appears when a build starts: the seven stages as a track with
-             the active one glowing, the live log, the cost so far against
-             the run cap as a ring, and the estimate. If the build stops to
-             ask you, a red card shows the reason, the evidence and the
-             recommended next step, with a box for your guidance and a
-             "Resume this run" button. When the agent is ready, a green card
-             shows where it is, its guide, the checks and the cost against
-             the estimate.
-  Builds     every run folder: status, stage, cost; open one to read its
-             contract, review, verification, cost report and manifest, or
-             to resume it.
-  Spending   this week per model against the caps, all time by model and by
-             session, what prompt caching saved, and what the version 1.2
-             economy measures did (advisor turns answered directly, cheap
-             repairs, trimmed fix prompts).
-  Lessons    the lessons learned, routing statistics, adopted variants (with
-             an undo button) and the estimate's track record.
-  Settings   everything in triumvirate.toml, read-only, with a button that
-             opens the file in Notepad (asked for by name, since Windows has
-             no default program for .toml files). Edits take effect at the
-             next conversation or build; the window need not be restarted.
+  Now       the conversation. The draft on the right fills in as you talk.
+            The questions Triumvirate asks (the safety question, the contract
+            questions, "Begin building?") have buttons, worded exactly as on
+            the command line. During a build the same place shows the seven
+            stages, the log and the cost against the limit for this build. If
+            the build stops to ask you, it shows the reason, the evidence and
+            the recommended next step, with a box for your guidance.
+  Plans     every saved specification with its price; build it from here.
+  Builds    every run: status, stage, cost, what it wrote, and "Continue" for
+            one that stopped.
+  Lessons   the lessons learned, how the models did, how good the estimates
+            were, and the changes the builder made to itself (with undo).
 
-Safety of the interface: it listens only on your own PC (127.0.0.1), never
-on the network; every request must carry the key printed in the window, so
-a web page you happen to have open cannot drive Triumvirate; it needs no new
-packages. The simulation switch on the Plan page runs everything with
-simulated models for free, exactly like demo_offline.bat.
-
-If the browser shows "Open the interface from the Triumvirate window", use
-the address printed in that window (it contains the key). If the page says
-"Not reachable", the window was closed: start it again.
+Spending per model against the weekly limits is on the Spending page.
+"Practice" runs everything with simulated models for free, exactly like
+demo_offline.bat.
 
 ==============================================================================
 7. ATTACHING FILES (EXISTING AGENTS, DOCUMENTS, DATA)
@@ -632,7 +600,7 @@ recommendations) get a backtest automatically.
 Open config\triumvirate.toml in Claudia's folder with Notepad.
 - [budget]: max_usd_per_run, max_usd_per_conversation,
   confirm_if_estimate_over, max_usd_per_improve (your current values are
-  shown on the Settings page of the web interface; version 1.2 changed none
+  shown on the Settings page of the window; version 1.2 changed none
   of them).
 - [conversation] (new in 1.2): advisors = "auto" (the triage decides, see
   section 6; the first turn always convenes them), "always" (every turn
@@ -922,7 +890,7 @@ Fewer tokens, same caps:
 - The cost report says what each measure did.
 
 The web interface (section 6a): start_triumvirate_ui.bat; everything the
-command line does, in your browser, on your PC only.
+command line does. (Version 4.0.0 of Claudia replaced it with a window.)
 
 Also: a Cancel from the interface is treated like Ctrl+C (progress saved,
 resumable); two tests that depended on the old cap values or on one-off

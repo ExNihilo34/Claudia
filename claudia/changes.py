@@ -83,7 +83,9 @@ def _short(text: str, limit: int = 150) -> str:
     text = " ".join(text.split())
     m = re.search(r"\(built in [^;]*?;\s*(.*)$", text)   # skip the provenance bracket, keep what changed
     if m:
-        text = m.group(1)
+        text = m.group(1).rstrip()
+        if text.endswith(")") and text.count(")") > text.count("("):
+            text = text[:-1].rstrip()                     # the bracket's own closing mark
     return text[:limit].rstrip() + ("..." if len(text) > limit else "")
 
 

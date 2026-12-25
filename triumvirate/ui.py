@@ -1,6 +1,6 @@
 """Console input/output, kept behind a small interface so conversations are testable.
 
-The same interface is implemented by the web interface (triumvirate.webui.sessions.WebUI), so the
+The same interface is implemented by the Claudia window (triumvirate.sessions.SessionUI), so the
 conversation and the pipeline never know which front end they are talking to. `data()` carries
 structured facts (draft spec, estimate, stage change, escalation, release) that a graphical front end
 can render; the console ignores it because the same facts are already printed as text.
@@ -13,7 +13,7 @@ from collections import deque
 
 
 class UserStop(Exception):
-    """The owner stopped the session from a front end (the web interface's Cancel). Treated like Ctrl+C:
+    """The owner stopped the session from a front end (the window's Stop button). Treated like Ctrl+C:
     progress is saved and the run can be resumed."""
 
 

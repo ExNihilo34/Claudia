@@ -269,6 +269,9 @@ UPDATE_SUMMARIES = {
     "3.4.0": ("the 7-day measurement only gives a verdict when the evidence is solid (the change's own metric, at least 5 readings each side, a real difference that holds with any one day left out); approval cards warn when a change cannot be measured; the proposal queue and usage file are re-read only when they change"),
     "3.4.1": ("Claudia's meeting-room desk shows what files on the PC already say: what Tank is and what it "
               "installed, since when each agent is on its version, and why a stopped Zapp waits for the owner"),
+    "4.0.0": ("Claudia has a native window of her own (claudia_app.bat) for the fleet, proposals, the builder, history, "
+              "spending, logs, tools and settings; the builder no longer opens in a browser; run setup_and_test.bat once, "
+              "because the window needs one more package (PySide6-Essentials)"),
 }
 
 

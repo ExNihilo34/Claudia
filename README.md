@@ -19,6 +19,7 @@ approves.
 | **Evolve pipeline** | Reads improvement ideas from the agents' `#break-room` chat (Scribe), sorts them by risk (Triage), asks the owner, has the builder make a new version, deploys it with a backup, waits for a fresh heartbeat, and rolls back by herself if none comes. Then she measures the result for 7 days, and only calls it better or worse when the evidence is solid (enough readings, more than chance, not one freak day). |
 | **Agent builder** | The `triumvirate` package: plan a new agent in a conversation with three models, see a cost estimate, then build, review, test and package it. |
 | **Meeting room** | Takes a seat in `#meeting_room`, where the agents talk things over. She can talk, advise and write proposals; nothing said there can change anything. |
+| **Her window** | A native desktop window for all of it: what needs you, the fleet, proposals, the builder, history, spending, logs and settings. |
 | **Emergency stop** | For the two trading agents only: sets each agent's own off switch. It stops; it never sells and never restarts. |
 
 ## Safety rules (enforced in code)
@@ -57,6 +58,10 @@ Your agents should write a heartbeat file so Claudia can tell they are alive: se
 
 ## Using her
 
+**In her window:** double-click `claudia_app.bat`. `claudia_app.bat --demo` opens it on a made-up fleet in a
+temporary folder, so you can try every button with nothing real behind it. F1 lists the keyboard shortcuts.
+The window is drawn with Qt (PySide6, LGPL); it uses no browser and opens no port.
+
 **In Discord (`#claudia`):** `!fleet`, `!changes`, `!builds`, `!meeting`, `!queue`, `!status`, `!usage`,
 and for the owner `!approve`, `!reject`, `!evolve <agent>: <request>`, `!set`, `!restart`, `!freeze`,
 `!unfreeze`, `!deploy`, `!rollback`, `!estop`. `!help` lists them all.
@@ -65,11 +70,11 @@ and for the owner `!approve`, `!reject`, `!evolve <agent>: <request>`, `!set`, `
 
 ```
 .venv\Scripts\python.exe -m claudia fleet | changes | builds | doctor | bot
-.venv\Scripts\python.exe -m claudia builder ui        (the builder's planning window in your browser)
+.venv\Scripts\python.exe -m claudia app [--demo] [--page builder]
 ```
 
 **The builder on its own:** `start_triumvirate.bat` (chat in a console window), `start_triumvirate_ui.bat`
-(in the browser), `demo_offline.bat` (a free practice run with pretend models). Its full guide is
+(in Claudia's window), `demo_offline.bat` (a free practice run with pretend models). Its full guide is
 [`Triumvirate_User_Guide.txt`](Triumvirate_User_Guide.txt); its settings, model choices and weekly caps are in
 `config/triumvirate.toml`.
 
@@ -78,9 +83,10 @@ and for the owner `!approve`, `!reject`, `!evolve <agent>: <request>`, `!set`, `
 | Path | What it is |
 | --- | --- |
 | `claudia/` | Claudia herself: Discord bot, supervisor, Evolve pipeline, deployer, meeting-room seat. |
+| `claudia_desktop/` | Her window. `core.py` reads the fleet and talks to her inbox (no drawing); `pages/` has one file per page. |
 | `triumvirate/` | The built-in agent builder. |
 | `config/` | Her settings: `claudia.toml` (caps, model, schedule), `tiers.toml`, `locked.toml`, `triumvirate.toml`, and your `agents.toml`. |
-| `tests/`, `evals/heldout/` | `unit`, `acceptance` and held-out checks (Claudia) and `builder` (the builder). All offline. |
+| `tests/`, `evals/heldout/` | `unit`, `acceptance` and held-out checks (Claudia), `desktop` (her window) and `builder` (the builder). All offline. |
 | `docs/` | How to add the heartbeat to an agent, and `ROADMAP.md`: what each weekly iteration changed and what is next. |
 | `tools/` | `speed_check.py`: the yardstick each iteration uses to prove it got faster. |
 | `.env` | Your keys and ids. Never committed (see `.gitignore`). |
@@ -97,7 +103,7 @@ unless `config/claudia.toml` says otherwise. If you move the builder runs, set `
 setup_and_test.bat
 ```
 
-or by hand: `python -m pytest tests/unit tests/acceptance evals/heldout --import-mode=importlib` and
+or by hand: `python -m pytest tests/unit tests/acceptance tests/desktop evals/heldout --import-mode=importlib` and
 `python -m pytest tests/builder --import-mode=importlib` (the builder's
 tests take a few minutes). Expected: 453 passed with 1 skipped, and 255 passed with 1 skipped off Windows.
 

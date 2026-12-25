@@ -1,9 +1,8 @@
-CLAUDIA 3.4.1 - USER GUIDE (plain language)
+CLAUDIA 4.0.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
-  Setup steps are in README.md. The Claudia desktop app (the control panel described under THE APP) is a
-  separate program and is not included here; everything it does is also available in Discord (#claudia).
+  Setup steps are in README.md. Everything in the window is also available in Discord (#claudia).
   The agents named below (Zapp, Meowth, Morpheus, NineS, Key) are the original owner's fleet.
 
 WHAT CHANGED FROM CLAUDIA 2
@@ -16,24 +15,35 @@ WHAT CHANGED FROM CLAUDIA 2
     3. Builder: Triumvirate is now inside her.
   You still decide, case by case, what you run through Claudia. Nothing forces a change to go through her.
 
-THE APP (separate desktop program, not included in this repository)
-  Fleet     The home page. One card per agent, refreshed every 5 seconds.
-            Zapp: live or not, strategy, today's result, whether buying is blocked and why, money in
-            positions, cash, each open position, last closed trade, your limits.
-            Meowth: account value, holdings, buying power, open orders, orders waiting for your approval,
-            next trading window, next rebalance.
-            NineS: replies in the last day and week, typical reply time, last error.
-            Key: last activity, last error.
-            Claudia: frozen or ready, build in progress, builds this week, proposals waiting.
-            A green dot means running, yellow means something needs a look, red means stopped or not answering.
-  Changes   Every change to every agent, newest first, with where it was made.
-            "running now" marks the version that is live. "built, not switched on" marks a version that
-            exists on disk but is not the one running.
-  Builder   This week's spend per model against your caps, recent builds, and buttons to open the builder.
-  Pipeline, Deploys, Proposals, Settings, Tasks, Log: as in the earlier Claudia app.
+THE WINDOW (new in 4.0.0)
+  Open it with claudia_app.bat. Closing it does not stop Claudia: start_claudia.bat runs her, the window shows
+  her. To try every button safely, run  claudia_app.bat --demo : a made-up fleet in a temporary folder.
+
+  Fleet      What needs you, most urgent first, then every agent. Pick an agent to see its numbers, its last
+             error, its recent changes and its buttons (request a change, restart, open its log or folder).
+             Status is a shape and a colour: green disc running, amber triangle worth a look, red square in
+             trouble, empty ring off on purpose, half disc waiting for you.
+  Ask        The conversation. Plain questions use Claudia's monthly allowance; commands with ! are free.
+  Proposals  What waits for you, what is on its way, what is finished. Each one shows how far it is, what it
+             should bring, its risk, and only the buttons that make sense now. Approve, Switch on and Reject
+             ask once more and say what will happen and what it may cost.
+  Builder    Plan a new agent or improve one in a conversation. You see the plan fill in and the price before
+             you say yes. "Practice" costs nothing. Plans, Builds and Lessons are the tabs beside it.
+  History    Every change to every agent, wherever it was made, and every version Claudia switched on, with
+             "Go back to" the version before.
+  Spending   What the models cost: her own answers per day, builds per week, and each model against its limit.
+  Logs       Any agent's log, with a search and "problems only". Anything that looks like a key is hidden.
+  Tools      Start, pause and restart Claudia, check her setup, start with Windows, open her folders.
+  Settings   Limits, models, reminders and keys, in plain words. A change is tested before it is saved and the
+             old settings are zipped first (backups\Claudia\settings). Restart Claudia to use new settings.
+
+  Keyboard: Ctrl+K goes anywhere, Ctrl+1 to Ctrl+9 the pages, Ctrl+N request a change, Ctrl+F search,
+  Ctrl+Shift+S emergency stop, Ctrl++ and Ctrl+- text size, F5 read again, F1 shows this list.
+  If Claudia is not running the buttons are grey and say why. A click she does not pick up within 25 seconds is
+  taken back, so nothing happens later by surprise.
 
 EMERGENCY STOP
-  Red buttons on the Fleet page: one on Zapp's card, one on Meowth's card, one for both.
+  The red button on the Fleet page stops both (Ctrl+Shift+S from any page); Zapp and Meowth each have their own.
   You get one question ("Stop now?") and then it is done.
   It uses each agent's own off switch. Nothing is sold. Orders already at the broker stay as they are.
   Claudia cannot undo it. To switch back on:
@@ -56,16 +66,16 @@ DISCORD (#claudia)
   lifted; an agent starts running a different version; a change made outside her is noticed.
 
 BUILDING OR IMPROVING AN AGENT
-  Builder page, "Open the builder": a planning window opens in your browser. You describe what you want,
+  Builder page, "Plan a new agent" or "Improve an agent". You describe what you want,
   Claude, Gemini and ChatGPT advise, you see a cost estimate, and only then does a build start.
   The result is always a NEW versioned folder (for example NineS_v1.5.0). Nothing running is changed until
   you switch it on.
-  Or, Builder page, "Request a change": pick the agent, describe the change in plain words, press Send.
-  Claudia files it, builds it with a hard cost cap, and reports on the Ask Claudia page. (Same as typing
+  Or "Request a change" (Proposals page, any agent, or Ctrl+N): pick the agent, describe the change in plain words, press Send.
+  Claudia files it, builds it with a hard cost cap, and the proposal moves along on the Proposals page. (Same as typing
   !evolve <agent>: <what to change> in Discord.)
 
 WORKING WITHOUT DISCORD (new in 3.1.0)
-  Everything you could type in #claudia now has a button in the Claudia app, and the Ask Claudia page shows
+  Everything you could type in #claudia has a button in the window, and the Ask Claudia page shows
   the conversation and lets you type a question. Claudia must be running for the buttons to work; a click
   made while she is off is never run late. Discord still works exactly as before.
 

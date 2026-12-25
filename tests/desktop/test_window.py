@@ -1,0 +1,198 @@
+"""The real window against the demo fleet: every page, both looks, and the clicks that matter."""
+
+import json
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAccessible
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QPushButton, QWidget
+
+from claudia_desktop import theme
+from .conftest import settle, until
+
+
+def press(page: QWidget, name: str) -> None:
+    b = next(b for b in page.findChildren(QAbstractButton) if b.isVisible() and (b.text() == name or b.accessibleName() == name))
+    assert b.isEnabled(), f"{name} is greyed out: {b.toolTip()}"
+    QTest.mouseClick(b, Qt.MouseButton.LeftButton)
+
+
+def status(w, pid: str) -> str:
+    w.refresh()
+    p = w.snap.proposal(pid)
+    return p["status"] if p else ""
+
+
+def pick(w, state: str) -> dict:
+    p = next(p for p in w.snap.proposals if p["status"] == state)
+    w.go("proposals", p["id"])
+    settle()
+    return p
+
+
+@pytest.mark.parametrize("look,size,dims", [("dark", 100, (1280, 820)), ("light", 100, (640, 480)), ("light", 175, (1366, 768)), ("dark", 90, (3440, 1440))])
+def test_every_page_draws_and_fits(window, qapp, look, size, dims):
+    window.set_look(theme=look, size=size)
+    settle()
+    window.resize(*dims)
+    for key, page in list(window.pages.items()):
+        window.go(key)
+        settle()
+        assert window.width() <= dims[0] and window.height() <= dims[1], f"{key} forces the window to {window.width()}x{window.height()}"
+        assert page.width() + window.rail.width() <= window.width()
+        for b in page.findChildren(QPushButton):
+            if b.isVisible() and b.text():
+                assert b.width() >= b.fontMetrics().horizontalAdvance(b.text()), f"{key}: '{b.text()}' is cut off"
+
+
+def test_every_control_has_a_name_and_can_be_reached_by_keyboard(window, qapp):
+    nameless = []
+    for key in list(window.pages):
+        window.go(key)
+        settle()
+        for kind in (QAbstractButton, QLineEdit, QPlainTextEdit, QComboBox, QAbstractSpinBox):
+            for w in window.pages[key].findChildren(kind):
+                if not w.isVisible() or w.objectName().startswith("qt_") or isinstance(w.parent(), (QAbstractSpinBox, QComboBox, QLineEdit)):
+                    continue
+                a = QAccessible.queryAccessibleInterface(w)
+                if not a.text(QAccessible.Text.Name).strip():
+                    nameless.append(f"{key}: {type(w).__name__}")
+                if w.isEnabled() and w.focusPolicy() == Qt.FocusPolicy.NoFocus:
+                    nameless.append(f"{key}: {w.accessibleName() or type(w).__name__} cannot take the focus")
+    assert not nameless, nameless
+
+
+def test_shortcuts_move_between_pages(window):
+    window.activateWindow()
+    assert QTest.qWaitForWindowActive(window)
+    for i, key in enumerate(window.pages):
+        QTest.keyClick(window, Qt.Key(Qt.Key.Key_1 + i), Qt.KeyboardModifier.ControlModifier)
+        assert window.current == key
+
+
+def test_approve_builds_and_waits_for_the_owner(window, answer):
+    seen = answer(yes=True)
+    p = pick(window, "awaiting_approval")
+    press(window.pages["proposals"], "Approve")
+    assert len(seen) == 1                                   # it asked first
+    until(lambda: status(window, p["id"]) in ("approved", "building", "built"))
+    assert until(lambda: status(window, p["id"]) == "built")
+
+
+def test_saying_no_in_the_question_sends_nothing(window, home, answer):
+    answer(yes=False)
+    p = pick(window, "awaiting_approval")
+    press(window.pages["proposals"], "Reject")
+    assert not window.desk.requests and status(window, p["id"]) == "awaiting_approval"
+
+
+def test_switch_on(window, answer):
+    answer(yes=True)
+    p = pick(window, "built")
+    press(window.pages["proposals"], "Switch on")
+    until(lambda: status(window, p["id"]) == "shipped")
+
+
+def test_request_a_change_reaches_claudia(window, answer):
+    def fill(d):
+        d.findChild(QComboBox).setCurrentText("Key")
+        d.findChild(QPlainTextEdit).setPlainText("show the week plan on\none page")
+    answer(fill=fill)
+    n = len(window.snap.proposals)
+    window.request_change("Key")
+    r = window.desk.requests[-1]
+    assert r.text == "!evolve Key: show the week plan on one page"
+    until(lambda: not r.open)
+    assert r.state == "answered", r.reply
+    until(lambda: (window.refresh(), len(window.snap.proposals) > n)[1])
+
+
+def test_nothing_is_sent_while_claudia_is_off(window, engine, home):
+    engine.listening = False
+    from claudia_desktop import demo
+    demo.beat(home / "health.json", "4.0.0", 900)
+    until(lambda: (window.refresh(), not window.snap.claudia.ready)[1])
+    pick(window, "awaiting_approval")
+    b = next(b for b in window.pages["proposals"].findChildren(QPushButton) if b.text() == "Approve")
+    assert not b.isEnabled() and "not running" in b.toolTip()
+    assert window.send("!queue") is None and not window.desk.requests
+
+
+def test_emergency_stop_works_even_when_claudia_is_off(window, engine, home, answer):
+    engine.listening = False
+    answer(yes=True)
+    window.go("fleet")
+    window.estop(["zapp", "meowth"])
+    assert (home.parent / "Meowth" / "HALT").exists()
+    assert (home.parent / "Zapp" / "data" / "control" / "stop.request").exists()
+
+
+def test_ask_a_question_and_read_the_answer(window):
+    window.go("ask")
+    page = window.pages["ask"]
+    page.send("how is everyone?")
+    until(lambda: not window.desk.busy())
+    until(lambda: any("demo" in x.lower() for x in _words(page)))
+
+
+def _words(page):
+    from PySide6.QtWidgets import QLabel
+    return [x.text() for x in page.findChildren(QLabel)]
+
+
+def test_settings_save_and_survive_a_change_of_look(window, home, qapp):
+    window.go("settings")
+    page = window.pages["settings"]
+    where = "evolve.monthly_topup_allowance_usd"
+    from claudia_desktop.settings_files import FIELDS
+    page._set(FIELDS[where], 3.5)
+    page._touch()
+    window.set_look(theme="light")
+    until(lambda: window.pages["settings"] is not page)
+    page = window.pages["settings"]
+    assert page.changes() == {where: 3.5}                   # typed, not saved, still there
+    assert page.save()
+    from claudia.config import load_settings
+    assert load_settings(home).monthly_topup_allowance == 3.5 and not page.changes()
+
+
+def test_agent_words_are_never_read_as_markup(window, home):
+    f = next((home / "proposals" / "queue").glob("*.json"))
+    d = json.loads(f.read_text(encoding="utf-8"))
+    d["change"], d["status"] = "<b>bold</b> <img src='http://example.invalid/x.png'>", "awaiting_approval"
+    f.write_text(json.dumps(d), encoding="utf-8")
+    until(lambda: (window.refresh(), window.snap.proposal(d["id"])["change"] == d["change"])[1])
+    window.go("proposals", d["id"])
+    assert window.pages["proposals"].change.text() == d["change"]
+    assert window.pages["proposals"].change.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_text_size_steps_stay_inside_the_list(window, qapp):
+    for _ in range(9):
+        window._zoom(1)
+        settle()
+        settle()
+    assert theme.T.size == theme.SIZES[-1]
+
+
+def test_a_practice_build_from_first_question_to_finished_agent(window, answer):
+    """The builder page end to end, with pretend models: talk, answer the questions, build, open the result."""
+    window.go("builder")
+    page = window.pages["builder"]
+    until(lambda: page.manager is not None)
+    answer(yes=True)
+    page.plan()
+    s = until(lambda: page.view.session)
+    assert s.mock                                                     # the demo can only practise
+    for text in ("I need a word counter", "yes", "/done", "none", "yes"):
+        until(lambda: s.pending, 30)
+        assert s.answer(text)
+    until(lambda: s.status in ("done", "error"), 60)
+    assert s.status == "done", s.snapshot()
+    page.view.pump()
+    settle()
+    assert any("WordCount" in x for x in _words(page.view))
+    window.set_look(theme="light")                                    # the finished session is still there in the new look
+    until(lambda: window.pages["builder"] is not page)
+    assert window.pages["builder"].view.session is s

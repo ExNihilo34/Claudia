@@ -1,8 +1,9 @@
 """Sessions: a planning conversation, a build, a resume or a check running on a background thread, talking
-to the browser through the same `say / ask / confirm / status / data` interface the console uses.
+to the Claudia app through the same `say / ask / confirm / status / data` interface the console uses.
+(4.0.0: moved here from triumvirate.webui; the browser page it used to serve is now a native window.)
 
 Every message, question, stage change, estimate, escalation and release becomes one event in an ordered
-per-session log. `ask` blocks the session's thread until the browser posts an answer (exactly like a
+per-session log. `ask` blocks the session's thread until the window gives an answer (exactly like a
 console waiting for the owner to type), so the engine needs no knowledge of the front end.
 """
 
@@ -10,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import itertools
-import json
 import queue
 import threading
 import traceback
@@ -23,8 +23,8 @@ from triumvirate.ui import ConsoleUI, UserStop
 MAX_EVENTS = 5000
 
 
-class WebUI(ConsoleUI):
-    """UI adapter: text and structured facts go out as events; answers come back from the browser."""
+class SessionUI(ConsoleUI):
+    """UI adapter: text and structured facts go out as events; answers come back from the window."""
 
     def __init__(self, session: "Session"):
         self.session = session
@@ -132,16 +132,19 @@ class Session:
         return answer
 
     def answer(self, text: str) -> bool:
+        """One answer per question. 4.0.0: a second click before the session woke up used to answer the NEXT question."""
         with self._cond:
             if self.pending is None:
                 return False
-        self._answers.put(text)
+            self.pending = None
+            self.status = "running"
+            self._answers.put(text)
         return True
 
     def cancel(self) -> None:
         with self._cond:
             self._cancelled = True
-            had_pending = self.pending is not None
+            had_pending, self.pending = self.pending is not None, None
         if had_pending:
             self._answers.put("/quit")
         self.emit("cancel", {"text": "Cancel requested. A build keeps its saved progress and can be resumed."})
@@ -156,13 +159,13 @@ class Session:
             self.status = "running"
             self.emit("start", {"session_kind": self.kind, "label": self.label, "mock": self.mock})
             try:
-                code = target(WebUI(self))
+                code = target(SessionUI(self))
                 self.exit_code = int(code or 0)
                 self.status = "cancelled" if self._cancelled else "done"
             except SessionCancelled:
                 self.exit_code = 130
                 self.status = "cancelled"
-            except Exception as exc:  # noqa: BLE001 - the browser must learn about any failure
+            except Exception as exc:  # noqa: BLE001 - the window must learn about any failure
                 self.exit_code = 1
                 self.status = "error"
                 self.error = f"{type(exc).__name__}: {exc}"
@@ -190,12 +193,12 @@ def _args(**kw) -> argparse.Namespace:
 
 
 class SessionManager:
-    """Starts and tracks sessions. One manager per server process."""
+    """Starts and tracks sessions. One manager per open window."""
 
     def __init__(self, cfg: Config, config_path: Path | None, *, force_mock: bool = False):
         self.cfg = cfg
         self.config_path = Path(config_path) if config_path else None
-        self.force_mock = force_mock      # started with --mock: every session is a simulation, whatever the page says
+        self.force_mock = force_mock      # started with --mock: every session is a simulation, whatever the window asks
         self.sessions: dict[str, Session] = {}
         self._lock = threading.Lock()
 
@@ -234,14 +237,15 @@ class SessionManager:
         s.start(lambda ui: cmd_chat(cfg, _args(mock=mock, config=self.config_path), ui, attach=list(attach), note=note))
         return s
 
-    def start_build(self, *, spec_path: str, cap: float | None, mock: bool) -> Session:
+    def start_build(self, *, spec_path: str, cap: float | None, mock: bool,
+                    provider_mode: str | None = None) -> Session:
         from triumvirate.cli import cmd_build
 
         cfg = self._fresh_cfg()
         mock = self._mock(mock)
         s = self._register(Session("build", label=f"Build {Path(spec_path).name}", mock=mock))
         s.start(lambda ui: cmd_build(cfg, _args(mock=mock, config=self.config_path, spec=Path(spec_path),
-                                                cap=cap, yes=False), ui))
+                                                cap=cap, yes=False, provider_mode=provider_mode), ui))
         return s
 
     def start_resume(self, *, run_id: str, note: str, cap: float | None, mock: bool) -> Session:
@@ -292,7 +296,3 @@ class SessionManager:
 
         s.start(run)
         return s
-
-
-def session_event_json(ev: dict) -> str:
-    return json.dumps(ev, ensure_ascii=False, default=str)
