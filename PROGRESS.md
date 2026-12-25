@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 67: 4.66.0, what the second look was worth (2026-12-24)
+
+**Seen.** Spending said what each step cost, never what it was good for. **Design.** Builds side by side with one square for each
+find; shape says it as well as colour. **Improvement.** A cost can be judged, and saving is suggested only on evidence.
+**Checks (PASS).** 14 new tests; the older ones for builds and spending; looked at in dark and in light with three and with
+fourteen builds.
+
 ## Run 66: 4.65.0, a habit comes to you (2026-12-24)
 
 **Seen.** The month shows a habit only to who opens it. **Design.** A line under "Needs you", the same words on the agent's page

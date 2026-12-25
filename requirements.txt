@@ -1,4 +1,4 @@
-# Claudia 4.65.0 (supervisor, her window, and the built-in builder)
+# Claudia 4.66.0 (supervisor, her window, and the built-in builder)
 discord.py>=2.3
 PySide6-Essentials>=6.8,<7
 anthropic>=0.30

@@ -11,7 +11,7 @@ from claudia import builds
 
 from ..core import Snapshot, money
 from ..theme import T
-from ..widgets import Banner, Bars, Facts, Meter, Pane, Scroll, Shares, button, clear, column, label
+from ..widgets import Banner, Bars, Facts, Finds, Meter, Pane, Scroll, Shares, button, clear, column, label
 from . import Page
 
 PURPOSE = {"answer": "Answering you", "chat": "Answering you", "ask": "Answering you", "scribe": "Reading the break room", "triage": "Scoring ideas",
@@ -83,6 +83,11 @@ class SpendingPage(Page):
         c.lay.addWidget(self.steps)
         self.waste = Facts()
         c.lay.addWidget(self.waste)
+        self.found_head = label("What the second model found, build by build (full: serious, open: small)", "label")
+        self.found = Finds("What the second model found")
+        self.found_words = label("", "muted", select=True)
+        for x in (self.found_head, self.found, self.found_words):
+            c.lay.addWidget(x)
         page.addWidget(c)
         page.addStretch(1)
         self.lay.addWidget(Scroll(inner), 1)
@@ -93,7 +98,7 @@ class SpendingPage(Page):
         self.flow.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
 
     def show_snapshot(self, s: Snapshot) -> None:
-        sig = (s.month_usd, s.month_cap, s.evolve_week_usd, s.evolve_cap, tuple(s.days), tuple(s.purposes), repr(s.week), s.free_calls, s.writer, repr(s.worth), date.today())
+        sig = (s.month_usd, s.month_cap, s.evolve_week_usd, s.evolve_cap, tuple(s.days), tuple(s.purposes), repr(s.week), s.free_calls, s.writer, repr(s.worth), repr([r.get("checked") for r in s.runs]), date.today())
         if sig == self._sig:
             return
         self._sig = sig
@@ -128,6 +133,11 @@ class SpendingPage(Page):
         if w and w["total"]:
             self.bought_words.setText(builds.worth_words(w))
             self.steps.set(w["steps"])
+            got = builds.caught(s.runs)
+            for x in (self.found_head, self.found, self.found_words):
+                x.setVisible(bool(got))
+            self.found.set(got)
+            self.found_words.setText(builds.caught_words(got, w["steps"]))
             self.waste.show_pairs([("Saved", f"{money(w['saved_usd'])}, because text the models had already read costs less the second time" if w["saved_usd"] >= .01 else ""),
                                    ("Lost", f"{money(w['cut_usd'])} on answers that ran too long and were asked for again" if w["cut_usd"] >= .01 else "")])
 

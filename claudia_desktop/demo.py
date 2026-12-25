@@ -142,7 +142,7 @@ def proposals(now: datetime) -> list[dict]:
 def _run(root: Path, home: Path, now: datetime, rid: str, name: str, version: str, status: str, stage: str, cost: float,
          days: float, **extra) -> None:
     created = now - timedelta(days=days)
-    folder = root / "Triumvirate_runs" / rid
+    folder, found = root / "Triumvirate_runs" / rid, extra.pop("found", ())
     stages = ["contract", "build", "review", "remediate", "verify", "final_review", "release"]
     upto = stages.index(stage) if stage in stages else len(stages)
     spec = {"name": name, "version": version, "summary": extra.pop("summary", f"An improved {name}."), "side_effect_tier": 1,
@@ -152,6 +152,7 @@ def _run(root: Path, home: Path, now: datetime, rid: str, name: str, version: st
         "mock": False, "run_cap": 8.0, "estimate": {"expected": round(cost * 0.9, 2), "low": round(cost * 0.6, 2), "high": round(cost * 1.6, 2)},
         "history": [{"stage": s, "ended": (created + timedelta(minutes=6 * (i + 1))).replace(tzinfo=None).isoformat(timespec="seconds"),
                      "next": (stages + ["done"])[i + 1], "cost_so_far": round(cost * (i + 1) / max(1, upto), 2)} for i, s in enumerate(stages[:upto])],
+        "metrics": {"review_findings": dict(zip(("blocker", "major", "minor"), found)), "first_pass_ok": found[1] == 0, "final_review_rounds": 0} if found else {},
         "provider_mode": "anthropic_only", **extra})
     _w(folder / "docs" / "REVIEW.md", f"# Review record: {name} {version}\n\n- 3 findings, all resolved\n- Tests: 48 passed\n")
     if status == "escalated":
@@ -349,11 +350,11 @@ def build(root: Path, now: datetime | None = None) -> Path:
         {"ts": _iso(now - timedelta(hours=7 * i + 1)), "stage": ("answer", "triage", "scribe", "meeting")[i % 4], "model": "claude-sonnet-5-5",
          "input_tokens": 2100, "output_tokens": 260, "cost": round(0.006 + (i % 5) * 0.004, 4)}) for i in range(60, -1, -1)) + "\n")
     _w(home / "memory" / "usage.jsonl", "")
-    _run(root, home, now, "20261222-101500-key", "Key", "2.4.0", "done", "done", 1.9, 2.0, release_dir=str(built))
-    _run(root, home, now, "20261223-184200-morpheus", "Morpheus", "1.3.0", "escalated", "verify", 2.4, 1.5, escalation={
+    _run(root, home, now, "20261222-101500-key", "Key", "2.4.0", "done", "done", 1.9, 2.0, release_dir=str(built), found=(0, 1, 2))
+    _run(root, home, now, "20261223-184200-morpheus", "Morpheus", "1.3.0", "escalated", "verify", 2.4, 1.5, found=(1, 2, 1), escalation={
         "reason": "Two tests about the daily line still fail after three repair rounds.",
         "recommendation": "Say which time zone the day ends in, then resume.", "time": f"{day(1)}T19:20:00"})
-    _run(root, home, now, "20261212-090000-nines", "NineS", "2.10.0", "done", "done", 2.35, 12.2)
+    _run(root, home, now, "20261212-090000-nines", "NineS", "2.10.0", "done", "done", 2.35, 12.2, found=(0, 0, 1))
     pilot = PACKAGE_ROOT / "benchmarks" / "pilot_tier1.json"
     if pilot.is_file():
         plan = json.loads(pilot.read_text(encoding="utf-8"))

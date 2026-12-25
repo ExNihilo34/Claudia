@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.66.0-public.1 | 2026-12-24 | Is the second pair of eyes worth its money? Package version: 4.66.0.
+  - Spending shows, build by build, what the model that looks for mistakes found before you could: a full square with a mark is
+    serious, an open one is small. The arrow keys go from build to build.
+  - Under it stands what that step cost, how many builds passed their tests at the first try, and how many the last look sent
+    back. After six builds without a serious find she says that a cheaper model may do. She changes nothing: models are yours
+    to choose.
+  - The same words in !builds. Practice builds do not count.
+  - claudia/builds.py, claudia_desktop/widgets.py (Finds), claudia_desktop/pages/spending.py, claudia_desktop/demo.py.
+
 - v4.65.0-public.1 | 2026-12-24 | A habit comes to you by itself. Package version: 4.65.0.
   - When an agent goes down at the same time of day again and again, or ever since one version was switched on, Claudia says so
     without being asked: once in Discord, and under "Needs you" and on the agent's page until it is over.

@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from statistics import median
+from typing import Iterable
 
 from claudia import files
 from claudia.fleet import parse_ts, read_json
@@ -63,6 +64,7 @@ def _usage_rows(home: Path) -> list[dict]:
 STEPS = {"conversation": "Talking it through", "contract": "Writing the plan and its tests", "build": "Writing the code", "review": "Looking for mistakes",
          "remediate": "Fixing what was found", "verify": "Testing", "oracle": "Testing", "final_review": "The last look", "release": "Packing it up"}
 WORTH_DAYS = 90
+ENOUGH = 6                       # builds without a serious find before a cheaper model is mentioned
 
 
 def worth(home: Path, recent: list[dict], *, now: datetime | None = None, days: int = WORTH_DAYS) -> dict:
@@ -166,9 +168,54 @@ def runs(runs_dir: Path, home: Path | None = None, limit: int = 30) -> list[dict
         esc = st.get("escalation") if isinstance(st.get("escalation"), dict) else {}
         out.append({"run_id": rid, "agent": str(spec.get("name") or "?"), "version": str(spec.get("version") or ""),
                     "status": str(st.get("status") or "?"), "stage": str(st.get("stage") or ""),
-                    "cost": cost_by_run.get(rid), "minutes": _minutes(st), "release_dir": str(st.get("release_dir") or ""),
+                    "cost": cost_by_run.get(rid), "minutes": _minutes(st), "checked": _checked(st), "release_dir": str(st.get("release_dir") or ""),
                     "escalation": str(esc.get("reason") or "") if st.get("status") == "escalated" else ""})
     return out
+
+
+def _checked(st: dict) -> dict:
+    """What the checks of one build found: {serious, small, first (passed its tests at the first try), back (times the last look
+    sent it back)}; {} for a practice build, and for one that was not looked at by a second model yet."""
+    m = st.get("metrics") if isinstance(st.get("metrics"), dict) else {}
+    found = m.get("review_findings")
+    if st.get("mock") or not isinstance(found, dict):
+        return {}
+
+    def count(x: object) -> int:
+        return max(0, min(999, x)) if isinstance(x, int) and not isinstance(x, bool) else 0
+    return {"serious": count(found.get("blocker")) + count(found.get("major")), "small": count(found.get("minor")),
+            "first": m["first_pass_ok"] if isinstance(m.get("first_pass_ok"), bool) else None, "back": count(m.get("final_review_rounds"))}
+
+
+def caught(recent: list[dict]) -> list[dict]:
+    """The builds a second model has looked at, oldest first. recent: the rows of runs()."""
+    return [r for r in reversed(recent) if r.get("checked")]
+
+
+def caught_words(got: list[dict], steps: Iterable[tuple[str, float]] = ()) -> str:
+    """What the second look was worth, and what to do when it finds nothing worth its price any more."""
+    n = len(got)
+    if not n:
+        return ""
+    serious, small = sum(r["checked"]["serious"] for r in got), sum(r["checked"]["small"] for r in got)
+    where = "In the last build" if n == 1 else f"In the last {n} builds"
+    cost = dict(steps).get(STEPS["review"], 0.0)
+    price = f" That step cost ${cost:.2f}." if cost >= 0.01 else ""
+    if not serious + small:
+        out = [f"{where} the model that looks for mistakes found nothing.{price}"]
+    else:
+        all_ = serious + small
+        out = [f"{where} the model that looks for mistakes found {all_} problem{'' if all_ == 1 else 's'} before you could, "
+               + ("none of them serious" if not serious else "a serious one" if all_ == 1 else "all of them serious" if serious == all_ else f"{serious} of them serious") + f".{price}"]
+    known = [r["checked"]["first"] for r in got if r["checked"]["first"] is not None]
+    if len(known) > 1:
+        out.append(f"{sum(known)} of {len(known)} passed their tests at the first try.")
+    back = sum(bool(r["checked"]["back"]) for r in got)
+    if back:
+        out.append(f"The last look sent {back} back for repair.")
+    if n >= ENOUGH and not serious:
+        out.append("A cheaper model for that step may do: it is [roles.reviewer] in config\\triumvirate.toml, and yours to choose.")
+    return " ".join(out)
 
 
 def _minutes(st: dict) -> float | None:
@@ -224,9 +271,10 @@ def discord_text(home: Path, runs_dir: Path, *, now: datetime | None = None) -> 
             lines.append(f"  {model}: ${spent:.2f}" + (f" of ${cap:.2f} weekly cap" if cap is not None else ""))
     every = runs(runs_dir, home, 60)
     recent = every[:8]
-    bought = worth_words(worth(home, every, now=now))
-    if bought:
-        lines.append(f"Last {WORTH_DAYS} days: {bought}")
+    w = worth(home, every, now=now)
+    for words in (worth_words(w), caught_words(caught(every), w["steps"])):
+        if words:
+            lines.append(f"Last {WORTH_DAYS} days: {words}" if words[:2] != "In" else words)
     if not recent:
         lines.append("No builds recorded yet.")
     for r in recent:

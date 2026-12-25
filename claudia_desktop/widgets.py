@@ -1765,6 +1765,107 @@ class Shares(QWidget):
         p.end()
 
 
+class Finds(KeyWalk, QWidget):
+    """Builds side by side, and what a second model found in each: a full square with a mark is serious, an empty one is small,
+    a dash is nothing. Left and right arrow keys go from build to build."""
+
+    HIGH = 6
+
+    def __init__(self, name: str):
+        super().__init__()
+        self.name, self.rows, self.at = name, [], -1
+        self.setMouseTracking(True)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set(self, rows: list[dict]) -> None:
+        """rows: what builds.caught gives, oldest first."""
+        self.rows = rows
+        self.at = min(self.at, len(rows) - 1)
+        self.setAccessibleName(f"{self.name}, {len(rows)} build{'' if len(rows) == 1 else 's'}. " + ". ".join(self._words(r) for r in self._shown()[-3:]) + ". Left and right arrow keys go through them.")
+        self._walkable()
+        self.updateGeometry()
+        self.update()
+
+    @staticmethod
+    def _words(r: dict) -> str:
+        c = r["checked"]
+        found = [f"{c['serious']} serious" if c["serious"] else "", f"{c['small']} small" if c["small"] else ""]
+        words = ", ".join(x for x in found if x) or "nothing found"
+        return f"{r['agent']} {r['version']}: {words}" + ("" if c["first"] is None else ", tests passed at the first try" if c["first"] else ", tests needed repairs") + (f", sent back {c['back']} time{'' if c['back'] == 1 else 's'} at the end" if c["back"] else "")
+
+    def _wide(self) -> float:
+        return float(T.px(74))
+
+    def _shown(self) -> list[dict]:
+        """The newest that fit."""
+        return self.rows[-max(1, int(self.width() / self._wide())):]
+
+    def _parts(self) -> int:
+        return len(self._shown())
+
+    def _place(self) -> int:
+        return min(self.at, self._parts() - 1)
+
+    def _go(self, i: int) -> None:
+        self.at = i
+        self.setAccessibleDescription(self._words(self._shown()[i]))
+
+    def _unit(self) -> int:
+        return T.px(13)
+
+    def _deep(self) -> int:
+        """The tallest stack, so that a few small finds leave no hole above them."""
+        return max([1, *(min(self.HIGH, r["checked"]["serious"] + r["checked"]["small"]) for r in self.rows)])
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(320), self._deep() * (self._unit() + T.px(3)) + 2 * QFontMetrics(T.font(12)).height() + T.px(14))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(90), self.sizeHint().height())
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        i, shown = int(event.position().x() / self._wide()), self._shown()
+        self.setToolTip(self._words(shown[i]) if 0 <= i < len(shown) else "")
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        f = T.font(12)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        unit, wide, gap = self._unit(), self._wide(), T.px(3)
+        base = self.height() - fm.height() - T.px(6)
+        for i, r in enumerate(self._shown()):
+            x, c = i * wide, r["checked"]
+            kinds = ["bad"] * c["serious"] + ["warn"] * c["small"]
+            for n, tone in enumerate(kinds[:self.HIGH]):
+                box = QRectF(x + 1, base - (n + 1) * (unit + gap) + gap, unit, unit)
+                if tone == "bad":
+                    p.setPen(Qt.PenStyle.NoPen)
+                    p.setBrush(T.colour("bad"))
+                    p.drawRoundedRect(box, T.px(3), T.px(3))
+                    p.setPen(QPen(self.palette().window().color(), max(1.5, T.px(2))))
+                    p.drawLine(QPointF(box.center().x(), box.top() + unit * .22), QPointF(box.center().x(), box.top() + unit * .55))
+                    p.drawPoint(QPointF(box.center().x(), box.top() + unit * .78))
+                else:
+                    p.setPen(QPen(T.colour("warn"), max(1, T.px(1.5))))
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.drawRoundedRect(box.adjusted(1, 1, -1, -1), T.px(3), T.px(3))
+            p.setPen(T.colour("muted"))
+            if len(kinds) > self.HIGH:
+                p.drawText(QPointF(x, base - self.HIGH * (unit + gap) - T.px(2)), f"+{len(kinds) - self.HIGH}")
+            if not kinds:
+                p.setPen(QPen(T.colour("muted"), max(2, T.px(2))))
+                p.drawLine(QPointF(x + 1, base - T.px(2)), QPointF(x + unit, base - T.px(2)))
+                p.setPen(T.colour("muted"))
+            p.drawText(QPointF(x, self.height() - fm.descent() - T.px(2)), fm.elidedText(r["agent"], Qt.TextElideMode.ElideRight, int(wide - T.px(8))))
+            if self.hasFocus() and i == self._place():
+                p.setPen(QPen(T.colour("focus"), 2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(QRectF(x - 1, 1, wide - T.px(4), self.height() - 2).intersected(QRectF(self.rect()).adjusted(1, 1, -1, -1)), T.px(4), T.px(4))
+        p.end()
+
+
 class Bars(KeyWalk, QWidget):
     """Amounts per day as columns, with the largest one written out. Left and right arrow keys go from one day to the
     next, the same as moving the mouse over it."""
