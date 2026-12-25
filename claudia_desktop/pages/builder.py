@@ -20,6 +20,13 @@ from .ask import Bubble
 
 STAGES = ["Contract", "Build", "Review", "Fix", "Verify", "Last look", "Release"]
 STAGE_KEYS = ["contract", "build", "review", "remediate", "verify", "final_review", "release"]
+STAGE_WORDS = ["Agrees, in plain steps, exactly what will be built before any code is written.",
+               "Writes the code for what was agreed.",
+               "A second model reads the code for mistakes, without having written it.",
+               "Fixes what the review found.",
+               "Runs the tests and checks the result against the contract.",
+               "One more look by a model that has not seen the code yet, before it is handed over.",
+               "Packs the result, ready to switch on."]
 RUN_WORDS = {"done": "Finished", "escalated": "Stopped, needs you", "interrupted": "Interrupted", "running": "Running", "waiting": "Waiting for you", "error": "Failed",
              "cancelled": "Stopped by you", "starting": "Starting"}
 RUN_TONE = {"done": "good", "escalated": "bad", "interrupted": "warn", "running": "busy", "waiting": "accent", "error": "bad", "cancelled": "muted", "starting": "busy"}
@@ -92,7 +99,7 @@ class SessionView(QWidget):
         head.setStretch(1, 3)
         head.setStretch(2, 2)
         lay.addLayout(head)
-        self.steps = Steps(STAGES)
+        self.steps = Steps(STAGES, STAGE_WORDS)
         self.cost = Meter("Spent on this build")
         self.build_box = QWidget()
         bl = column(self.build_box, 8)
@@ -613,7 +620,7 @@ class BuilderPage(Page):
         r.setStretch(1, 1)
         lay.addLayout(r)
         lay.addWidget(self.run_name)
-        self.run_steps = Steps(STAGES)
+        self.run_steps = Steps(STAGES, STAGE_WORDS)
         self.run_cost = Meter("Spent")
         lay.addWidget(self.run_steps)
         lay.addWidget(self.run_cost)

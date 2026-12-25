@@ -301,6 +301,7 @@ UPDATE_SUMMARIES = {
     "4.27.0": "after an emergency stop Claudia checks that the agent really stopped",
     "4.28.0": "a log is read once, and its last day is a bar that leads to the lines with trouble",
     "4.29.0": "a brand new home now gets a checklist of what is ready and what to do next",
+    "4.30.0": "hovering a step of a build now explains what it is for",
 }
 
 

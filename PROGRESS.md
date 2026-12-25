@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 31: 4.30.0, what a build step is for (2026-12-24)
+
+**Improvement.** Hovering "Contract" or "Last look" used to say nothing useful; now each of the seven steps explains
+itself in one plain sentence, wherever a build's progress is shown (a running build, a finished one, a proposal).
+**Design.** No new controls: the shapes that were already there now answer a question on hover. **Checks (PASS).**
+tests/desktop/test_stage_words.py.
+
 ## Run 30: 4.29.0, the first start (2026-12-24)
 
 **Improvement.** A brand new home folder used to show an empty "No agents found" page with no clue what was missing.

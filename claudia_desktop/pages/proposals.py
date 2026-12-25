@@ -15,7 +15,7 @@ from ..theme import T
 from ..widgets import (Banner, BeforeAfter, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Status, Steps, ask_choice, ask_money, ask_text, button,
                        clear, column, confirm, label, row, stacked)
 from . import Page
-from .builder import STAGE_KEYS, STAGES
+from .builder import STAGE_KEYS, STAGE_WORDS, STAGES
 
 STEPS = ["Idea", "Scored", "Approved", "Built", "Switched on", "Measured"]
 AT = {"new": 0, "awaiting_certification": 0, "triaged": 1, "awaiting_approval": 2, "approved": 3, "building": 3, "escalated": 3, "built": 4,
@@ -96,7 +96,7 @@ class ProposalsPage(Page):
         self.notes.setSpacing(T.px(6))
         lay.addLayout(self.notes)
         lay.addWidget(self.fixed)
-        self.work_head, self.work = label("", "muted"), Steps(STAGES)
+        self.work_head, self.work = label("", "muted"), Steps(STAGES, STAGE_WORDS)
         lay.addWidget(self.work_head)
         lay.addWidget(self.work)
         self.buttons = QWidget()

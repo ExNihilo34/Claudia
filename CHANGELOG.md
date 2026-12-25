@@ -1,5 +1,11 @@
 # Claudia changelog (code folder)
 
+- v4.30.0-public.1 | 2026-12-24 | Hovering a build's steps now says what each one is for. Package version: 4.30.0.
+  - Contract, Build, Review, Fix, Verify, Last look, Release: hovering any of the seven shapes, on a proposal's build or on
+    a build run, now says in one plain sentence what that step is for and whether it is done, happening now or still to come.
+  - Before, these were only names; you had to know what a "Contract" or a "Last look" meant.
+  - claudia_desktop/widgets.py Steps, tests/desktop/test_stage_words.py.
+
 - v4.29.0-public.1 | 2026-12-24 | A fresh computer now gets a checklist instead of an empty page. Package version: 4.29.0.
   - Fleet, before any agent has been found, shows five steps with what is ready and what is next: settings, an AI key,
     Discord (optional), an agent folder, and Claudia running. Each one is checked, not guessed: it reads which names are

@@ -6,9 +6,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable
 
-from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QAbstractListModel, QEvent, QModelIndex, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QKeySequence, QPainter, QPen, QShortcut, QTextOption
-from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QToolTip,
                                QLabel, QLayout, QListView, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget,
                                QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
 
@@ -712,12 +712,26 @@ class Meter(QWidget):
 
 
 class Steps(QWidget):
-    """Where something is on its way: done, now, still to come."""
+    """Where something is on its way: done, now, still to come. Hovering a step says what it is for."""
 
-    def __init__(self, names: list[str]):
+    def __init__(self, names: list[str], words: list[str] | None = None):
         super().__init__()
         self.names, self.at, self.tone = names, 0, "accent"
+        self.words = words or [""] * len(names)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMouseTracking(True)
+
+    def _step_at(self, x: float) -> int:
+        return max(0, min(len(self.names) - 1, int(x / max(1, self.width()) * len(self.names))))
+
+    def event(self, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.ToolTip:
+            i = self._step_at(event.pos().x())
+            state = "done" if i < self.at else "now" if i == self.at else "still to come"
+            text = f"{self.names[i]}: {state}." + (f" {self.words[i]}" if self.words[i] else "")
+            QToolTip.showText(event.globalPos(), text, self)
+            return True
+        return super().event(event)
 
     def set(self, at: int, tone: str = "accent") -> None:
         self.at, self.tone = at, tone

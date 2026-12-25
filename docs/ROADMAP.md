@@ -55,6 +55,7 @@ with private details removed. A public edition is named after the private versio
 | 4.27.0-public.1 | 2026-12-24 | After an emergency stop Claudia looks whether the agent really stopped, and says so loudly if it did not. | 18 new tests for the way from "sent" to "stopped", for one that hangs, and for odd files, which never count as stopped. |
 | 4.28.0-public.1 | 2026-12-24 | A log is read once, then only what was added; its last day is a bar that leads to the lines with trouble. | 22 new tests; twelve random logs that grow, rotate and break off say the same as reading all of it each time. !problems 2.6 s to 0.03 s. |
 | 4.29.0-public.1 | 2026-12-24 | Fleet, on a brand new computer, now shows what is ready and what is next, instead of a blank page. | 9 new tests: 5 for the plain check (a fresh folder, keys and Discord found, Oracle as the writer, a value never leaks, a damaged .env), 4 for the window (the checklist appears, and disappears once an agent is found). |
+| 4.30.0-public.1 | 2026-12-24 | Hovering any step of a build says, in one sentence, what that step is for. | 3 new tests: every stage has its own words, hovering shows the right words and whether it is done, now or still to come, for the first, middle and last step. |
 
 ## Next candidates (best first; re-ranked every week)
 
