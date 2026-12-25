@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 35: 4.34.0, telling the owner, from Discord too (2026-12-25)
+
+**Improvement.** 4.33.0 added this to the window only; whoever only uses Discord had no way to ask. Checking the
+guide turned up six commands that had never been written down for the owner to find.
+**Design.** Reuses exactly the same file and the same plain words as the window, so the two never say something
+different. **Checks (PASS).** tests/unit/test_v4330_whatsnew.py.
+
 ## Run 34: 4.33.0, what changed, told to the owner (2026-12-25)
 
 **Improvement.** CHANGELOG.md is precise but written for whoever changes Claudia next. Now the window reads the same

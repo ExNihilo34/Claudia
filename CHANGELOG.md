@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.34.0-public.1 | 2026-12-24 | "What's new" also works from Discord, and the guide finally lists every command. Package version: 4.34.0.
+  - !whatsnew says what changed in Claudia lately, in plain words, the same notes the window shows after an update.
+    !whatsnew 3 looks back three versions.
+  - USER_GUIDE.txt and README.md now list every Discord command, including !problems, !today, !week, !backups and
+    !backup, some of which had been missing from the written guide since they were added.
+  - claudia/commands.py _cmd_whatsnew, tests/unit/test_v4330_whatsnew.py.
+
 - v4.33.0-public.1 | 2026-12-24 | After an update, Claudia tells you what changed, in plain words. Package version: 4.33.0.
   - The first time the window opens after a new version, a line says which version she is on and what is new about it.
     "What's new" opens every change since the version you last saw, newest first, with the technical detail left out.

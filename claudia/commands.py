@@ -49,6 +49,7 @@ HELP = """Commands (owner-only ones marked *):
 !rollback <agent> [version|list]* - restore the previous version, or any retained backup
 !measure <id> - how a change is doing so far, or its 7-day result
 !usage (or !spend, !budgets) - model spend, Evolve budget, build spend per provider and mode
+!whatsnew [1-5] - what changed in me lately, in plain words
 !help - this list"""
 
 OWNER_ONLY_EXTRA = frozenset({"settings", "mode", "topup", "package", "resume", "edit"})
@@ -911,6 +912,23 @@ def _cmd_resume(ctx: Context, args: str) -> str:
             f"{_dry_tag(ctx)}")
 
 
+def _cmd_whatsnew(ctx: Context, args: str) -> str:
+    """4.33.0: the same plain-language notes the window shows after an update, for whoever only uses Discord."""
+    from . import whatsnew
+    try:
+        n = max(1, min(5, int(args.strip()))) if args.strip() else 1
+    except ValueError:
+        return "Give a number of versions, such as !whatsnew 3, or leave it blank for the newest one."
+    entries = whatsnew.read(Path(__file__).resolve().parents[1] / "CHANGELOG.md")[:n]
+    if not entries:
+        return "I do not have a changelog to read here."
+    out = []
+    for e in entries:
+        out.append(f"**{e.version_text}** ({e.date}): {e.title}")
+        out += [f"- {p}" for p in e.points[:3]]
+    return "\n".join(out)
+
+
 def _cmd_help(ctx: Context, args: str) -> str:
     return HELP
 
@@ -927,6 +945,7 @@ HANDLERS: dict[str, Callable[[Context, str], str]] = {
     "meeting": _cmd_meeting,
     "settings": _cmd_settings, "mode": _cmd_mode, "edit": _cmd_edit,
     "topup": _cmd_topup, "package": _cmd_package, "resume": _cmd_resume,
+    "whatsnew": _cmd_whatsnew,
 }
 
 

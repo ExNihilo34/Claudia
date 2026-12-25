@@ -305,6 +305,7 @@ UPDATE_SUMMARIES = {
     "4.31.0": "the window now opens in about a third of the time it used to",
     "4.32.0": "Settings can now be searched, so you do not have to read the whole page to find one thing",
     "4.33.0": "after an update, the window tells you what changed, in plain words",
+    "4.34.0": "you can now ask Claudia what is new about her from Discord, with !whatsnew",
 }
 
 

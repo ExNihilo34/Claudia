@@ -1,4 +1,4 @@
-CLAUDIA 4.33.0 - USER GUIDE (plain language)
+CLAUDIA 4.34.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -58,10 +58,16 @@ DISCORD (#claudia)
   !fleet zapp       one agent in full detail
   !changes          recent changes, and where each was made
   !changes meowth   changes to one agent
+  !problems         what keeps going wrong: the same problem, counted over 7 days (new in 4.15.0)
+  !today            when each agent should work today, when it really did, and what is next (new in 4.25.0)
+  !week [1-4]       the last week in one message, or an earlier one
+  !backups [agent]  the kept versions, and whether each one still opens
+  !backup <agent>   pack an agent's running version now
   !builds           the builder: spend this week and recent builds
   !meeting          the agents' meeting room: who is there and today's talk (also: !meeting plans,
                     !meeting memory). Read-only.
   !diff <id>        what a finished build changes, before you switch it on (new in 4.1.0)
+  !whatsnew [1-5]   what changed in Claudia herself lately, in plain words (new in 4.33.0)
   !estop ...        see above
   !help             everything else (queue, approve, evolve, deploy, rollback, freeze ...)
   Claudia also posts by herself when: an agent stops answering or comes back; a stop or halt is set or
@@ -70,6 +76,7 @@ DISCORD (#claudia)
 SINCE YOU LAST LOOKED (new in 4.2.0)
   A line on top of the Fleet page counts what changed since you last pressed "Got it": new versions, proposals
   that moved and other changes. "Show me" lists them; open one to go to it.
+  Above it, after Claudia herself is updated, a line says what is new about her in plain words (new in 4.33.0).
   When something new needs you while the window is not in front, Windows shows a notification; click it to go there.
   Settings, This window: switch notifications off, or let Claudia's window keep watching from the tray (the small
   icons by the clock) after you close it. Right-click her mark there to open the window, stop Zapp and Meowth, or quit.

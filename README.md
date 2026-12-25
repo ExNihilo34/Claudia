@@ -62,9 +62,10 @@ Your agents should write a heartbeat file so Claudia can tell they are alive: se
 temporary folder, so you can try every button with nothing real behind it. F1 lists the keyboard shortcuts.
 The window is drawn with Qt (PySide6, LGPL); it uses no browser and opens no port.
 
-**In Discord (`#claudia`):** `!fleet`, `!changes`, `!builds`, `!meeting`, `!queue`, `!status`, `!usage`,
-and for the owner `!approve`, `!reject`, `!evolve <agent>: <request>`, `!set`, `!restart`, `!freeze`,
-`!unfreeze`, `!deploy`, `!rollback`, `!estop`. `!help` lists them all.
+**In Discord (`#claudia`):** `!fleet`, `!changes`, `!problems`, `!today`, `!week`, `!backups`, `!backup`,
+`!builds`, `!meeting`, `!queue`, `!status`, `!usage`, `!whatsnew`, and for the owner `!approve`, `!reject`,
+`!evolve <agent>: <request>`, `!set`, `!restart`, `!freeze`, `!unfreeze`, `!deploy`, `!rollback`, `!estop`.
+`!help` lists them all.
 
 **From the command line** (in this folder):
 

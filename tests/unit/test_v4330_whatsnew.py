@@ -57,3 +57,18 @@ def test_the_real_changelog_reads(tmp_path):
     got = whatsnew.read(here)
     assert len(got) > 10
     assert all(e.title and e.date for e in got[:5])
+
+
+def test_the_discord_command_answers_in_plain_words(tmp_path):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from claudia import commands
+    from claudia_desktop import demo
+    home = demo.build(tmp_path / "F")
+    ctx = demo.Engine(home).ctx
+    said = commands.handle_command("!whatsnew", "1", ctx)
+    assert said and "**" in said
+    two = commands.handle_command("!whatsnew 2", "1", ctx)
+    assert two.count("**") >= 4
+    bad = commands.handle_command("!whatsnew banana", "1", ctx)
+    assert "number of versions" in bad
