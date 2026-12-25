@@ -348,9 +348,9 @@ class Window(QMainWindow):
         asking = sum(1 for x in b.busy() if x.status == "waiting") if b else 0
         self.nav["builder"].set_count(asking)
         c = s.claudia
-        self.dot.set("muted" if not s.at else "bad" if not c.ready else "warn" if c.frozen or c.stopped else "good")
-        self.foot_text.setText("Reading…" if not s.at else "Not running" if not c.ready else "Paused" if c.frozen or c.stopped else "Running")
-        self.foot.setToolTip(c.reason)
+        self.dot.set("muted" if not s.at else "bad" if not c.ready else "warn" if c.frozen or c.stopped or c.discord else "good")
+        self.foot_text.setText("Reading…" if not s.at else "Not running" if not c.ready else "Paused" if c.frozen or c.stopped else "Running, no Discord" if c.discord else "Running")
+        self.foot.setToolTip(c.discord or c.reason)
 
     def _poll(self) -> None:
         if not self.desk.busy():

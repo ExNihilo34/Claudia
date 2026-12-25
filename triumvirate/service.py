@@ -71,23 +71,27 @@ class BuilderService:
         out = []
         for f in sorted(runs_dir.glob("*/state.json"), key=lambda p: p.parent.name, reverse=True)[:limit]:
             try:
-                st = _state(json.loads(f.read_text(encoding="utf-8")))
-            except (OSError, ValueError):               # ValueError: not JSON, not text, or not a record at all
-                continue
-            ledger = Ledger(f.parent)
-            spec = st.get("spec") or {}
-            out.append({
-                "run_id": st.get("run_id", f.parent.name), "name": spec.get("name", ""),
-                "version": spec.get("version", ""), "status": st.get("status", ""), "stage": st.get("stage", ""),
-                "stage_index": STAGES.index(st["stage"]) if st.get("stage") in STAGES else (7 if st.get("status") == "done" else -1),
-                "created": st.get("created", ""), "mock": bool(st.get("mock")), "cost": round(ledger.total_cost(), 4),
-                "run_cap": st.get("run_cap") or None, "release_dir": st.get("release_dir", ""),
-                "guide_path": st.get("guide_path", ""), "upgrade": bool(st.get("upgrade")),
-                "escalation": {k: st["escalation"][k] for k in ("reason", "recommendation", "time")
-                               if k in (st.get("escalation") or {})} if st.get("status") == "escalated" else None,
-                "estimate": st.get("estimate") or {},
-            })
+                out.append(self._run_row(f))
+            except (OSError, ValueError, TypeError, AttributeError, LookupError):
+                continue                                # one damaged record must not hide the others
         return out
+
+    @staticmethod
+    def _run_row(f: Path) -> dict:
+        st = _state(json.loads(f.read_text(encoding="utf-8")))
+        ledger = Ledger(f.parent)
+        spec = st.get("spec") or {}
+        return {
+            "run_id": st.get("run_id", f.parent.name), "name": spec.get("name", ""),
+            "version": spec.get("version", ""), "status": st.get("status", ""), "stage": st.get("stage", ""),
+            "stage_index": STAGES.index(st["stage"]) if st.get("stage") in STAGES else (7 if st.get("status") == "done" else -1),
+            "created": st.get("created", ""), "mock": bool(st.get("mock")), "cost": round(ledger.total_cost(), 4),
+            "run_cap": st.get("run_cap") or None, "release_dir": st.get("release_dir", ""),
+            "guide_path": st.get("guide_path", ""), "upgrade": bool(st.get("upgrade")),
+            "escalation": {k: st["escalation"][k] for k in ("reason", "recommendation", "time")
+                           if k in (st.get("escalation") or {})} if st.get("status") == "escalated" else None,
+            "estimate": st.get("estimate") or {},
+        }
 
     def overview(self) -> dict:
         cfg = self._cfg()

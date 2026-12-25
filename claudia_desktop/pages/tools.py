@@ -7,14 +7,36 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtWidgets import QPlainTextEdit, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QGridLayout, QPlainTextEdit, QWidget
 
-from ..core import Snapshot
+from claudia import fleet
+
+from ..core import Snapshot, money
 from ..theme import T
 from ..widgets import Banner, Pane, Scroll, Status, button, column, confirm, label, row
 from . import Page
 
 CODE = Path(__file__).resolve().parents[2]
+
+
+def health(s: Snapshot) -> dict[str, tuple[str, str]]:
+    """The things she does and whether each works, as (colour, words)."""
+    c = s.claudia
+    if not c.ready:
+        return {name: ("muted", words) for name, words in (("The agents", "Nobody watches them until she runs."),
+                                                           ("Her answers", "None until she runs."), ("Discord", "Not connected."))}
+    n = sum(1 for x in s.cards if x["name"] != "Claudia")
+    agents = ("good", f"Looks at {n} agent{'s' if n != 1 else ''} every minute. Last sign of life {fleet.age_text(c.age_s)}.") if n else ("muted", "No agents yet.")
+    if s.writer == "oracle":
+        answers = ("good", "Written by your own Oracle, free.")
+    elif not s.month_cap:
+        answers = ("good", f"{money(s.month_usd)} used this month.")
+    else:
+        part = s.month_usd / s.month_cap
+        answers = (("bad", f"The {money(s.month_cap)} for this month are used up. Commands starting with ! still work.") if part >= 1 else
+                   ("warn" if part >= .8 else "good", f"{money(s.month_usd)} of {money(s.month_cap)} used this month."))
+    return {"The agents": agents, "Her answers": answers, "Discord": ("warn", c.discord) if c.discord else ("good", "Connected.") if c.linked else ("muted", "She has not said yet.")}
 
 
 class ToolsPage(Page):
@@ -31,6 +53,20 @@ class ToolsPage(Page):
         her.lay.addLayout(line)
         self.why = label("", "muted")
         her.lay.addWidget(self.why)
+        self.lines: dict[str, tuple[Status, object]] = {}
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(T.px(12))
+        grid.setVerticalSpacing(T.px(8))
+        for i, name in enumerate(("The agents", "Her answers", "Discord")):
+            shape, words = Status("muted", 11), label("")
+            grid.addWidget(shape, i, 0, Qt.AlignmentFlag.AlignVCenter)
+            head = label(name, "label")
+            head.setWordWrap(False)
+            grid.addWidget(head, i, 1)
+            grid.addWidget(words, i, 2)
+            self.lines[name] = (shape, words)
+        grid.setColumnStretch(2, 1)
+        her.lay.addLayout(grid)
         self.start = button("Start Claudia", self._start, "primary")
         self.freeze = button("Pause new work", self._freeze)
         self.restart = button("Restart Claudia", self._restart)
@@ -77,10 +113,15 @@ class ToolsPage(Page):
     def show_snapshot(self, s: Snapshot) -> None:
         c = s.claudia
         paused = c.frozen or c.stopped
-        self.shape.set("bad" if not c.ready else "warn" if paused else "good")
+        self.shape.set("bad" if not c.ready else "warn" if paused or c.discord else "good")
         self.state.setText("Claudia is not running" if not c.ready else "Claudia is paused" if paused else f"Claudia {c.version} is running")
         self.why.setText(c.reason if not c.ready else "She starts nothing new until you resume her. Emergency stops always work." if c.frozen else
-                         "A file named STOP is in her folder. Remove it to let her work." if c.stopped else "She looks after the agents and answers you here and in Discord.")
+                         "A file named STOP is in her folder. Remove it to let her work." if c.stopped else "Everything but Discord works." if c.discord else "She looks after the agents and answers you here and in Discord.")
+        for name, (tone, words) in health(s).items():
+            shape, text = self.lines[name]
+            shape.set(tone)
+            text.setText(words)
+            text.setAccessibleName(f"{name}: {words}")
         self.start.setVisible(not c.ready)
         self.start.setEnabled(not self.app.demo)
         self.start.setToolTip("Not in the demo" if self.app.demo else "Opens Claudia in her own window")

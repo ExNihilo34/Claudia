@@ -339,6 +339,7 @@ def build(root: Path, now: datetime | None = None) -> Path:
         ("WARNING", "claudia.watch", "NineS: no heartbeat for 5 minutes"), ("INFO", "claudia.triage", "2 proposals scored"),
         ("ERROR", "claudia.discord_io", "could not post to #break_room (missing permission); the line went to #claudia"),
         ("INFO", "claudia.meeting", "took a seat in the meeting room")])))
+    _w(home / "logs" / "discord.json", json.dumps({"ok": True, "why": ""}))
     _w(home / ".env", "OWNER_DISCORD_ID=1\nCLAUDIA_MODEL=\nDRY_RUN=0\nCLAUDIA_MEETING_ROOM=1\nDISCORD_BOT_TOKEN=\nANTHROPIC_API_KEY=\n")
     return home
 

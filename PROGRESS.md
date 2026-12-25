@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 17: 4.16.0, she works without Discord (2026-12-24)
+
+**Improvement.** Without internet at start the whole program ended, watch included. **Design.** Three health lines on
+Tools. **Checks (PASS).** tests/unit/test_v4160_without_discord.py, tests/desktop/test_no_discord.py; two more fuzz runs
+(214 rounds of damaged files) without a failure. UNTESTED: a real Discord connection.
+
 ## Run 16: 4.15.0, what keeps going wrong (2026-12-24)
 
 **Improvement.** Recurring trouble in the logs was visible only to somebody reading them. **Design.** A list with two

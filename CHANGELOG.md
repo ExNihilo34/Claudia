@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.16.0-public.1 | 2026-12-24 | Claudia works without Discord. Package version: 4.16.0.
+  - Until now she ended when Discord could not be reached at start (no internet yet, an outage, a refused token), and
+    nobody watched the agents. Watching, building, measuring and the buttons in the window now run from the first second;
+    the line to Discord is tried again in the background, after 15 seconds at first and every 5 minutes at most.
+  - News that could not be posted is kept for 12 hours while there is no line (it was 10 minutes) and then says when it
+    was meant to arrive. A message Discord itself refuses is still given up after 10 minutes.
+  - A token that is not accepted, or switches that are off in the Discord Developer Portal, are named in plain words.
+  - Tools opens with three lines: the agents, her answers, Discord, each with whether it works. The side bar and
+    "Needs you" say so too when Discord is away for more than two minutes.
+  - One damaged build record no longer hides all the others.
+  - claudia/link.py, tests/unit/test_v4160_without_discord.py, tests/desktop/test_no_discord.py.
+
 - v4.15.0-public.1 | 2026-12-24 | What keeps going wrong, counted from the agents' own logs. Package version: 4.15.0.
   - Logs opens on a list of the problems that come back: the same line with other numbers and names is one problem. Each
     says how often it came this week, on how many days, and whether that is more than the week before.

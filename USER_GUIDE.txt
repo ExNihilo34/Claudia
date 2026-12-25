@@ -1,4 +1,4 @@
-CLAUDIA 4.15.0 - USER GUIDE (plain language)
+CLAUDIA 4.16.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY

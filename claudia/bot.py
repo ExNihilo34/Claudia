@@ -249,6 +249,8 @@ def run_bot(ctx: Context) -> None:
     intents.members = True
     intents.reactions = True
     client = discord.Client(intents=intents)
+    from . import link
+    line = link.Line(Path(ctx.settings.base_dir), ctx.guard)
     cards = CardIndex(Path(ctx.settings.base_dir) / "state_cards.json", guard=ctx.guard)
     messenger = DiscordMessenger(client, ctx.claudia_channel_id, cards=cards,
                                  view_factory=_make_view_factory(discord))
@@ -281,9 +283,9 @@ def run_bot(ctx: Context) -> None:
         return out
 
     async def scheduler() -> None:
-        await client.wait_until_ready()
-        while not client.is_closed():
+        while True:                          # 4.16.0: from the start, whether or not Discord can be reached
             try:
+                line.look()
                 now = ctx.now()
                 msgs = await fetch_break_room() if ctx.state.due("scribe", now, 24) else []
                 await run_blocking(scheduler_tick, ctx, msgs, now)
@@ -349,6 +351,7 @@ def run_bot(ctx: Context) -> None:
     @client.event
     async def on_ready() -> None:
         log.info("Claudia connected as %s", client.user)
+        line.set()
         if started["done"]:
             log.info("Reconnected to Discord; schedulers already running.")
             return
@@ -368,8 +371,15 @@ def run_bot(ctx: Context) -> None:
         if not client.guilds:
             log.warning("Claudia is not in any Discord server yet: invite her bot to your Discord server.")
         _keep(messenger.run_pump(), "message pump")
-        _keep(scheduler(), "scheduler")
         _start_meeting_room()
+
+    @client.event
+    async def on_disconnect() -> None:
+        line.dropped()
+
+    @client.event
+    async def on_resumed() -> None:
+        line.set()
 
     @client.event
     async def on_message(message: Any) -> None:
@@ -428,4 +438,13 @@ def run_bot(ctx: Context) -> None:
         reply = await asyncio.to_thread(handle_button, pid, emoji in APPROVE_EMOJI, payload.user_id, ctx)
         messenger.send(ctx.claudia_channel_id, reply)
 
-    client.run(token, log_handler=None)
+    async def main() -> None:
+        async with client:
+            _keep(scheduler(), "scheduler")
+            if await link.stay(client, token, line):
+                await asyncio.Event().wait()             # no Discord until she is restarted; the rest of her goes on
+
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        return

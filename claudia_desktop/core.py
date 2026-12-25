@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import aftercare, builds, changes, emergency, fleet, inbox, telemetry, uptime
+from claudia import aftercare, builds, changes, emergency, fleet, inbox, link, telemetry, uptime
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -92,6 +92,8 @@ class Claudia:
     stopped: bool = False
     rehearsal: bool = False
     age_s: float | None = None
+    discord: str = ""          # why Discord is away; everything in the window works without it
+    linked: bool = False       # she wrote down that the line to Discord is up
 
 
 def claudia_state(home: Path, now: datetime | None = None) -> Claudia:
@@ -115,6 +117,7 @@ def claudia_state(home: Path, now: datetime | None = None) -> Claudia:
         out.reason = f"The running Claudia is {out.version or 'an older version'}. These buttons need 3.1.0 or newer."
     else:
         out.ready, out.reason = True, "Claudia is running and listening."
+        out.discord, out.linked = link.read(home), link.connected(home)
     return out
 
 
@@ -349,6 +352,8 @@ def attention(s: Snapshot) -> list[Attention]:
     elif s.claudia.frozen or s.claudia.stopped:
         out.append(Attention("claudia", "Claudia", "Claudia is paused", "She starts nothing new until you resume her."
                              if s.claudia.frozen else "A STOP file is in her folder. Remove it to let her work again.", "warn"))
+    if s.claudia.discord:
+        out.append(Attention("claudia", "Claudia", "Claudia has no line to Discord", f"{s.claudia.discord} Everything in this window works.", "warn"))
     for c in s.cards:
         if c["name"] == "Claudia":
             continue

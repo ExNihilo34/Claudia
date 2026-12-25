@@ -1,5 +1,5 @@
 """Claudia: Discord operations agent and operator of the Evolve self-modification pipeline."""
 
-__version__ = "4.15.0"
+__version__ = "4.16.0"
 
 __all__ = ["__version__"]

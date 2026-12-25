@@ -2,7 +2,7 @@
 
 Callers (sync code: triage, certification, deployer) use the Messenger interface. DiscordMessenger
 only queues messages in a thread-safe Outbox; the bot's event loop delivers them with pump(),
-retrying with backoff for up to 10 minutes. Cards are keyed by proposal id and their message ids are
+retrying with backoff for up to 10 minutes, or 12 hours while there is no line at all. Cards are keyed by proposal id and their message ids are
 persisted, so a card is never posted twice. An uncertain send (timeout) is reconciled against the
 channel history before any retry.
 """
@@ -15,6 +15,7 @@ import logging
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
@@ -25,7 +26,10 @@ log = logging.getLogger(__name__)
 
 MAX_LEN = 1900
 OUTBOX_MAX_AGE = 600.0
+OFFLINE_MAX_AGE = 12 * 3600.0        # 4.16.0: while Discord cannot be reached at all, news is kept this long
+LATE_AFTER = 300.0                   # and says when it was meant to arrive
 SEND_TIMEOUT = 15.0
+LATE = "\n-# Meant for "
 
 
 class Messenger(Protocol):
@@ -120,13 +124,16 @@ class Outbox:
             self._items = [i for i in self._items if i.next_try > now]
             return due
 
-    def requeue(self, item: OutItem, error: str, uncertain: bool) -> bool:
-        """Schedule a retry; returns False (and logs) when the 10-minute window is over."""
+    def age(self, item: OutItem) -> float:
+        return self._clock() - item.created
+
+    def requeue(self, item: OutItem, error: str, uncertain: bool, offline: bool = False) -> bool:
+        """Schedule a retry; returns False (and logs) when the 10-minute window (12 hours without a line) is over."""
         now = self._clock()
         item.attempts += 1
         item.last_error = error
         item.uncertain = item.uncertain or uncertain
-        if now - item.created >= self.max_age:
+        if now - item.created >= (max(self.max_age, OFFLINE_MAX_AGE) if offline else self.max_age):
             log.error("Gave up on a Discord message after %d attempts: %s", item.attempts, error)
             return False
         item.next_try = now + min(self.max_delay, self.base_delay * (2 ** (item.attempts - 1)))
@@ -185,7 +192,7 @@ class DiscordMessenger:
         self.claudia_channel_id = claudia_channel_id
         self.cards = cards
         self.view_factory = view_factory
-        self.outbox = outbox or Outbox()
+        self.outbox = outbox if outbox is not None else Outbox()
         self._blocked = blocked
         self.timeout = timeout
 
@@ -263,6 +270,9 @@ class DiscordMessenger:
     async def pump(self) -> int:
         delivered = 0
         for item in self.outbox.pop_due():
+            if item.kind == "send" and self.outbox.age(item) > OFFLINE_MAX_AGE:
+                log.warning("A message from more than 12 hours ago is not posted any more")
+                continue
             try:
                 await self._deliver(item)
                 delivered += 1
@@ -271,7 +281,8 @@ class DiscordMessenger:
                 if outcome == "drop":
                     log.error("Discord refused a message (%s); not retrying", type(exc).__name__)
                 else:
-                    self.outbox.requeue(item, type(exc).__name__, uncertain=(outcome == "uncertain"))
+                    self.outbox.requeue(item, type(exc).__name__, uncertain=(outcome == "uncertain"),
+                                        offline=isinstance(exc, OSError) and not isinstance(exc, TimeoutError))
         return delivered
 
     @staticmethod
@@ -304,7 +315,7 @@ class DiscordMessenger:
             content = msg.content or ""
             if item.kind == "card" and item.card_id and item.card_id in content:
                 return msg
-            if item.kind == "send" and content == item.text:
+            if item.kind == "send" and content.split(LATE)[0] == item.text[:MAX_LEN - 60 if LATE in content else None]:
                 return msg
         return None
 
@@ -336,7 +347,12 @@ class DiscordMessenger:
         kwargs = {}
         if item.kind == "card" and self.view_factory is not None and item.card_id:
             kwargs["view"] = self.view_factory(item.card_id)
-        msg = await asyncio.wait_for(channel.send(item.text, **kwargs), self.timeout)
+        text = item.text
+        late = self.outbox.age(item)
+        if item.kind == "send" and late > LATE_AFTER:
+            meant = datetime.now().astimezone() - timedelta(seconds=late)
+            text = f"{text[:MAX_LEN - 60]}{LATE}{meant:%b %d, %I:%M %p}; Discord could not be reached."
+        msg = await asyncio.wait_for(channel.send(text, **kwargs), self.timeout)
         if item.kind == "card" and item.card_id:
             self.cards.set(item.card_id, channel.id, msg.id)
 
