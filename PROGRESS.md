@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 33: 4.32.0, a search box for Settings (2026-12-25)
+
+**Improvement.** Settings has grown to 29 fields across seven groups; finding one meant reading the whole page.
+Now typing a word leaves only the matching rows, in their own group, with a clear message when nothing matches.
+**Design.** One line at the top, same style as the search on Proposals and in a log. **Checks (PASS).**
+tests/desktop/test_settings_search.py.
+
 ## Run 32: 4.31.0, the window opens faster (2026-12-25)
 
 **Improvement.** Opening the window built all nine pages before showing anything, most of which were never opened in

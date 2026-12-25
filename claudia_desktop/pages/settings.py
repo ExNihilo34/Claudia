@@ -44,6 +44,16 @@ class SettingsPage(Page):
         self.groups: dict[str, QWidget] = {}
         self._loading = False
         self.sub.setText("Changes are checked before they are saved, and the old settings are kept as a zip.")
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search settings")
+        self.search.setAccessibleName("Search settings")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._filter)
+        self.none_found = label("No setting matches that.", "muted")
+        self.none_found.hide()
+        self.lay.addWidget(self.search)
+        self.lay.addWidget(self.none_found)
+        self._field_rows: list[tuple[str, QWidget, QWidget, QWidget]] = []      # (searchable words, words box, input, its pane)
         self.problem = Banner("", "bad", "Open the file", lambda: self.app.open_path(self.files.toml))
         self.lay.addWidget(self.problem)
         self.kept = None
@@ -76,6 +86,7 @@ class SettingsPage(Page):
                 grid.addWidget(words_box, i, 0)
                 grid.addWidget(w, i, 1, Qt.AlignmentFlag.AlignVCenter)
                 self.inputs[f.where] = w
+                self._field_rows.append((f"{f.label} {f.help} {title}".lower(), words_box, w, p))
             p.lay.addLayout(grid)
             if any(f.where == "schedule.quiet_from" for f in fields):
                 self.day = DayBar()
@@ -132,7 +143,9 @@ class SettingsPage(Page):
             n.setBuddy(w)
             grid.addWidget(n, i, 0)
             grid.addWidget(w, i, 1)
+            self._field_rows.append((f"{name} this window".lower(), n, w, p))
         grid.addWidget(self.motion, 2, 0)
+        self._field_rows.append(("less movement this window".lower(), self.motion, self.motion, p))
         self.notify = QCheckBox("Tell me when something new needs me")
         self.notify.setToolTip("A notification from Windows, only while this window is not in front")
         self.notify.setChecked(bool(self.app.ui.get("notify", True)))
@@ -145,6 +158,8 @@ class SettingsPage(Page):
             self.stay.setToolTip("This computer has no tray")
         grid.addWidget(self.notify, 3, 0, 1, 2)
         grid.addWidget(self.stay, 4, 0, 1, 2)
+        self._field_rows.append(("tell me when something new needs me notification this window".lower(), self.notify, self.notify, p))
+        self._field_rows.append(("keep watching from the tray when i close the window".lower(), self.stay, self.stay, p))
         p.lay.addLayout(grid)
         self.groups["This window"] = p
         return p
@@ -326,6 +341,8 @@ class SettingsPage(Page):
             self.load()
 
     def open_item(self, key: str) -> None:
+        if self.search.text():
+            self.search.setText("")
         g = self.groups.get(key)
         if g:
             self.scroll.ensureWidgetVisible(g, 0, T.px(10))
@@ -333,6 +350,26 @@ class SettingsPage(Page):
             w = next((x for x in g.findChildren(QWidget) if x.focusPolicy() & Qt.FocusPolicy.TabFocus), None)
             if w:
                 w.setFocus()
+
+    # ------------------------------------------------------------------ search
+    def find(self) -> None:
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def _filter(self, text: str) -> None:
+        """Hides whole rows and whole groups that do not match, so nothing moves under a mouse that is already there."""
+        want = text.strip().lower()
+        seen_panes: dict[QWidget, bool] = {}
+        for words, box, w, pane in self._field_rows:
+            show = not want or want in words
+            box.setVisible(show)
+            w.setVisible(show)
+            seen_panes[pane] = seen_panes.get(pane, False) or show
+        any_match = not want
+        for pane, show in seen_panes.items():
+            pane.setVisible(show)
+            any_match = any_match or show
+        self.none_found.setVisible(bool(want) and not any_match)
 
     def leave_ok(self) -> bool:
         n = len(self.changes())

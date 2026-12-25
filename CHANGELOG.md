@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.32.0-public.1 | 2026-12-24 | Settings has a search box now. Package version: 4.32.0.
+  - Type a word, or press Ctrl+F, and only the settings about it stay on the page. Money limits, Discord, quiet hours, the
+    look of the window and every other field are searched by their own words, not just their title.
+  - Ctrl+F already worked in other pages; now it works in Settings too, the one page with the most to scroll through.
+  - Opening one setting from elsewhere, such as a warning about it, clears an old search first, so it is never hidden.
+  - claudia_desktop/pages/settings.py, tests/desktop/test_settings_search.py.
+
 - v4.31.0-public.1 | 2026-12-24 | The window opens in a third of the time it used to. Package version: 4.31.0.
   - Building the nine pages up front took most of the time before the window appeared. Now only Fleet, Ask and Builder,
     which must watch in the background, are built right away; the rest are built the first time you open them, once.
