@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.29.0-public.1 | 2026-12-24 | A fresh computer now gets a checklist instead of an empty page. Package version: 4.29.0.
+  - Fleet, before any agent has been found, shows five steps with what is ready and what is next: settings, an AI key,
+    Discord (optional), an agent folder, and Claudia running. Each one is checked, not guessed: it reads which names are
+    set in .env, never a value, and never writes anything.
+  - "Open Settings" and "Open .env" (or its example) open the right place; "Start Claudia" goes to Tools.
+  - claudia/firststeps.py, tests/unit/test_v4290_firststeps.py, tests/desktop/test_first_steps.py.
+
 - v4.28.0-public.1 | 2026-12-24 | Logs are read once, and the way to the trouble in them is one click. Package version: 4.28.0.
   - Every question about a log ("what keeps going wrong", the week, the help file) read all of it again. Now a log is read
     once and then only what was added. On a pretend fleet of 21 agents with a log of 200,000 lines: !problems 2.6 s to 0.03 s,

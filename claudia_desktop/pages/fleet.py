@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from claudia import outages, uptime
+from claudia import firststeps, outages, uptime
 
 from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line
 from ..theme import T
@@ -17,6 +17,43 @@ from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Pane, Row
 from . import Page
 
 STATE_TONE = {"good": "good", "warn": "warn", "bad": "bad"}
+
+
+class FirstSteps(QWidget):
+    """A fresh computer: what is ready and what comes next, instead of an empty page."""
+
+    def __init__(self, page: "FleetPage"):
+        super().__init__()
+        self.page = page
+        lay = column(self, 14, 24)
+        lay.addWidget(label("Getting Claudia ready", "big"))
+        lay.addWidget(label("Nothing here yet. Once an agent has a home, she watches it here.", "muted"))
+        self.rows = QVBoxLayout()
+        self.rows.setSpacing(T.px(10))
+        lay.addLayout(self.rows)
+        self._buttons = Flow()
+        lay.addLayout(self._buttons)
+        lay.addStretch(1)
+
+    def show_steps(self, home, claudia_ready: bool) -> None:
+        got = firststeps.steps(home, has_agents=False, claudia_ready=claudia_ready)
+        clear(self.rows)
+        for step in got:
+            tone = "good" if step.done else "muted"
+            head = row(Status(tone, 14), label(step.name + ("" if not step.optional else " (optional)"), "label"))
+            body = label(step.words, "muted")
+            self.rows.addLayout(head)
+            self.rows.addWidget(body)
+        clear(self._buttons)
+        if not got[0].done or not got[1].done:
+            self._buttons.addWidget(button("Open Settings", lambda: self.page.app.go("settings"), "primary"))
+        if not (home / ".env").is_file():
+            example = home / ".env.example"
+            if example.is_file():
+                self._buttons.addWidget(button("Open .env.example", lambda: self.page.app.open_path(example), "quiet"))
+        else:
+            self._buttons.addWidget(button("Open .env", lambda: self.page.app.open_path(home / ".env"), "quiet"))
+        self._buttons.addWidget(button("Start Claudia", lambda: self.page.app.go("tools"), "quiet"))
 
 
 class FleetPage(Page):
@@ -91,7 +128,8 @@ class FleetPage(Page):
 
         right = Pane(0, 16)
         self.empty = Empty("Looking for your agents…", "Reading the folders beside Claudia's.", icon="fleet")
-        self.stack = stacked(self.empty, Scroll(self.detail))
+        self.first = FirstSteps(self)
+        self.stack = stacked(self.empty, Scroll(self.detail), Scroll(self.first))
         right.lay.addWidget(self.stack)
         self.md = MasterDetail(left, right, "All agents", (4, 7))
         self.lay.addWidget(self.md, 1)
@@ -126,8 +164,12 @@ class FleetPage(Page):
         self.agents.show_items([Item(c["name"], c["name"], "" if _plain(c["headline"]) == c["state"] else _plain(c["headline"]), state_words(c), STATE_TONE.get(c["tone"], "muted"),
                                      data=c) for c in s.cards])
         if not s.cards:
-            self.empty.say("No agents found", f"Claudia looks for agent folders in {self.app.root}. An agent shows up here once it has a health.json or a CURRENT file.")
-            self.stack.setCurrentIndex(0)
+            if s.at:
+                self.first.show_steps(self.app.home, s.claudia.ready)
+                self.stack.setCurrentIndex(2)
+            else:
+                self.empty.say("Looking for your agents…", "Reading the folders beside Claudia's.")
+                self.stack.setCurrentIndex(0)
             return
         if not s.card(self.agent):
             worst = next((c for t in ("bad", "warn") for c in s.cards if c["tone"] == t), s.cards[0])

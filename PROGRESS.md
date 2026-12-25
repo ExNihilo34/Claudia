@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 30: 4.29.0, the first start (2026-12-24)
+
+**Improvement.** A brand new home folder used to show an empty "No agents found" page with no clue what was missing.
+Fleet now checks five things (settings, an AI key, Discord, an agent, Claudia herself) and says which are done.
+**Design.** A checklist with the same shape-and-words language as the rest of the window, two buttons that open the
+right place. **Checks (PASS).** tests/unit/test_v4290_firststeps.py, tests/desktop/test_first_steps.py.
+
 ## Run 29: 4.28.0, logs read once (2026-12-24)
 
 **Improvement.** Measured on a pretend fleet of 21 agents, one log of 200,000 lines, 3 repeats after the first: !problems
