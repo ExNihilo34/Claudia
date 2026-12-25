@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.63.0-public.1 | 2026-12-24 | The month: every agent, day by day, and the habits only a month shows. Package version: 4.63.0.
+  - History has a new tab, "The month": one row for each agent and one cell for each of the last 30 days. A red block hangs below
+    the line on a day it was down, a diamond marks a new version. Pick a day with the mouse or the arrow keys to read what
+    happened, and who else was down that day.
+  - Claudia looks for habits, by counting, without a model: down at the same time of day, down more often than it was, never
+    down before one version and often since, or not any more.
+  - The same as !month in Discord, as a question on the Ask page and in Ctrl+K.
+  - Repaired: one damaged line in the record of what was said no longer empties the Ask page, and an idea for an agent that is
+    not in the fleet any more no longer writes an error into the log when it is opened.
+  - claudia/month.py (new), claudia_desktop/pages/month.py (new), claudia_desktop/widgets.py (Days), claudia/inbox.py,
+    claudia/measure.py, claudia/commands.py.
+
 - v4.62.0-public.1 | 2026-12-24 | Is the emergency stop ready? Now you know before you need it. Package version: 4.62.0.
   - Beside the red button stands "Stop is ready", "Stop in doubt" or "Stop would not work", with the reason for Zapp and for
     Meowth when you point at it. Claudia looks whether the stop switch can be written, whether there is room on the disk, whether

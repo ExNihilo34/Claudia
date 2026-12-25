@@ -16,7 +16,7 @@ from ..theme import T
 from ..widgets import Banner, Flow, Pane, Scroll, button, clear, column, label, row
 from . import Page
 
-QUICK = [(saying.QUESTIONS[c], f"!{c}") for c in ("fleet", "queue", "usage", "changes", "problems", "today", "week", "backups", "whatsnew", "help")]
+QUICK = [(saying.QUESTIONS[c], f"!{c}") for c in ("fleet", "queue", "usage", "changes", "problems", "today", "week", "month", "backups", "whatsnew", "help")]
 SHOWN = 120
 WIDEST = 1240
 

@@ -31,8 +31,8 @@ def test_from_the_bar_to_the_lines(window):
     p._step(-1)
     until(lambda: "slow 1500" in p.text.toPlainText())
     p._step(-1)
-    until(lambda: "broke 500" in p.text.toPlainText())
-    assert "broke 500" in p.text.textCursor().block().text() and not p.end.isHidden() and "from" in p.count.text()
+    until(lambda: "broke 50" in p.text.toPlainText())             # by the minute of the day, both errors are in one bar or in two
+    assert "ERROR broke 50" in p.text.textCursor().block().text() and not p.end.isHidden() and "from" in p.count.text()
     p.end.click()
     until(lambda: "fine 2999" in p.text.toPlainText())
     assert p.since is None and p.end.isHidden()

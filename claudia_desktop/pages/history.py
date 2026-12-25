@@ -11,6 +11,7 @@ from ..widgets import Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, b
 from . import Page
 from .backups import BackupsPanel
 from .disk import DiskPanel
+from .month import MonthPanel
 from .today import TodayPanel
 from .week import WeekPanel
 
@@ -18,8 +19,8 @@ KINDS = {"release": "New version", "settings": "Setting changed", "own-tweak": "
          "undocumented": "Folder with no note", "note": "Note", "deploy": "Switched on", "measurement": "Measurement"}
 SHOW = [("changes", "Changes"), ("deploys", "Switched on by Claudia"), ("all", "Everything, folders without notes too")]
 
-TODAY, WEEK, CHANGES, KEPT, DISK = range(5)          # the tabs, in this order
-TABS = {"today": TODAY, "week": WEEK, "backups": KEPT, "disk": DISK}
+TODAY, WEEK, MONTH, CHANGES, KEPT, DISK = range(6)          # the tabs, in this order
+TABS = {"today": TODAY, "week": WEEK, "month": MONTH, "backups": KEPT, "disk": DISK}
 
 
 class HistoryPage(Page):
@@ -80,6 +81,7 @@ class HistoryPage(Page):
         self.tabs.setAccessibleName("Parts of the history")
         self.tabs.addTab("Today")
         self.tabs.addTab("The week")
+        self.tabs.addTab("The month")
         self.tabs.addTab("All changes")
         self.tabs.addTab("Backups")
         self.tabs.addTab("Disk")
@@ -89,6 +91,8 @@ class HistoryPage(Page):
         self.today = TodayPanel(self.app)
         self.parts.addWidget(self.today)
         self.parts.addWidget(self.week)
+        self.month = MonthPanel(self.app)
+        self.parts.addWidget(self.month)
         self.parts.addWidget(self.md)
         self.kept = BackupsPanel(self.app)
         self.parts.addWidget(self.kept)
@@ -102,7 +106,7 @@ class HistoryPage(Page):
         self._read()
 
     def _read(self) -> None:
-        part = {TODAY: self.today, WEEK: self.week, KEPT: self.kept, DISK: self.disk}.get(self.tabs.currentIndex())
+        part = {TODAY: self.today, WEEK: self.week, MONTH: self.month, KEPT: self.kept, DISK: self.disk}.get(self.tabs.currentIndex())
         if part is not None:
             part.read()
 

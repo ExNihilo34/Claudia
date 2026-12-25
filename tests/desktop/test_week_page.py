@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtGui import QGuiApplication
 
+from claudia_desktop.pages.history import CHANGES
 from claudia_desktop.widgets import Tiles
 
 from .conftest import settle, until
@@ -32,10 +33,10 @@ def test_the_week_and_the_weeks_before(window):
 def test_a_link_to_an_agent_opens_the_list_of_changes(window):
     window.go("history", "Key")
     h = window.pages["history"]
-    assert h.tabs.currentIndex() == 2 and h.agent.currentData() == "Key"
+    assert h.tabs.currentIndex() == CHANGES and h.agent.currentData() == "Key"
     h.tabs.setCurrentIndex(0)
     h.find()
-    assert h.tabs.currentIndex() == 2
+    assert h.tabs.currentIndex() == CHANGES
 
 
 def test_tiles_take_as_many_lines_as_they_need(qapp):

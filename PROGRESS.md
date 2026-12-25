@@ -2,6 +2,14 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 64: 4.63.0, the month (2026-12-24)
+
+**Seen.** The week shows a bad night, but nothing showed a habit, though 35 days of records lie there. **Design.** One picture:
+agents down, days across, height and place say it as well as colour. **Improvement.** Habits are found by counting, with
+rules strict enough that one bad night is none. **Repairs** from random damage: a line without text in the record of what was
+said, and an idea for an agent that is gone. **Checks (PASS).** 18 new tests; random clicks, random damage and the pretend iPhone
+(559 rounds, no error); the real bot start to end without a network; looked at in dark and light, 100 and 130 %.
+
 ## Run 63: 4.62.0, is the emergency stop ready (2026-12-24)
 
 **Seen** while going through the stop: that its switch cannot be written (a full disk, a folder that may not be changed) was only

@@ -130,7 +130,7 @@ def said(home: Path, limit: int = 200) -> list[dict]:
             row = json.loads(line)
         except ValueError:
             continue
-        if isinstance(row, dict) and "text" in row:
+        if isinstance(row, dict) and isinstance(row.get("text"), str):
             rows.append(row)
     return rows[-limit:]
 
@@ -162,7 +162,7 @@ def everything(home: Path, most: int = 8_000_000) -> list[dict]:
             row = json.loads(line)
         except ValueError:
             continue
-        if isinstance(row, dict) and "text" in row and row.get("who") in ("owner", "claudia"):
+        if isinstance(row, dict) and isinstance(row.get("text"), str) and row.get("who") in ("owner", "claudia"):
             out.append(row)
     return out
 

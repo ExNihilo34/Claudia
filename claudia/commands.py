@@ -25,6 +25,7 @@ HELP = """Commands (owner-only ones marked *):
 !problems [agent] - what keeps going wrong: the same problem in a log, counted over 7 days
 !today - when each agent should work today, when it did, and what comes next
 !week [1-4] - the last 7 days in one message, or the week that many weeks back
+!month - how each agent held out over the last 30 days, and what stands out
 !backups [agent] - the kept versions: whether each zip opens, and room on the disk
 !backup <agent>* - pack an agent's running version now
 !note <agent> [words | -]* - what I should keep in mind about an agent (- takes it away)
@@ -718,6 +719,11 @@ def _cmd_week(ctx: Context, args: str) -> str:
     return week.look([(a.name, {Path(a.home), Path(a.code)}) for a in agents if a.moved is None], base, found, ctx.now(), int(word or 0)).text()
 
 
+def _cmd_month(ctx: Context, args: str) -> str:
+    from . import month
+    return month.of_home(Path(ctx.settings.base_dir), ctx.now(), _live_fleet(ctx)).text()
+
+
 def _backups(ctx: Context) -> tuple[list, Path]:
     base = Path(ctx.settings.base_dir)
     return _live_fleet(ctx), Path(getattr(ctx.settings, "backups_dir", None) or base.parent / "backups")
@@ -1018,7 +1024,7 @@ HANDLERS: dict[str, Callable[[Context, str], str]] = {
     "freeze": _cmd_freeze, "unfreeze": _cmd_unfreeze, "rollback": _cmd_rollback, "deploy": _cmd_deploy,
     "measure": _cmd_measure, "usage": _cmd_usage, "help": _cmd_help,
     "spend": _cmd_usage, "budgets": _cmd_usage,
-    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "today": _cmd_today, "week": _cmd_week, "backups": _cmd_backups, "backup": _cmd_backup, "note": _cmd_note, "find": _cmd_find, "builds": _cmd_builds, "estop": _cmd_estop,
+    "fleet": _cmd_fleet, "changes": _cmd_changes, "problems": _cmd_problems, "today": _cmd_today, "week": _cmd_week, "month": _cmd_month, "backups": _cmd_backups, "backup": _cmd_backup, "note": _cmd_note, "find": _cmd_find, "builds": _cmd_builds, "estop": _cmd_estop,
     "meeting": _cmd_meeting,
     "settings": _cmd_settings, "mode": _cmd_mode, "edit": _cmd_edit,
     "topup": _cmd_topup, "package": _cmd_package, "resume": _cmd_resume,

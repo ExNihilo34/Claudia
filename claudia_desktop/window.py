@@ -173,6 +173,7 @@ class Palette(QDialog):
                 Item("x15", "Small window", "Every agent at a glance, always on top, Ctrl+M", data=a.small_window),
                 Item("x7", "Workshop", "Agents that are still being made", data=lambda: a.go("builder", "workshop")),
                 Item("x9", "Today, hour by hour", "History", data=lambda: a.go("history", "today")),
+                Item("x9m", "The month, day by day", "History", data=lambda: a.go("history", "month")),
                 Item("x8", "Backups", "History", data=lambda: a.go("history", "backups")),
                 Item("x14", "What takes the room on the disk", "History", data=lambda: a.go("history", "disk")),
                 Item("x4", "Check Claudia", "Tools", data=lambda: (a.go("tools"), a.pages["tools"]._check())),

@@ -1237,6 +1237,109 @@ class Lane(KeyWalk, QWidget):
                 p.drawText(QPointF(min(max(1.0, x - wide / 2), self.width() - wide), self.height() - fm.descent()), name)
 
 
+class Days(KeyWalk, QWidget):
+    """One agent's month: a cell for every day. A full cell ran, a red block hangs below the line for the part it was down, a
+    thin line rested, dots were not looked at, and a diamond is a new version. A click or the arrow keys pick a day."""
+
+    picked = Signal(int)
+
+    def __init__(self, dates: bool = False):
+        super().__init__()
+        self.days: list = []
+        self.at = -1
+        self.dates = dates                # the dates below it
+        self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMinimumWidth(T.px(150))
+        self.setFixedHeight(T.px(42) + (QFontMetrics(T.font(12)).height() + T.px(4) if dates else 0))
+
+    def set(self, row) -> None:
+        self.days = row.days
+        self.setAccessibleName(f"{row.name}, the last {len(row.days)} days. {row.words()}. Left and right arrow keys go from day to day.")
+        self._walkable()
+        self.update()
+
+    def choose(self, i: int) -> None:
+        """Marks a day without telling anybody (another agent's row was used)."""
+        self.at = i
+        self.update()
+
+    def _parts(self) -> int:
+        return len(self.days)
+
+    def _place(self) -> int:
+        return self.at
+
+    def _go(self, i: int) -> None:
+        self.at = i
+        d = self.days[i]
+        self.setAccessibleDescription(f"{d.title()}: {d.words()}")
+        self.picked.emit(i)
+
+    def _box(self, i: int) -> tuple[float, float]:
+        wide = self.width() / max(1, len(self.days))
+        return i * wide, wide
+
+    def _day_at(self, x: float) -> int:
+        return max(0, min(len(self.days) - 1, int(x / max(1.0, self.width() / max(1, len(self.days))))))
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if self.days:
+            d = self.days[self._day_at(event.position().x())]
+            self.setToolTip(f"{d.title()}: {d.words()}")
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if self.days and event.button() == Qt.MouseButton.LeftButton:
+            self._go(self._day_at(event.position().x()))
+            self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        f = T.font(12)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        top, tall, hang, thin = T.px(11), T.px(18), T.px(10), max(2, T.px(3))
+        base, gap = top + tall, max(1.0, T.px(1.5))
+        for i, d in enumerate(self.days):
+            x, wide = self._box(i)
+            cell, kind = QRectF(x + gap, top, max(2.0, wide - 2 * gap), tall), d.kind()
+            if i == self.at:
+                p.setPen(QPen(T.colour("focus" if self.hasFocus() else "control"), 2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(QRectF(x, top - T.px(4), wide, tall + hang + T.px(6)).adjusted(1, 0, -1, 0), T.px(3), T.px(3))
+            p.setPen(Qt.PenStyle.NoPen)
+            if kind == "unknown":
+                p.setPen(QPen(T.colour("control"), max(1, T.px(1.5)), Qt.PenStyle.DotLine))
+                p.drawLine(QPointF(cell.left(), base - 1), QPointF(cell.right(), base - 1))
+            elif kind == "rest":
+                p.fillRect(QRectF(cell.left(), base - thin, cell.width(), thin), T.colour("muted"))
+            else:
+                bad = tall * d.bad()
+                if d.up:
+                    p.fillRect(cell.adjusted(0, min(bad, tall - thin), 0, 0), T.colour("good"))
+                if kind == "down":                     # below the line, so its shape says it as well as its colour
+                    deep = max(T.px(4), hang * min(1.0, d.bad() * 4))
+                    p.fillRect(QRectF(cell.left(), base + max(1, T.px(1)), cell.width(), deep), T.colour("bad"))
+            if d.marks:
+                r, mid = T.px(4), cell.center().x()
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(T.colour("accent"))
+                p.drawPolygon([QPointF(mid, 0), QPointF(mid + r, r), QPointF(mid, 2 * r), QPointF(mid - r, r)])
+        if self.dates and self.days:
+            p.setPen(T.colour("muted"))
+            free = float(self.width())
+            for i in range(len(self.days) - 1, -1, -7):
+                x, wide = self._box(i)
+                name = "Today" if i == len(self.days) - 1 else f"{self.days[i].date:%b} {self.days[i].date.day}"
+                long = fm.horizontalAdvance(name)
+                left = min(max(0.0, x + wide / 2 - long / 2), self.width() - long)
+                if left + long <= free:
+                    p.drawText(QPointF(left, self.height() - fm.descent()), name)
+                    free = left - T.px(8)
+
+
 class Troubles(QWidget):
     """The last day of one log: a column for every half hour with an error or a warning. A click, or the arrow keys and Enter,
     goes to that place in the log."""

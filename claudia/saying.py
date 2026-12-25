@@ -6,7 +6,7 @@ import re
 from typing import Any, Iterable
 
 QUESTIONS = {"fleet": "How is the fleet?", "queue": "What waits for me?", "usage": "What have you spent?", "spend": "What have you spent?", "budgets": "What have you spent?",
-             "changes": "Recent changes", "problems": "What keeps going wrong?", "today": "How is today going?", "week": "How was the week?",
+             "changes": "Recent changes", "problems": "What keeps going wrong?", "today": "How is today going?", "week": "How was the week?", "month": "How was the month?",
              "backups": "Are the backups good?", "whatsnew": "What's new about you?", "help": "Everything you can do", "builds": "Recent builds", "note": "Your notes",
              "status": "How are you?", "settings": "What are the settings?", "freeze": "Pause new work", "unfreeze": "Resume work"}
 ABOUT = {"fleet": "How is {}?", "changes": "Recent changes to {}", "find": "Find: {}", "problems": "What keeps going wrong with {}?", "restart": "Restart {}", "backup": "Back up {}",
@@ -45,7 +45,7 @@ def in_words(text: str, proposals: Iterable[dict] = ()) -> str:
 
 
 PAGES = {"fleet": ("fleet", ""), "queue": ("proposals", ""), "usage": ("spending", ""), "spend": ("spending", ""), "budgets": ("spending", ""), "changes": ("history", ""),
-         "problems": ("logs", ""), "today": ("history", "today"), "week": ("history", "week"), "backups": ("history", "backups"), "builds": ("builder", "")}
+         "problems": ("logs", ""), "today": ("history", "today"), "week": ("history", "week"), "month": ("history", "month"), "backups": ("history", "backups"), "builds": ("builder", "")}
 OPEN = {"fleet": "Open the Fleet page", "proposals": "Open Proposals", "spending": "Open Spending", "history": "Open History", "logs": "Open Logs", "builder": "Open the Builder"}
 
 

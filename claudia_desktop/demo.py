@@ -44,13 +44,18 @@ def beat(path: Path, version: str, age_s: float = 5.0, now: datetime | None = No
 
 
 def _uptime(home: Path, now: datetime) -> None:
-    """A week of who ran when: Claudia looked all week except for one night, NineS fell over twice."""
+    """Weeks of who ran when: Claudia looked all the time except for one night, NineS fell over twice this week."""
     from claudia import uptime
-    rows = [{"ts": _iso(now - timedelta(days=9)), "watch": "on", "last": None}]
+    rows = [{"ts": _iso(now - timedelta(days=26)), "watch": "on", "last": None}]
     start = now - timedelta(days=9)
 
     def say(agent: str, kind: str, when: datetime) -> None:
         rows.append({"ts": _iso(when), "agent": agent, "is": kind})
+    for name in ("Zapp", "Meowth", "Morpheus", "Scout", "NineS"):          # the weeks before, for the month
+        say(name, "up", now - timedelta(days=26))
+    for name, back, long in (("Morpheus", 23.2, 80), ("Morpheus", 19.6, 25), ("Morpheus", 15.4, 340), ("Morpheus", 13.1, 45), ("NineS", 17.3, 35)):
+        say(name, "down", now - timedelta(days=back))
+        say(name, "up", now - timedelta(days=back) + timedelta(minutes=long))
     dark, light = now - timedelta(days=4, hours=9), now - timedelta(days=4, hours=2)
     for name in ("Zapp", "Meowth", "Morpheus", "Scout", "NineS"):
         say(name, "up", start)
@@ -58,11 +63,11 @@ def _uptime(home: Path, now: datetime) -> None:
         say("NineS", "down", now - a)
         say("NineS", "up", now - a + long)
     say("NineS", "down", now - timedelta(minutes=62))
-    for d in range(9, 0, -1):
+    for d in range(26, 0, -1):
         on = now - timedelta(days=d) + timedelta(hours=3)
         say("Key", "up", on)
         say("Key", "rest", on + timedelta(minutes=30))
-    rows += [{"ts": _iso(start), "agent": "Key", "version": "2.2.0"}, {"ts": _iso(now - timedelta(days=3)), "agent": "Key", "version": "2.3.0"}]
+    rows += [{"ts": _iso(now - timedelta(days=26)), "agent": "Key", "version": "2.1.0"}, {"ts": _iso(now - timedelta(days=16)), "agent": "Key", "version": "2.2.0"}, {"ts": _iso(now - timedelta(days=3)), "agent": "Key", "version": "2.3.0"}]
     rows = [r for r in rows if not _iso(dark) < r["ts"] < _iso(light)]
     rows.append({"ts": _iso(light), "watch": "on", "last": _iso(dark)})
     rows += [{"ts": _iso(light), "agent": n, "is": "rest" if n == "Key" else "up"} for n in ("Zapp", "Meowth", "Morpheus", "Scout", "NineS", "Key")]

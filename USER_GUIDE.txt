@@ -1,4 +1,4 @@
-CLAUDIA 4.62.0 - USER GUIDE (plain language)
+CLAUDIA 4.63.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -62,6 +62,7 @@ DISCORD (#claudia)
   !problems         what keeps going wrong: the same problem, counted over 7 days (new in 4.15.0)
   !today            when each agent should work today, when it really did, and what is next (new in 4.25.0)
   !week [1-4]       the last week in one message, or an earlier one
+  !month            the last 30 days, agent by agent, and what stands out
   !backups [agent]  the kept versions, and whether each one still opens
   !backup <agent>   pack an agent's running version now
   !find <words>     everything that holds these words: versions, ideas, what was said, notes
@@ -87,6 +88,10 @@ SINCE YOU LAST LOOKED (new in 4.2.0)
 THE SMALL WINDOW (new in 4.58.0)
   Ctrl+M, or "Small window" on the Fleet page: every agent at a glance, on top of whatever you work in. "As a strip" lays it
   along the edge of a wide screen. Drag it anywhere; it stays there and is back the next time. A click on an agent opens it.
+
+THE MONTH (new in 4.63.0)
+  History, "The month": every agent, day by day, for 30 days. Pick a day to read what happened and who else was down. On top
+  stands what only a month shows: down at the same hour, more often than before, or ever since one version. In Discord: !month.
 
 BEFORE YOU SAY YES (new in 4.61.0)
   A proposal shows under its steps how long a build usually takes and whether you decide again before it is switched on, and in

@@ -347,9 +347,10 @@ def series(proposal: dict, home: Path, now: datetime) -> dict | None:
     p = Proposal.from_dict(proposal)
     row = deployer.find_deploy(Path(home) / "evolve" / "deploys.json", p.id) or {}
     since = parse_ts(row.get("deployed_at") or row.get("ts") or p.deployed_at)
-    if since is None:
+    agents = Registry.load(Path(home) / "config" / "agents.toml")
+    if since is None or not agents.has(p.target_agent):              # an agent that was taken out of the fleet has no readings
         return None
-    got = gather(p, Registry.load(Path(home) / "config" / "agents.toml").get(p.target_agent), _utc(since), _utc(now), window(home=home))
+    got = gather(p, agents.get(p.target_agent), _utc(since), _utc(now), window(home=home))
     return got if got and (got["before"] or got["after"]) else None
 
 

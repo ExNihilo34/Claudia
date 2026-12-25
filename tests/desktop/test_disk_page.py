@@ -3,6 +3,7 @@
 from PySide6.QtWidgets import QPushButton
 
 from claudia_desktop import core
+from claudia_desktop.pages.history import TABS
 
 from .conftest import settle, until
 
@@ -53,4 +54,4 @@ def test_a_full_disk_leads_there(window):
     a = core.Attention("claudia", "Claudia", core.DISK_FULL, "3 GB free", "warn")
     assert core.her_page(a) == ("history", "disk") and core.her_page(core.Attention("claudia", "Claudia", "Claudia is paused", "", "warn")) == ("tools", "")
     window.go(*core.her_page(a))
-    assert window.pages["history"].tabs.currentIndex() == 4
+    assert window.pages["history"].tabs.currentIndex() == TABS["disk"]
