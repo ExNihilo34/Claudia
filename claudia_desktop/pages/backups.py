@@ -13,6 +13,7 @@ from ..core import local
 from ..theme import T
 from ..widgets import Banner, Item, MasterDetail, Meter, Pane, RowList, Scroll, Status, button, clear, column, confirm, label, row
 
+WIDEST = 1000                      # further apart, a button is no longer beside its words
 SHOWN = 20                         # rows in one agent's table
 
 
@@ -60,7 +61,7 @@ class BackupsPanel(QWidget):
         inner.addWidget(self.more)
         inner.addStretch(1)
         right = Pane(0, 18)
-        right.lay.addWidget(Scroll(body))
+        right.lay.addWidget(Scroll(body, WIDEST))
         self.md = MasterDetail(left, right, "All agents", (2, 3))
         lay.addWidget(self.md, 1)
 

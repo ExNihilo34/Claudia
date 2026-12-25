@@ -307,6 +307,15 @@ def build(root: Path, now: datetime | None = None) -> Path:
     _w(root / "Bookshelf_v0.1.0" / "bookshelf.py", "print('demo')\n")
     _j(root / "Bookshelf_v0.1.0" / "settings.json", {"shelf_size": 20, "library_api_key": "-".join(("made", "up", "4demo2show", "1not2a3key"))})
     _w(root / "Bookshelf_v0.1.0" / ".env", "# made up for the demo\n")
+    for agent, version, mb in (("NineS", "2.10.0", 2.6), ("NineS", "2.9.0", 2.4), ("NineS", "2.8.0", 2.4), ("NineS", "2.7.0", 2.1), ("Key", "2.3.0", 1.2), ("Key", "2.2.0", 1.1), ("Key", "2.1.0", .9)):
+        parts = root / f"{agent}_v{version}" / ".venv" / "parts.dat"       # what a version weighs, so that the disk page has something to count
+        parts.parent.mkdir(parents=True, exist_ok=True)
+        with open(parts, "wb") as fh:
+            fh.truncate(int(mb * 1024 ** 2))
+        if version in ("2.8.0", "2.7.0", "2.1.0"):                       # long gone: older than what the history shows
+            long_ago = (now - timedelta(days=70)).timestamp()
+            os.utime(parts.parent, (long_ago, long_ago))
+            os.utime(parts.parent.parent, (long_ago, long_ago))
     # Claudia's own records
     for d in proposals(now):
         _j(home / "proposals" / "queue" / f"{d['id']}.json", d)

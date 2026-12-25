@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 57: 4.56.0, what takes the room (2026-12-24)
+
+**Seen**: each release is a whole folder and nothing ever counts them; "the disk is nearly full" led nowhere. **Design.** One list
+by size, one bar per kind, and the versions with whether a backup opens. **Improvement.** The question "what can go?" has an
+answer, and the decision stays with the owner. **Checks (PASS).** 9 new tests; looked at in dark, light 130 %, dark contrast and at
+3440 x 1400.
+
 ## Run 56: 4.55.0, the wide screen (2026-12-24)
 
 **Seen** at 3440 x 1400: half of the Fleet page was empty, and a conversation ran from one edge to the other. **Design.** The

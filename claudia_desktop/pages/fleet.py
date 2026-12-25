@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QMenu, QPlainTextEdit, QS
 
 from claudia import __version__, firststeps, highlights, outages, restarts, uptime, whatsnew
 
-from ..core import OWN_APP_ONLY, Snapshot, clock, in_words, is_stopped, later, local, log_tail, news, news_line, when
+from ..core import OWN_APP_ONLY, Snapshot, clock, her_page, in_words, is_stopped, later, local, log_tail, news, news_line, when
 from ..theme import T
 from ..tour_view import TourSheet
 from ..widgets import (Banner, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, Tail, button, clear, column, confirm,
@@ -540,7 +540,7 @@ class FleetPage(Page):
         elif a.kind == "file":
             self.app.open_path(self.app.home / "proposals" / "queue" if "proposals folder" in a.detail else self.app.home)
         elif a.kind == "claudia":
-            self.app.go("tools")
+            self.app.go(*her_page(a))
 
     def open_item(self, key: str) -> None:
         self.agent = key

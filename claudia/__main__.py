@@ -119,6 +119,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("install-startup", help="start Claudia hidden at logon (Task Scheduler)")
     sub.add_parser("uninstall-startup", help="remove the logon task")
     sub.add_parser("doctor", help="check the setup and print what is missing")
+    sub.add_parser("room", help="what takes the room on the disk: versions, backups, logs of each agent (read-only)")
     sub.add_parser("computer", help="is this computer ready for her: Python, disk, start with Windows, the way to the iPhone (read-only)")
     f = sub.add_parser("fleet", help="live status of every agent, read from its own files (read-only)")
     f.add_argument("agent", nargs="?", default="")
@@ -206,6 +207,13 @@ def _run(args: argparse.Namespace, settings) -> int:
         from claudia import compare
 
         print(compare.text(compare.compare(Path(args.old), Path(args.new), agent=args.agent, config_dir=settings.config_dir)))
+        return 0
+    if cmd == "room":
+        from claudia import fleet, room
+
+        base = Path(settings.base_dir)
+        here = [(a.name, a.home, a.code) for a in fleet.discover(base.parent, base / "config" / "agents.toml") if a.moved is None]
+        print(room.text(room.look(here, base.parent, Path(getattr(settings, "backups_dir", None) or base.parent / "backups"))))
         return 0
     if cmd == "computer":
         from claudia import computer

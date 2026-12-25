@@ -1,5 +1,15 @@
 # Claudia changelog (code folder)
 
+- v4.56.0-public.1 | 2026-12-24 | What takes the room on the disk. Package version: 4.56.0.
+  - History has a new tab, "Disk": how much each agent takes, split into the running version, the one to go back to, older
+    versions, backups, logs and records. It says which old versions do not run any more and whether a good backup of each exists.
+  - It only counts. Claudia deletes nothing, and says that an old folder may hold records of its own.
+  - "The disk is nearly full" now leads straight there. `python -m claudia room` prints the same.
+  - On a very wide window the buttons of the Backups and Disk tabs stay beside the words they belong to.
+  - Measured: 82,909 files (5 GB) counted in 0.31 s, median of 5; the first time, with nothing remembered by the system, 2.4 s.
+  - claudia/room.py, claudia_desktop/pages/disk.py, claudia_desktop/pages/history.py, claudia_desktop/pages/backups.py,
+    claudia_desktop/core.py, claudia_desktop/widgets.py, tests/unit/test_v4560_room.py, tests/desktop/test_disk_page.py.
+
 - v4.55.0-public.1 | 2026-12-24 | Your wide screen earns its width. Package version: 4.55.0.
   - Fleet page, from about 1,650 pixels wide: "Latest from its log" shows an agent's ten newest lines in plain words, with
     warnings and errors marked by a shape and a colour. A click, or Enter, opens the whole log.

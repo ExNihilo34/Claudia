@@ -377,6 +377,14 @@ class Attention:
     tone: str              # bad | warn | accent
 
 
+DISK_FULL = "The disk is nearly full"
+
+
+def her_page(a: Attention) -> tuple[str, str]:
+    """Where a word about Claudia herself is dealt with: what fills the disk, or the page that looks after her."""
+    return ("history", "disk") if a.title == DISK_FULL else ("tools", "")
+
+
 _MOVES = re.compile(r"\d[\d.,:]*(?:\s?(?:s|min|h|days?|times|AM|PM)\b)?")
 
 
@@ -417,7 +425,7 @@ def attention(s: Snapshot) -> list[Attention]:
     if s.claudia.discord:
         out.append(Attention("claudia", "Claudia", "Claudia has no line to Discord", f"{s.claudia.discord} Everything in this window works.", "warn"))
     if vault.tight(s.space):
-        out.append(Attention("claudia", "Claudia", "The disk is nearly full", f"{vault.size_text(s.space[0])} free where the backups are. A backup, a build or a log may stop fitting.", "warn"))
+        out.append(Attention("claudia", "Claudia", DISK_FULL, f"{vault.size_text(s.space[0])} free where the backups are. A backup, a build or a log may stop fitting.", "warn"))
     for c in s.cards:
         if c["name"] == "Claudia":
             continue

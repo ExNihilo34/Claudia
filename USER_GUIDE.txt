@@ -1,4 +1,4 @@
-CLAUDIA 4.55.0 - USER GUIDE (plain language)
+CLAUDIA 4.56.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -80,6 +80,10 @@ SINCE YOU LAST LOOKED (new in 4.2.0)
   When something new needs you while the window is not in front, Windows shows a notification; click it to go there.
   Settings, This window: switch notifications off, or let Claudia's window keep watching from the tray (the small
   icons by the clock) after you close it. Right-click her mark there to open the window, stop Zapp and Meowth, or quit.
+
+WHAT TAKES THE ROOM ON THE DISK (new in 4.56.0)
+  History, "Disk": each agent's versions, backups, logs and records by size. Old versions that do not run any more are listed
+  with whether a good backup of them exists. Claudia only counts and never deletes. Command line: python -m claudia room
 
 ON A WIDE SCREEN (new in 4.55.0)
   Fleet page: the newest lines of an agent's log stand under it, without a click. A click on them opens the whole log.

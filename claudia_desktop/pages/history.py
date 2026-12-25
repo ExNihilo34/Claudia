@@ -10,6 +10,7 @@ from ..core import Snapshot, local
 from ..widgets import Empty, Facts, Item, MasterDetail, Pane, RowList, Scroll, button, column, confirm, label, row, stacked
 from . import Page
 from .backups import BackupsPanel
+from .disk import DiskPanel
 from .today import TodayPanel
 from .week import WeekPanel
 
@@ -17,7 +18,8 @@ KINDS = {"release": "New version", "settings": "Setting changed", "own-tweak": "
          "undocumented": "Folder with no note", "note": "Note", "deploy": "Switched on", "measurement": "Measurement"}
 SHOW = [("changes", "Changes"), ("deploys", "Switched on by Claudia"), ("all", "Everything, folders without notes too")]
 
-TODAY, WEEK, CHANGES, KEPT = range(4)          # the tabs, in this order
+TODAY, WEEK, CHANGES, KEPT, DISK = range(5)          # the tabs, in this order
+TABS = {"today": TODAY, "week": WEEK, "backups": KEPT, "disk": DISK}
 
 
 class HistoryPage(Page):
@@ -80,6 +82,7 @@ class HistoryPage(Page):
         self.tabs.addTab("The week")
         self.tabs.addTab("All changes")
         self.tabs.addTab("Backups")
+        self.tabs.addTab("Disk")
         self.lay.addWidget(self.tabs)
         self.week = WeekPanel(self.app)
         self.parts = QStackedWidget()
@@ -89,6 +92,8 @@ class HistoryPage(Page):
         self.parts.addWidget(self.md)
         self.kept = BackupsPanel(self.app)
         self.parts.addWidget(self.kept)
+        self.disk = DiskPanel(self.app)
+        self.parts.addWidget(self.disk)
         self.lay.addWidget(self.parts, 1)
         self.tabs.currentChanged.connect(self._tab)
 
@@ -97,7 +102,7 @@ class HistoryPage(Page):
         self._read()
 
     def _read(self) -> None:
-        part = {TODAY: self.today, WEEK: self.week, KEPT: self.kept}.get(self.tabs.currentIndex())
+        part = {TODAY: self.today, WEEK: self.week, KEPT: self.kept, DISK: self.disk}.get(self.tabs.currentIndex())
         if part is not None:
             part.read()
 
@@ -203,8 +208,8 @@ class HistoryPage(Page):
             self.app.send(f"!rollback {d['agent']} {d['old_version']}", f"{d['agent']} back to {d['old_version']}")
 
     def open_item(self, key: str) -> None:
-        if key in ("today", "week", "backups"):
-            self.tabs.setCurrentIndex({"today": TODAY, "week": WEEK, "backups": KEPT}[key])
+        if key in TABS:
+            self.tabs.setCurrentIndex(TABS[key])
             return
         self.tabs.setCurrentIndex(CHANGES)
         i = self.agent.findData(key)

@@ -164,6 +164,7 @@ class Palette(QDialog):
                 Item("x7", "Workshop", "Agents that are still being made", data=lambda: a.go("builder", "workshop")),
                 Item("x9", "Today, hour by hour", "History", data=lambda: a.go("history", "today")),
                 Item("x8", "Backups", "History", data=lambda: a.go("history", "backups")),
+                Item("x14", "What takes the room on the disk", "History", data=lambda: a.go("history", "disk")),
                 Item("x4", "Check Claudia", "Tools", data=lambda: (a.go("tools"), a.pages["tools"]._check())),
                 Item("x5", "Light or dark", "This window", data=lambda: a.set_look(theme=("contrast_" if T.name.startswith("contrast") else "") + ("light" if T.is_dark else "dark"))),
                 Item("x10", "Normal contrast" if T.name.startswith("contrast") else "High contrast", "This window",
@@ -358,8 +359,8 @@ class Window(QMainWindow):
         i = keys.index(last) + 1 if last in keys else i           # the last one was dealt with: its place is the next one's
         a = needs[i % len(needs)]
         self._need = keys[i % len(needs)], i % len(needs)
-        page = {"proposal": "proposals", "claudia": "tools"}.get(a.kind, "fleet")
-        self.go(page, a.target if a.kind in ("proposal", "agent") else "")
+        page, item = core.her_page(a) if a.kind == "claudia" else ("proposals" if a.kind == "proposal" else "fleet", a.target if a.kind in ("proposal", "agent") else "")
+        self.go(page, item)
         self.toast(f"{a.title}: {a.detail}"[:200], a.tone)
 
     def _zoom(self, step: int) -> None:

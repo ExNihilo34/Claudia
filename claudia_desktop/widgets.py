@@ -99,8 +99,11 @@ class Pane(QFrame):
 
 
 class Scroll(QScrollArea):
-    def __init__(self, inner: QWidget):
+    def __init__(self, inner: QWidget, most: int = 0):
+        """`most`: the widest the content gets, so that on a very wide window a button stays near the words it belongs to."""
         super().__init__()
+        if most:
+            inner.setMaximumWidth(T.px(most))
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -1554,9 +1557,9 @@ class BeforeAfter(KeyWalk, QWidget):
 class Shares(QWidget):
     """Parts of a whole, largest first: the name, a bar, the amount and its share."""
 
-    def __init__(self, name: str):
+    def __init__(self, name: str, amount: Callable[[float], str] = "${:,.2f}".format):
         super().__init__()
-        self.name = name
+        self.name, self.amount = name, amount
         self.rows: list[tuple[str, float]] = []
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
@@ -1568,7 +1571,7 @@ class Shares(QWidget):
 
     def _words(self, v: float) -> str:
         part = 100 * v / (sum(x for _, x in self.rows) or 1)
-        return f"${v:,.2f}, {'under 1' if 0 < part < 1 else f'{part:.0f}'}%"
+        return f"{self.amount(v)}, {'under 1' if 0 < part < 1 else f'{part:.0f}'}%"
 
     def _row(self) -> int:
         return QFontMetrics(T.font(13)).height() + T.px(9)
