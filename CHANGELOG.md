@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.49.0-public.1 | 2026-12-24 | Made for a wide screen. Package version: 4.49.0.
+  - On a wide screen the Settings page stands in three columns, so every setting is in view at once on a 3440 x 1440
+    display. The fields used to stretch across the whole screen, far from their names. The Tools page does the same.
+  - A proposal's history and what became of similar ideas stand beside it when there is room, not below it.
+  - Names and their values stay close together at every width.
+  - Changes that belong to one version stand under one heading on an agent's page.
+  - Times nearby read as you would say them: "Down since 4:56 AM", "today, 4:28 AM", "yesterday, 9:10 PM".
+  - "2 orders are waiting", not "2 order(s) are waiting".
+  - The keyboard walks down one column after the other, and on smaller windows nothing changes.
+  - claudia_desktop/widgets.py, claudia_desktop/core.py, claudia_desktop/pages/, claudia/telemetry.py, claudia/watch.py,
+    tests/desktop/test_wide_screen.py.
+
 - v4.48.0-public.1 | 2026-12-24 | The conversation speaks plainly, and a broken number in an agent's file spoils nothing. Package version: 4.48.0.
   - Ask Claudia: what a button sent stood there as a code ("!approve P20261224-a2051f"). Now it reads "Approve. NineS:
     Shorten the daily summary to five lines". Point at it to see the command. Claudia's answers name the change as well.

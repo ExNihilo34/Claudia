@@ -14,7 +14,7 @@ from claudia import fleet, restarts
 
 from ..core import Snapshot, money
 from ..theme import T
-from ..widgets import Banner, Pane, Scroll, Status, button, column, confirm, label, row
+from ..widgets import Banner, Columns, Pane, Scroll, Status, button, confirm, label, row
 from . import Page
 
 CODE = Path(__file__).resolve().parents[2]
@@ -51,7 +51,8 @@ class ToolsPage(Page):
 
     def build(self) -> None:
         inner = QWidget()
-        lay = column(inner, 14)
+        lay = Columns(14, 700)
+        inner.setLayout(lay)
         her = Pane(10, 18)
         self.shape = Status("muted", 14)
         self.state = label("", "head")
@@ -100,7 +101,6 @@ class ToolsPage(Page):
                 r.setStretch(1, 1)
                 p.lay.addLayout(r)
             lay.addWidget(p)
-        lay.addStretch(1)
         self.lay.addWidget(Scroll(inner), 3)
         self.out_box = Pane(8, 14)
         self.out_head = label("", "head")

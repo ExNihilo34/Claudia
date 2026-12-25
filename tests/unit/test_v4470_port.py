@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -75,12 +76,12 @@ def test_the_port_that_a_phone_knows_is_not_changed_but_told(home):
     again.look()
     assert again.server is None and f"Another program on this computer uses port {port}." in again.why and "Close that program" in again.why
     assert phone.words(home, True) == ("bad", again.why)
+    other.shutdown(socket.SHUT_RDWR)                      # wakes the thread that waits in accept, or the port stays open
     other.close()
-    socket.create_server(("127.0.0.1", 0)).close()
-    for _ in range(20):
+    end = time.monotonic() + 5
+    while again.server is None and time.monotonic() < end:
         again.look()
-        if again.server:
-            break
+        time.sleep(0.02)
     assert again.server and again.last == port, "back on the same port as soon as it is free"
     again.stop()
 

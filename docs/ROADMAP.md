@@ -74,6 +74,7 @@ with private details removed. A public edition is named after the private versio
 | 4.46.0-public.1 | 2026-12-24 | The line to the iPhone app: off by default, only over Tailscale, one code per phone, the same limits as the buttons, no way to money limits, keys, settings or live trading. | 50 new, over real HTTP on this computer: off by default, strangers, codes that are wrong, old or used, removed phones, a tap sent twice, everything a phone may not do, both emergency stops, damaged files, the QR code and the Settings page. |
 | 4.47.0-public.1 | 2026-12-24 | The line to the iPhone never shares a port with another program, and the window helps when the phone cannot get through. | 10 new: a port another program holds, a port a phone already knows, the narrow firewall rule, somebody at the door, and the sheet when nobody comes. |
 | 4.48.0-public.1 | 2026-12-24 | The conversation says in words what a button sent and what an answer is about. A number that is none is shown as unknown, wherever it comes from. | 23 new: every command a button can send has words, decisions name the agent and the change, NaN from an agent, half an emoji, missing limits, and the mark for the iPhone. |
+| 4.49.0-public.1 | 2026-12-24 | A wide screen is used: settings and tools in columns, a proposal beside its history, names near their values. | 13 new: how many columns fit, even columns in reading order, hidden panes, names near values at three widths, the two pages at 3440 and 1100 pixels, today and yesterday. |
 
 ## Next candidates (best first; re-ranked every week)
 

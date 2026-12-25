@@ -11,7 +11,7 @@ from ..core import Snapshot, local
 from ..phone_view import PhonePane
 from ..settings_files import FIELDS, GROUPS, Field, SettingsError, SettingsFiles
 from ..theme import NAMES, SIZES, T
-from ..widgets import Banner, DayBar, Pane, Scroll, Sheet, button, column, confirm, label, row, set_tone
+from ..widgets import Banner, Columns, DayBar, Pane, Scroll, Sheet, button, column, confirm, label, row, set_tone
 from . import Page
 
 
@@ -63,7 +63,8 @@ class SettingsPage(Page):
         self.restart = Banner("", "warn", "Restart Claudia", lambda: (self.app.send("!restart Claudia", "Restart Claudia"), self.restart.hide()))
         self.lay.addWidget(self.restart)
         inner = QWidget()
-        lay = column(inner, 14)
+        lay = Columns(14)
+        inner.setLayout(lay)
         lay.addWidget(self._window_group())
         for title, words, fields in GROUPS:
             p = Pane(10, 18)
@@ -104,7 +105,6 @@ class SettingsPage(Page):
         lay.addWidget(self.phone)
         self._field_rows.append((PhonePane.WORDS, self.phone, self.phone, self.phone))
         lay.addWidget(self._files_group())
-        lay.addStretch(1)
         self.scroll = Scroll(inner)
         self.lay.addWidget(self.scroll, 1)
         self.bar = Pane(0, 10)

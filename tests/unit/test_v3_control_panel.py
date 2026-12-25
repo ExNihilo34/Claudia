@@ -425,7 +425,7 @@ def test_watch_reports_outages_stops_and_outside_changes_once(world, monkeypatch
     said = watch.tick(ctx, later)
     joined = "\n".join(said)
     assert "NineS 1.4.1 is back" in joined and "Meowth: HALTED: Halted by owner" in joined
-    assert "Noticed 1 change(s) made outside me" in joined and "Key 2.2.0" in joined
+    assert "Noticed 1 change made outside me" in joined and "Key 2.2.0" in joined
     assert watch.tick(ctx, later + timedelta(minutes=2)) == []
     (world / "Meowth" / "HALT").unlink()
     assert any("no longer set" in s for s in watch.tick(ctx, later + timedelta(minutes=3)))

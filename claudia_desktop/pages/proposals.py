@@ -6,7 +6,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QButtonGroup, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QButtonGroup, QLineEdit, QVBoxLayout, QWidget
 
 from claudia import experience
 
@@ -111,6 +111,9 @@ class ProposalsPage(Page):
             lay.addWidget(w)
         self.facts = Facts()
         lay.addWidget(self.facts)
+        lay.addStretch(1)
+        side = QWidget()
+        lay = column(side, 14, 4)
         self.past_head = label("Ideas like this one, before", "head")
         lay.addWidget(self.past_head)
         self.past = QVBoxLayout()
@@ -121,10 +124,22 @@ class ProposalsPage(Page):
         lay.addWidget(self.history)
         lay.addStretch(1)
         right = Pane(0, 18)
-        self.stack = stacked(Empty("Choose a proposal", "Its reasons, its risk and what you can do with it are shown here.", icon="proposals"), Scroll(body))
+        both = QWidget()
+        self.sides = QBoxLayout(QBoxLayout.Direction.TopToBottom, both)
+        self.sides.setContentsMargins(0, 0, 0, 0)
+        self.sides.setSpacing(T.px(14))
+        self.sides.addWidget(body, 3)
+        self.sides.addWidget(side, 2)
+        self.stack = stacked(Empty("Choose a proposal", "Its reasons, its risk and what you can do with it are shown here.", icon="proposals"), Scroll(both))
         right.lay.addWidget(self.stack)
         self.md = MasterDetail(left, right, "All proposals", (2, 3))
         self.lay.addWidget(self.md, 1)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        wide = event.size().width() >= T.px(1700)                 # on a wide screen what came before stands beside it
+        self.sides.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
+        self.sides.setSpacing(T.px(40 if wide else 14))
 
     # ------------------------------------------------------------------ drawing
     def show_snapshot(self, s: Snapshot) -> None:

@@ -327,6 +327,7 @@ UPDATE_SUMMARIES = {
     "4.46.0": "an iPhone pane in Settings: the Claudia app on the iPhone can see the agents, talk to her, decide and stop Zapp and Meowth, only over Tailscale and off until it is switched on",
     "4.47.0": "the iPhone line never uses a port of another program, and the window helps when the phone cannot get through",
     "4.48.0": "the conversation reads in plain words, and a broken number in an agent file spoils nothing",
+    "4.49.0": "made for a wide screen: all settings in view at once, a proposal beside its history",
 }
 
 

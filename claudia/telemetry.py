@@ -168,7 +168,7 @@ def _meowth(card: dict, agent: AgentLive, fleet_root: Path, now: datetime) -> No
     waiting = desk.get("waiting_for_owners_approval", 0)
     rows.append(("Waiting for your approval", str(waiting)))
     if waiting:
-        card["alerts"].append(f"{waiting} order(s) are waiting for your approval in the Meowth window.")
+        card["alerts"].append(f"{waiting} {'order is' if waiting == 1 else 'orders are'} waiting for your approval in the Meowth window.")
     rows.append(("Next trading window", str(desk.get("next_trading_window", "?"))))
     rows.append(("Next monthly rebalance", str(desk.get("next_rebalance", "?"))))
     positions = [p for p in (desk.get("positions") or []) if isinstance(p, dict)]

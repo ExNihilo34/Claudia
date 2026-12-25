@@ -277,7 +277,7 @@ class FleetWatch:
                 seen = changes_mod.SeenStore(home / "evolve" / "changes_seen.json", writer=writer)
                 fresh = [c for c in seen.new(all_changes) if c.where not in ("Claudia (Evolve)", "Claudia (deploy)")]
                 if fresh:
-                    lines = [f"📝 Noticed {len(fresh)} change(s) made outside me:"]
+                    lines = [f"📝 Noticed {len(fresh)} change{'s' if len(fresh) != 1 else ''} made outside me:"]
                     lines += [f"- {c.line()}" for c in fresh[:MAX_LINES]]
                     if len(fresh) > MAX_LINES:
                         lines.append(f"...and {len(fresh) - MAX_LINES} more: type !changes.")

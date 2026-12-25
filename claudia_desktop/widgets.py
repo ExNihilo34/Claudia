@@ -167,6 +167,85 @@ class Flow(QLayout):
         return y + line - rect.y()
 
 
+class Columns(QLayout):
+    """Panes below each other, and in two or three columns side by side when the window is wide. The order goes down each
+    column, so the keyboard walks through them as the eye does."""
+
+    def __init__(self, gap: int = 14, least: int = 640, most: int = 3):
+        super().__init__()
+        self._items: list = []
+        self._gap, self._least, self._most = T.px(gap), T.px(least), most
+        self.setContentsMargins(0, 0, 0, 0)
+
+    def addItem(self, item) -> None:  # noqa: N802
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, i: int):  # noqa: N802
+        return self._items[i] if 0 <= i < len(self._items) else None
+
+    def takeAt(self, i: int):  # noqa: N802
+        return self._items.pop(i) if 0 <= i < len(self._items) else None
+
+    def expandingDirections(self):  # noqa: N802
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return max((sum(h for _it, h in c) + self._gap * (len(c) - 1) for c in self._share(width)), default=0)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return self.minimumSize()
+
+    def minimumSize(self) -> QSize:  # noqa: N802
+        out = QSize()
+        for it in self._items:
+            out = out.expandedTo(QSize(it.minimumSize().width(), 0))
+        return out
+
+    def columns(self, width: int) -> int:
+        shown = sum(1 for it in self._items if not it.isEmpty())
+        return max(1, min(self._most, shown, (width + self._gap) // (self._least + self._gap)))
+
+    def _share(self, width: int) -> list[list[tuple[Any, int]]]:
+        """The panes with their heights, shared out so that the longest column is as short as it can be."""
+        n = self.columns(width)
+        w = (width - self._gap * (n - 1)) // n
+        rows = [(it, it.heightForWidth(w) if it.hasHeightForWidth() else it.sizeHint().height()) for it in self._items if not it.isEmpty()]
+        if n == 1 or not rows:
+            return [rows] if rows else []
+
+        def split(most: int) -> list[list]:
+            out: list[list] = [[]]
+            used = 0
+            for it, h in rows:
+                if out[-1] and used + self._gap + h > most:
+                    out.append([])
+                    used = 0
+                used += h + (self._gap if out[-1] else 0)
+                out[-1].append((it, h))
+            return out
+        low, high = max(h for _it, h in rows), sum(h + self._gap for _it, h in rows)
+        while low < high:
+            mid = (low + high) // 2
+            low, high = (low, mid) if len(split(mid)) <= n else (mid + 1, high)
+        return split(low)
+
+    def setGeometry(self, rect: QRect) -> None:  # noqa: N802
+        super().setGeometry(rect)
+        n = self.columns(rect.width())
+        w = (rect.width() - self._gap * (n - 1)) // n
+        for i, col in enumerate(self._share(rect.width())):
+            y = rect.y()
+            for it, h in col:
+                it.setGeometry(QRect(rect.x() + i * (w + self._gap), y, w, h))
+                y += h + self._gap
+
+
 class Status(QWidget):
     """The status shape on its own, for headings."""
 
@@ -318,8 +397,16 @@ class Facts(QWidget):
         for r in range(self.grid.rowCount() + 1):
             self.grid.setRowStretch(r, 0)
         self.grid.setRowStretch(len(self.names) * (1 if self._wide else 2), 1)        # spare height goes below, not between
-        self.grid.setColumnStretch(0, 2 if self._wide else 1)
-        self.grid.setColumnStretch(1, 5 if self._wide else 0)
+        self.grid.setColumnStretch(0, 0 if self._wide else 1)
+        self.grid.setColumnStretch(1, 1 if self._wide else 0)
+        self._names_wide(self.width())
+
+    def _names_wide(self, width: int) -> None:
+        """Two sevenths for the names, and never so much that the eye loses the line on a wide screen."""
+        w = min(width * 2 // 7, T.px(210)) if self._wide else 16777215
+        for n in self.names:
+            n.setMinimumWidth(w if self._wide else 40)
+            n.setMaximumWidth(w)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -329,6 +416,7 @@ class Facts(QWidget):
             for w in self.names + self.values:
                 self.grid.removeWidget(w)
             self._lay()
+        self._names_wide(event.size().width())
 
 
 # ------------------------------------------------------------------------------------------ lists

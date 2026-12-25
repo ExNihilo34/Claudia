@@ -66,6 +66,15 @@ def local(value: Any, fmt: str = "%b %d, {time}") -> str:
     return here.strftime(fmt).replace("{time}", clock(here))
 
 
+def when(value: Any) -> str:
+    """"today, 4:28 AM", "yesterday, 9:10 PM" or "Dec 21, 9:10 PM"."""
+    ts = value if isinstance(value, datetime) else parse_ts(value)
+    if not ts:
+        return ""
+    days = (datetime.now().astimezone().date() - ts.astimezone().date()).days
+    return local(ts, {0: "today, {time}", 1: "yesterday, {time}"}.get(days, "%b %d, {time}"))
+
+
 def cents(value: Any) -> str:
     """The price of one answer: 0.4¢, or $0.12 from ten cents up."""
     try:

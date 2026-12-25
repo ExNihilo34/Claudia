@@ -2,6 +2,14 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 50: 4.49.0, made for a wide screen (2026-12-24)
+
+**Seen** by looking at every page at 3440 x 1440: fields 1,500 pixels from their names, Settings three screens long with two thirds
+of the width empty. **Design.** Columns (claudia_desktop/widgets.py) shares panes out evenly in reading order; Facts limits the
+room for names; the proposal page has a second column. **Measured.** Settings on 3440 x 1440: from a page that scrolls to
+everything in view (scroll range 0). **Checks (PASS).** 13 new tests; five pages looked at in light at 3440 x 1440 and in dark at
+1440 x 900.
+
 ## Run 49: 4.48.0, plain words in the conversation, and numbers that are none (2026-12-24)
 
 **Defects,** found by damaging the files of the made-up fleet at random and checking every answer against docs/PHONE_API.md: NaN from

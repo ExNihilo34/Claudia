@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QPlainTextEdit, QSizePoli
 
 from claudia import __version__, firststeps, outages, restarts, uptime, whatsnew
 
-from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line
+from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line, when
 from ..theme import T
 from ..widgets import (Banner, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, button, clear, column, confirm,
                        label, row, stacked)
@@ -271,11 +272,12 @@ class FleetPage(Page):
             if focused and b.accessibleName() == focused:
                 b.setFocus()
         clear(self.recent)
-        for x in recent:
-            self.recent.addWidget(label(f"{local(x.when, '%b %d')}{'  ' + x.version if x.version else ''}", "label"))
-            t = label(x.title)
-            t.setContentsMargins(0, 0, 0, T.px(4))
-            self.recent.addWidget(t)
+        for (day, version), of in itertools.groupby(recent, lambda x: (local(x.when, "%b %d"), x.version)):      # one heading for what belongs together
+            box = column(None, 2)
+            box.addWidget(label(f"{day}{'  ' + version if version else ''}", "label"))
+            for x in of:
+                box.addWidget(label(x.title))
+            self.recent.addLayout(box)
         if not recent:
             self.recent.addWidget(label(f"Nothing recorded for {name} yet.", "muted"))
         else:
@@ -286,7 +288,7 @@ class FleetPage(Page):
         last = uptime.last_down(got)
         if text and last:
             now = last.end >= got[-1].end
-            text += f" {'Down since' if now else 'Last down'} {local(last.start)}."
+            text += f" {'Down since' if now else 'Last down'} {when(last.start).removeprefix('today, ') if now else when(last.start)}."
         for w in (self.week_head, self.week, self.week_words):
             w.setVisible(bool(text))
         self.why.setVisible(bool(text and last))
