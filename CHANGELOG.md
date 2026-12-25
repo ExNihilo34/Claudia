@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.10.0-public.1 | 2026-12-24 | Results are fairer: an outside outage no longer judges a change. Package version: 4.10.0.
+  - When an agent's own log shows a time-out, a lost connection or somebody else's server failing, readings taken in
+    those minutes are left out of the before-and-after comparison, on both sides. The result says how many.
+  - Not when the change may be the cause: failures spread over most days, twice as common on one side, or touching more
+    than a third of a side are all kept, and the result says so.
+  - The chart shows left-out readings as open circles, each with its time and the reason.
+  - In a test of 150 changes that did nothing, with a server down for 40 hours in the week after, the change was wrongly
+    called worse 97 times before and 9 times now. Changes that cause failures all week are still caught.
+  - A metric source in agents.toml may name its own pattern (outside = "...") or switch this off (outside = false).
+  - claudia/outside.py, tests/unit/test_v4100_outside.py.
+
 - v4.9.0-public.1 | 2026-12-24 | New ideas are judged with what happened to ideas like them. Package version: 4.9.0.
   - New on a proposal: "Ideas like this one, before". It shows how similar ones ended (it helped, no clear difference,
     made things worse, taken back, you said no), with the readings, one click away.

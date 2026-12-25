@@ -2,6 +2,11 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 11: 4.10.0, fairer results (2026-12-24)
+
+**Improvement.** Wrong "worse" results during an outside outage: 97 of 150 before, 9 now (simulated). **Design.** Open
+circles in the chart, with the reason on hover. **Checks (PASS).** tests/unit/test_v4100_outside.py, tests/desktop.
+
 ## Run 10: 4.9.0, learning from results (2026-12-24)
 
 **Improvement.** The end of every earlier idea is looked up by its wording and used in scoring and sorting. **Design.**

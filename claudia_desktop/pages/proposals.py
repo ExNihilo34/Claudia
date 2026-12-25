@@ -284,10 +284,11 @@ class ProposalsPage(Page):
                 w.setVisible(bool(got))
             if got:
                 self.chart.setProperty("pid", pid)
-                self.chart.set(got["before"], got["after"], got["deployed"], " s" if "second" in str(p.get("metric")) else "")
+                self.chart.set(got["before"], got["after"], got["deployed"], " s" if "second" in str(p.get("metric")) else "", got["left_before"] + got["left_after"])
                 early = p.get("early") if isinstance(p.get("early"), dict) else {}
                 end = local(got["deployed"] + timedelta(days=7), "%B %d")
                 self.chart_note.setText(f"{_metric(p).capitalize()}: {'lower' if got['lower_better'] else 'higher'} is better. "
+                                        + ("Open circles do not count: the log shows an outside failure in those minutes. " if got["left_before"] or got["left_after"] else "")
                                         + ("" if st == "measured" else f"The result comes on {end}." + (f" So far: {early['verdict']}." if early.get("verdict") else "")))
         self.app.worker.run(f"chart:{pid}", make, show, lambda _e: None)
 

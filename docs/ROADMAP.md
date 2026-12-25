@@ -35,12 +35,11 @@ with private details removed. A public edition is named after the private versio
 | 4.7.0-public.1 | 2026-12-24 | Keys in settings files no longer reach a model, a log or a message; the Builder says what stays on this computer. | Eight ways to write a key: 6 or 7 got through each of the three filters before, none now. Builder suite passes, with the stand-alone builder's new tests. |
 | 4.8.0-public.1 | 2026-12-24 | Oracle, the owner's own AI server, can write Claudia's words: free, private, no paid fallback. Off until chosen. | 36 new tests against a stand-in server: 10 kinds of failure, unsafe addresses, a redirect, no paid model asked. |
 | 4.9.0-public.1 | 2026-12-24 | New ideas are shown, scored and sorted with how similar ideas ended. | 16 new tests; 600 proposals indexed and sorted well under a second. |
+| 4.10.0-public.1 | 2026-12-24 | Readings that an outside failure explains are left out of a result, and shown as open circles. | 11 new tests. 150 changes that did nothing, with a server down 40 hours: 97 wrongly called worse before, 9 now; of 100 that caused failures, at least 90 are still caught. |
 
 ## Next candidates (best first; re-ranked every week)
 
-1. **Ignore readings that an outside failure explains.** Let a metric source name a log pattern (for
-   example a timeout line) whose minutes are left out of the comparison.
-2. **One fleet scan a minute.** The watch pass, `!fleet`, the meeting desk and the answers each walk the
+1. **One fleet scan a minute.** The watch pass, `!fleet`, the meeting desk and the answers each walk the
    agents' folders separately; share one snapshot.
-3. **Builder cost.** Route build stages to cheaper models where past runs show the review stages never
+2. **Builder cost.** Route build stages to cheaper models where past runs show the review stages never
    changed the outcome.

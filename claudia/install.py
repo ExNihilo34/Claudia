@@ -281,6 +281,7 @@ UPDATE_SUMMARIES = {
     "4.7.0": "keys kept in settings files are recognised in every common form and stay on this computer",
     "4.8.0": "Oracle, your own free AI server, can write her answers if you choose it in Settings",
     "4.9.0": "proposals show how similar ideas went before, and can be sorted with the best first",
+    "4.10.0": "a result is no longer spoiled by an outage of someone else",
 }
 
 

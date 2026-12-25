@@ -231,7 +231,9 @@ def build(root: Path, now: datetime | None = None) -> Path:
     _w(root / "Morpheus" / "CHANGELOG.md", f"- v1.2.0 | {day(15)} | Morpheus 1.2.0 (built in Claude chat; joins the meeting room)\n")
     _w(root / "NineS" / "logs" / "metrics.jsonl", "\n".join(json.dumps(
         {"ts": (now - timedelta(hours=4 * i + 1)).timestamp(), "metric": "reply_seconds",
-         "seconds": round((3.2 if i < 66 else 5.6) + (i * 7 % 11) / 5 + (i * i % 13) / 9, 1)}) for i in range(108)))
+         "seconds": round((3.2 if i < 66 else 5.6) + (i * 7 % 11) / 5 + (i * i % 13) / 9 + (7.5 if i in (52, 53, 54) else 0), 1)}) for i in range(108)))
+    _w(root / "NineS" / "logs" / "nines.log.1", "\n".join(
+        f"{local - timedelta(hours=4 * i + 1, minutes=1):%Y-%m-%d %H:%M:%S},000 WARNING nines.maps: ReadTimeout from the map server" for i in (54, 53, 52)) + "\n")
     _w(root / "Key" / "logs" / "metrics.jsonl", "\n".join(json.dumps(
         {"ts": (now - timedelta(hours=8 * i + 2)).timestamp(), "metric": "repeat_suggestions", "value": (i * 5 % 4 if i < 9 else 1 + i * 7 % 5)}) for i in range(30)))
     for name, (h, _, _, age) in AGENTS.items():

@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from claudia import deployer
+from claudia import deployer, outside
 from claudia.proposals import parse_ts
 
 log = logging.getLogger(__name__)
@@ -308,10 +308,19 @@ def gather(p: Any, entry: Any, deployed: datetime, now: datetime) -> dict | None
         need = int(source.get("min_samples", MIN_SAMPLES))
     except (TypeError, ValueError):
         need = MIN_SAMPLES
+    end = min(now, deployed + WINDOW) + timedelta(seconds=1)
+    got = outside.for_source(entry, source, _readings(rows, name, deployed - WINDOW, deployed), _readings(rows, name, deployed, end), deployed - WINDOW, end)
     return {"path": str(path), "lower_better": direction.startswith("low") or direction in ("down", "min", "decrease"),
-            "min_samples": need, "deployed": deployed,
-            "before": _readings(rows, name, deployed - WINDOW, deployed),
-            "after": _readings(rows, name, deployed, min(now, deployed + WINDOW) + timedelta(seconds=1))}
+            "min_samples": need, "deployed": deployed, **got}
+
+
+def judge(got: dict, **kw: Any) -> dict:
+    """`compare` on what gather() found, with a word about readings that an outside failure explains."""
+    out = compare(got["before"], got["after"], lower_better=got["lower_better"], **{"min_samples": got["min_samples"], **kw})
+    out["left_out"] = len(got.get("left_before") or []) + len(got.get("left_after") or [])
+    if got.get("note"):
+        out["reason"] = f"{out['reason'].rstrip('.')}. {got['note']}" if out["reason"] else got["note"]
+    return out
 
 
 def series(proposal: dict, home: Path, now: datetime) -> dict | None:
@@ -338,11 +347,10 @@ def early_look(p: Any, ctx: Any, now: datetime) -> dict | None:
     got = gather(p, entry, deployed, now)
     if got is None:
         return None
-    seen = compare(got["before"], got["after"], lower_better=got["lower_better"],
-                   min_samples=got["min_samples"] * EARLY_SAMPLES, alpha=EARLY_ALPHA)
+    seen = judge(got, min_samples=got["min_samples"] * EARLY_SAMPLES, alpha=EARLY_ALPHA)
     told = bool((p.early or {}).get("told"))
     p.early = {"at": now.isoformat(), "day": (now - deployed).days, "told": told or seen["worse"],
-               **{k: seen[k] for k in ("verdict", "worse", "before", "after", "n_before", "n_after", "p_value", "reason")}}
+               **{k: seen[k] for k in ("verdict", "worse", "before", "after", "n_before", "n_after", "p_value", "reason", "left_out")}}
     ctx.store.save(p)
     if seen["worse"] and not told:
         log.info("early look: %s is clearly worse after %d days", p.id, p.early["day"])
@@ -386,7 +394,7 @@ def measure(p: Any, ctx: Any, now: datetime) -> dict:
                             + (f" (it has: {', '.join(names)})." if names else " (it has none at all)."))
     else:
         result["source"] = got["path"]
-        result.update(compare(got["before"], got["after"], lower_better=got["lower_better"], min_samples=got["min_samples"]))
+        result.update(judge(got))
 
     p.measurement = result
     tier = int(p.tier or 0)

@@ -773,6 +773,7 @@ class BeforeAfter(QWidget):
         super().__init__()
         self.before: list = []
         self.after: list = []
+        self.left: list = []
         self.since = None
         self.unit = ""
         self._at: list[tuple[QPointF, str]] = []
@@ -784,12 +785,13 @@ class BeforeAfter(QWidget):
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(T.px(420), T.px(190))
 
-    def set(self, before: list, after: list, since, unit: str = "") -> None:
-        """before and after: (datetime, number) pairs."""
-        self.before, self.after, self.since, self.unit = before, after, since, unit
+    def set(self, before: list, after: list, since, unit: str = "", left: list | None = None) -> None:
+        """before and after: (datetime, number) pairs. left: readings that do not count, drawn as open circles."""
+        self.before, self.after, self.since, self.unit, self.left = before, after, since, unit, left or []
         self._hover = -1
         self.setAccessibleName("Readings before and after. " + "; ".join(
-            f"{len(rows)} {name}" + (f", typically {self.words(self.typical(rows))}" if rows else "") for name, rows in (("before", before), ("after", after))))
+            f"{len(rows)} {name}" + (f", typically {self.words(self.typical(rows))}" if rows else "") for name, rows in (("before", before), ("after", after)))
+            + (f"; {len(self.left)} left out" if self.left else ""))
         self.update()
 
     @staticmethod
@@ -817,7 +819,7 @@ class BeforeAfter(QWidget):
 
     def paintEvent(self, _event) -> None:  # noqa: N802
         self._at = []
-        rows = self.before + self.after
+        rows = self.before + self.after + self.left
         if not rows or self.since is None:
             return
         p = QPainter(self)
@@ -860,6 +862,13 @@ class BeforeAfter(QWidget):
                 p.drawEllipse(at, r + (2 if here else 0), r + (2 if here else 0))
                 when = t.astimezone()
                 self._at.append((at, f"{self.words(v)}, {when:%b %d}, {when.hour % 12 or 12}:{when:%M} {'AM' if when.hour < 12 else 'PM'}"))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for t, v in self.left:
+            here = len(self._at) == self._hover
+            p.setPen(QPen(T.colour("focus" if here else "muted"), 1.5))
+            p.drawEllipse(QPointF(x(t), y(v)), r, r)
+            when = t.astimezone()
+            self._at.append((QPointF(x(t), y(v)), f"{self.words(v)}, {when:%b %d}, {when.hour % 12 or 12}:{when:%M} {'AM' if when.hour < 12 else 'PM'}. Left out: an outside failure"))
         p.setPen(QPen(T.colour("text"), 1.5, Qt.PenStyle.DashLine))
         p.drawLine(QPointF(cut, top - T.px(6)), QPointF(cut, base))
         bold = T.font(13, 600)
