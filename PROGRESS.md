@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 36: 4.35.0, keyboard parity for build steps (2026-12-25)
+
+**Improvement.** The hover tooltip from two versions ago was mouse only: keyboard and screen reader users had no way
+to reach it. **Design.** One visible ring, drawn with the same focus colour as everywhere else, moves with the arrow
+keys. **Checks (PASS).** tests/desktop/test_stage_words.py, and a look at the ring itself: distinct and in view on
+every one of the seven positions.
+
 ## Run 35: 4.34.0, telling the owner, from Discord too (2026-12-25)
 
 **Improvement.** 4.33.0 added this to the window only; whoever only uses Discord had no way to ask. Checking the

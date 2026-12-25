@@ -306,6 +306,7 @@ UPDATE_SUMMARIES = {
     "4.32.0": "Settings can now be searched, so you do not have to read the whole page to find one thing",
     "4.33.0": "after an update, the window tells you what changed, in plain words",
     "4.34.0": "you can now ask Claudia what is new about her from Discord, with !whatsnew",
+    "4.35.0": "hearing what a build step is for now also works from the keyboard",
 }
 
 

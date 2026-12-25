@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.35.0-public.1 | 2026-12-24 | What each build step is for now works from the keyboard, not only the mouse. Package version: 4.35.0.
+  - 4.30.0 let you hover a build's seven steps to hear what each one is for. Tab onto the row and use the left and right
+    arrow keys to do the same: a ring marks which step is chosen, and a screen reader reads its words.
+  - Any progress row without this kind of explanation is unchanged: it does not take the keyboard's attention for
+    nothing.
+  - claudia_desktop/widgets.py Steps, tests/desktop/test_stage_words.py.
+
 - v4.34.0-public.1 | 2026-12-24 | "What's new" also works from Discord, and the guide finally lists every command. Package version: 4.34.0.
   - !whatsnew says what changed in Claudia lately, in plain words, the same notes the window shows after an update.
     !whatsnew 3 looks back three versions.

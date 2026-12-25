@@ -31,3 +31,30 @@ def test_hovering_a_step_shows_its_words_and_its_state(qapp, monkeypatch):
     w.event(event0)
     assert "done" in shown[0]
     w.close()
+
+
+def test_arrow_keys_move_between_steps_and_say_their_words(qapp):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtCore import Qt as _Qt
+    w = Steps(STAGES, STAGE_WORDS)
+    w.show()
+    w.set(2)
+    w.setFocus()
+    qapp.processEvents()
+    assert w.focused == 2
+    right = QKeyEvent(QEvent.Type.KeyPress, _Qt.Key.Key_Right, _Qt.KeyboardModifier.NoModifier)
+    w.keyPressEvent(right)
+    assert w.focused == 3
+    assert STAGE_WORDS[3] in w.accessibleDescription()
+    left = QKeyEvent(QEvent.Type.KeyPress, _Qt.Key.Key_Left, _Qt.KeyboardModifier.NoModifier)
+    for _ in range(5):
+        w.keyPressEvent(left)
+    assert w.focused == 0
+    w.close()
+
+
+def test_a_step_bar_without_words_does_not_take_keyboard_focus(qapp):
+    from PySide6.QtCore import Qt as _Qt
+    w = Steps(["A", "B"])
+    assert w.focusPolicy() == _Qt.FocusPolicy.NoFocus

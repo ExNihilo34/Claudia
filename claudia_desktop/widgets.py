@@ -712,31 +712,52 @@ class Meter(QWidget):
 
 
 class Steps(QWidget):
-    """Where something is on its way: done, now, still to come. Hovering a step says what it is for."""
+    """Where something is on its way: done, now, still to come. Hovering a step, or the left and right arrow keys,
+    says what it is for, when it was given words."""
 
     def __init__(self, names: list[str], words: list[str] | None = None):
         super().__init__()
         self.names, self.at, self.tone = names, 0, "accent"
         self.words = words or [""] * len(names)
+        self.focused = 0                    # the step the keyboard is on
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMouseTracking(True)
+        if words:
+            self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def _step_at(self, x: float) -> int:
         return max(0, min(len(self.names) - 1, int(x / max(1, self.width()) * len(self.names))))
 
+    def _words_of(self, i: int) -> str:
+        state = "done" if i < self.at else "now" if i == self.at else "still to come"
+        return f"{self.names[i]}: {state}." + (f" {self.words[i]}" if self.words[i] else "")
+
     def event(self, event) -> bool:  # noqa: N802
         if event.type() == QEvent.Type.ToolTip:
-            i = self._step_at(event.pos().x())
-            state = "done" if i < self.at else "now" if i == self.at else "still to come"
-            text = f"{self.names[i]}: {state}." + (f" {self.words[i]}" if self.words[i] else "")
-            QToolTip.showText(event.globalPos(), text, self)
+            QToolTip.showText(event.globalPos(), self._words_of(self._step_at(event.pos().x())), self)
             return True
         return super().event(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            self.focused = max(0, min(len(self.names) - 1, self.focused + (1 if event.key() == Qt.Key.Key_Right else -1)))
+            self._describe_focused()
+            self.update()
+            return
+        super().keyPressEvent(event)
+
+    def focusInEvent(self, event) -> None:  # noqa: N802
+        self.focused = max(0, min(self.at, len(self.names) - 1))
+        self._describe_focused()
+        super().focusInEvent(event)
+
+    def _describe_focused(self) -> None:
+        self.setAccessibleDescription(self._words_of(self.focused))
 
     def set(self, at: int, tone: str = "accent") -> None:
         self.at, self.tone = at, tone
         now = "finished" if at >= len(self.names) else f"now at {self.names[at]}, step {at + 1} of {len(self.names)}" if at >= 0 else "not started"
-        self.setAccessibleName("Progress: " + now)
+        self.setAccessibleName("Progress: " + now + (". Use the left and right arrow keys to hear about each step." if self.words and any(self.words) else ""))
         self.setToolTip("Progress: " + now)
         self.update()
 
@@ -772,6 +793,10 @@ class Steps(QWidget):
                 p.setPen(QPen(T.colour("control"), 1.5))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawEllipse(c, r - 1, r - 1)
+            if self.hasFocus() and i == self.focused:
+                p.setPen(QPen(T.colour("focus"), 2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawEllipse(c, r + 3, r + 3)
             if room or i == self.at:
                 p.setFont(f)
                 p.setPen(T.colour("text" if i == self.at else "muted"))
