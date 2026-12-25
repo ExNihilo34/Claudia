@@ -198,6 +198,7 @@ class Window(QMainWindow):
         self.desk = core.Desk(self.home)
         self.worker = Worker(self)
         self.snap = core.Snapshot()
+        self._need: tuple = (None, 0)                 # what Ctrl+J showed last, and its place in the list
         self.ui = core.load_ui_state(self.home)
         self.setWindowTitle("Claudia" + (" (demo)" if demo else ""))
         self.setWindowIcon(app_icon())
@@ -213,7 +214,7 @@ class Window(QMainWindow):
         self._build()
         seen_version = self.ui.get("version_seen")
         self.pages["fleet"].show_version(seen_version)
-        if seen_version is None:
+        if seen_version is None and self.pages["fleet"].counts_from is None:      # a new home: from here on, every update is news
             self.ui["version_seen"] = __version__
             self._remember()
         self._place()
@@ -316,10 +317,13 @@ class Window(QMainWindow):
         if not needs:
             self.toast("Nothing needs you right now.", "good")
             return
-        self._need_i = (getattr(self, "_need_i", -1) + 1) % len(needs)
-        a = needs[self._need_i]
-        page = {"proposal": "proposals", "agent": "fleet", "claudia": "fleet", "file": "fleet"}.get(a.kind, "fleet")
-        self.go(page, a.target)
+        keys = [(a.kind, a.target, a.title) for a in needs]
+        last, i = self._need
+        i = keys.index(last) + 1 if last in keys else i           # the last one was dealt with: its place is the next one's
+        a = needs[i % len(needs)]
+        self._need = keys[i % len(needs)], i % len(needs)
+        page = {"proposal": "proposals", "claudia": "tools"}.get(a.kind, "fleet")
+        self.go(page, a.target if a.kind in ("proposal", "agent") else "")
         self.toast(f"{a.title}: {a.detail}"[:200], a.tone)
 
     def _zoom(self, step: int) -> None:

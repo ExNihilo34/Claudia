@@ -12,11 +12,14 @@ from claudia import __version__, firststeps, outages, uptime, whatsnew
 
 from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line
 from ..theme import T
-from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, button, clear, column, confirm,
+from ..widgets import (Banner, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, button, clear, column, confirm,
                        label, row, stacked)
 from . import Page
 
 STATE_TONE = {"good": "good", "warn": "warn", "bad": "bad"}
+
+
+CHANGES = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
 
 
 class FirstSteps(QWidget):
@@ -69,6 +72,7 @@ class FleetPage(Page):
 
     def build(self) -> None:
         self.agent = ""
+        self.counts_from: str | None = None            # the version "What's new" counts from
         self._drawn: tuple | None = None
         self.stop = button("Emergency stop", self.stop_all, "stop", "Stops Zapp and Meowth at once. Sells nothing.  Ctrl+Shift+S")
         self.head.addWidget(self.stop, 0, Qt.AlignmentFlag.AlignTop)
@@ -174,13 +178,15 @@ class FleetPage(Page):
     # ------------------------------------------------------------------ drawing
     def show_version(self, seen: str | None) -> None:
         """Called once, when the window opens, with the version the owner last saw (None the very first time)."""
-        if seen is None:
+        self.counts_from = seen or (None if self.app.demo else whatsnew.came_from(self.app.home))
+        if self.counts_from is None:
             self.updated.hide()
             return
-        path = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
-        fresh = whatsnew.since(path, seen)
+        fresh = whatsnew.since(CHANGES, self.counts_from)
         if fresh:
-            self.updated.show_text(f"Claudia is now {__version__}. {fresh[0].title}")
+            more = f" That and {len(fresh) - 1} more since you last looked." if len(fresh) > 1 else ""
+            self.updated.show_text(f"Claudia is now {__version__}, with a window of her own. {len(fresh)} versions to look through." if seen is None else
+                                   f"Claudia is now {__version__}. {fresh[0].title}{more}")
         else:
             self.updated.hide()
 
@@ -380,22 +386,23 @@ class FleetPage(Page):
         self.show_snapshot(self.app.snap)
 
     def show_whats_new(self) -> None:
-        path = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
-        entries = whatsnew.since(path, str(self.app.ui.get("version_seen") or "0.0.0"))
-        s = Sheet(self, "What's new", "" if entries else "Nothing yet.", "Got it", cancel="Close")
+        entries = whatsnew.since(CHANGES, self.counts_from or str(self.app.ui.get("version_seen") or "0.0.0"))
+        window = [e for e in entries if e.version == (4, 0, 0)]              # from 3.x: the window itself is the news to start with
+        entries = window + [e for e in entries if e not in window]
+        many = len(entries) > 3
+        order = "the biggest change first, then the newest" if window else "the newest first"
+        s = Sheet(self, "What's new", "Nothing yet." if not entries else f"{len(entries)} versions, {order}. Choose one to read more about it." if many else "",
+                  "Got it", cancel="")
         body = QWidget()
-        lay = column(body, 18, 2)
-        for e in entries[:20]:
-            lay.addWidget(label(f"{e.version_text}, {e.date}", "label"))
-            lay.addWidget(label(e.title, "head"))
-            for p in e.points:
-                row_ = label("• " + p, wrap=True)
-                row_.setContentsMargins(T.px(14), 0, 0, 0)
-                lay.addWidget(row_)
+        lay = column(body, 6 if many else 18, 2)
+        for i, e in enumerate(entries):
+            lay.addWidget(Fold(e.title, f"{e.version_text}, {e.date}", ["• " + p for p in e.points], open_=not many or i == 0))
+        lay.addStretch(1)
         scroll = Scroll(body)
         scroll.setMinimumHeight(min(T.px(460), T.px(90) * max(1, len(entries)) + 40))
         s.body.addWidget(scroll)
         s.exec()
+        self.counts_from = __version__
         self.app.ui["version_seen"] = __version__
         self.app._remember()
         self.updated.hide()

@@ -358,10 +358,10 @@ class SettingsPage(Page):
 
     def _filter(self, text: str) -> None:
         """Hides whole rows and whole groups that do not match, so nothing moves under a mouse that is already there."""
-        want = text.strip().lower()
+        want = text.lower().split()
         seen_panes: dict[QWidget, bool] = {}
         for words, box, w, pane in self._field_rows:
-            show = not want or want in words
+            show = all(w in words for w in want)
             box.setVisible(show)
             w.setVisible(show)
             seen_panes[pane] = seen_panes.get(pane, False) or show

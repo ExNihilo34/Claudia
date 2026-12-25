@@ -367,3 +367,18 @@ def test_ctrl_j_with_nothing_waiting_says_so(window, monkeypatch):
     monkeypatch.setattr(core, "attention", lambda s: [])
     window.next_need()
     assert "Nothing needs you" in window.toast_box.text.text()
+
+
+def test_ctrl_j_does_not_skip_one_after_something_was_dealt_with(window, monkeypatch):
+    from claudia_desktop import core
+    needs = [core.Attention("agent", n, n, "x", "warn") for n in ("NineS", "Zapp", "Key")]
+    monkeypatch.setattr(core, "attention", lambda s: needs)
+    went = []
+    monkeypatch.setattr(window, "go", lambda page, item="": went.append((page, item)))
+    window.next_need()
+    del needs[0]                                        # the owner dealt with it
+    window.next_need()
+    needs.insert(0, core.Attention("claudia", "Claudia", "Claudia is paused", "x", "bad"))      # something new above it
+    window.next_need()
+    window.next_need()
+    assert went == [("fleet", "NineS"), ("fleet", "Zapp"), ("fleet", "Key"), ("tools", "")]

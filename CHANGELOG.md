@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.42.0-public.1 | 2026-12-24 | Coming from an older Claudia, you now see what is new, one line per version, with the details a click away. Package version: 4.42.0.
+  - The first start of this window on a fleet that Claudia already looks after says so, and keeps saying so until you
+    have read it. Before, only updates from 4.33.0 on were announced, so the biggest change of all went unmentioned.
+  - "What's new" is a list you can fold open. With more than three versions only the first is open; the arrow, the title
+    and the keyboard all open one.
+  - Dialogs with a long list no longer run underneath their own buttons on a small screen or with large text.
+  - Ctrl+J no longer skips an item after you have dealt with the one before it, and "Claudia is paused" opens Tools, where
+    the button for it is.
+  - Searching Settings finds words in any order: "size text" finds "Text size".
+  - claudia/whatsnew.py, claudia_desktop/widgets.py Fold, claudia_desktop/window.py next_need, claudia_desktop/pages/fleet.py,
+    tests/desktop/test_whats_new.py, tests/desktop/test_window.py.
+
 - v4.41.0-public.1 | 2026-12-24 | Dropping files on the builder is safe now, and a first start on a small screen shows what to do. Package version: 4.41.0.
   - Several folders or files dropped together are all attached, one after the other. You are asked once first, because
     what you attach is sent to the AI models that do the work.
@@ -401,10 +413,10 @@
   - New claudia/compare.py; tests/unit/test_v410_compare.py.
 
 - v4.0.0-public.1 | 2026-12-24 | Claudia has a window of her own. Package version: 4.0.0.
-  A real desktop window (Qt widgets drawn by the program itself: no browser, no local web page, no open port)
+  A real desktop window, drawn by the program itself (no browser, no local web page, no open port),
   replaces the builder's browser page and does everything the separate Claudia desktop app did. Discord, the
   command line, the app inbox, settings files and saved records work exactly as before; nothing is converted.
-  - New `claudia_desktop` package, opened with `claudia_app.bat` or `python -m claudia app`. Nine pages:
+  - Open it with `claudia_app.bat` (or `python -m claudia app`). Nine pages:
     Fleet, Ask Claudia, Proposals, Builder, History, Spending, Logs, Tools, Settings. `--demo` opens it on a
     made-up fleet in a temporary folder, so every button can be tried with nothing real behind it.
   - The Fleet page starts with "Needs you": agents in trouble, builds that stopped and decisions that wait, in

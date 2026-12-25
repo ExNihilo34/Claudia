@@ -313,6 +313,7 @@ UPDATE_SUMMARIES = {
     "4.39.0": "Ctrl+J now takes you straight to the next thing that needs you, from any page",
     "4.40.0": "you can now drag a folder straight onto a conversation with the builder to attach it",
     "4.41.0": "dropping several folders on the builder attaches them all after asking you once, and the first steps are easier to read",
+    "4.42.0": "what is new since your old version is announced and listed, one line per version, with details a click away",
 }
 
 

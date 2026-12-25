@@ -41,6 +41,7 @@ def read(path: Path) -> list[Entry]:
         return []
     out: list[Entry] = []
     current: Entry | None = None
+    opening = False                       # inside those first words
     for raw in text.splitlines():
         m = _HEAD.match(raw)
         if m:
@@ -48,23 +49,33 @@ def read(path: Path) -> list[Entry]:
             title = _PACKAGE.sub("", title).strip().rstrip(".") + "."
             current = Entry((int(major), int(minor), int(patch)), date, title)
             out.append(current)
+            opening = False
             continue
         if current is None:
             continue
         pm = _POINT.match(raw)
         if pm:
-            text_line = pm.group(1).strip()
-            current.points.append(text_line)
-        elif raw.strip() and current.points and raw.startswith("    "):
+            current.points.append(pm.group(1).strip())
+            opening = False
+        elif raw.strip() and current.points and (raw.startswith("    ") or opening):
             current.points[-1] += " " + raw.strip()
+        elif raw.startswith("  ") and raw.strip() and not current.points:      # a few words before the first point
+            current.points.append(raw.strip())
+            opening = True
     for e in out:
-        e.points = [p for p in e.points if not _looks_technical(p)]
+        e.points = [p.replace("`", "") for p in e.points if not _looks_technical(p)]
     return out
 
 
 def parse_version(text: str) -> tuple[int, int, int] | None:
     m = re.match(r"^(\d+)\.(\d+)\.(\d+)", text or "")
     return (int(m[1]), int(m[2]), int(m[3])) if m else None
+
+
+def came_from(home: Path) -> str | None:
+    """The version to count from when the window never noted one: a home where Claudia has already worked comes from before
+    she had a window (3.x). None for a new home, where nothing has changed yet."""
+    return "3.99.99" if (Path(home) / "logs" / "said.jsonl").is_file() else None
 
 
 def since(path: Path, version: str) -> list[Entry]:

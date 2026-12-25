@@ -8,7 +8,7 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QAbstractListModel, QEvent, QModelIndex, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QKeySequence, QPainter, QPen, QShortcut, QTextOption
-from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QToolTip,
+from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractScrollArea, QComboBox, QDialog, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QToolTip,
                                QLabel, QLayout, QListView, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget,
                                QStyle, QStyledItemDelegate, QVBoxLayout, QWidget)
 
@@ -183,6 +183,42 @@ class Status(QWidget):
         p = QPainter(self)
         icons.status_shape(p, self._tone, QRectF(1, 1, self.width() - 2, self.height() - 2), T.tone(self._tone))
         p.end()
+
+
+class Fold(QWidget):
+    """A title that opens and closes what belongs to it, from the arrow, the words or the keyboard."""
+
+    def __init__(self, title: str, small: str, lines: list[str], open_: bool = False):
+        super().__init__()
+        self.title = title
+        self.arrow = button("", None, "quiet")
+        self.arrow.setCheckable(True)
+        self.arrow.setFixedSize(T.px(28), T.px(28))
+        self.head = label(title, "head")
+        self.head.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.head.mousePressEvent = lambda _e: self.arrow.toggle()
+        self.inside = QWidget()
+        inner = column(self.inside, 6)
+        for line in lines:
+            inner.addWidget(label(line, select=True))
+        words = column(None, 3)
+        words.addWidget(self.head)
+        words.addWidget(label(small, "label"))
+        words.addWidget(self.inside)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, T.px(6))
+        lay.setSpacing(T.px(6))
+        lay.addWidget(self.arrow, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addLayout(words, 1)
+        self.arrow.setVisible(bool(lines))
+        self.arrow.toggled.connect(self._turn)
+        self.arrow.setChecked(open_)
+        self._turn(open_)
+
+    def _turn(self, open_: bool) -> None:
+        self.inside.setVisible(open_)
+        self.arrow.setIcon(icons.icon("down" if open_ else "right", T.colour("accent"), T.px(14)))
+        self.arrow.setAccessibleName(f"{self.title} {'Open' if open_ else 'Closed'}")
 
 
 class Banner(QFrame):
@@ -606,10 +642,20 @@ class Sheet(QDialog):
         """As tall as the words need at a comfortable width, never larger than the screen or the window behind it."""
         room = self.screen().availableGeometry().size()
         w = min(T.px(500), room.width() - 40)
-        self.lay.activate()
-        h = min(self.lay.totalHeightForWidth(w) if self.lay.hasHeightForWidth() else self.lay.totalSizeHint().height(), room.height() - 60)
+        need = self._need(w)
+        for part in self.findChildren(QAbstractScrollArea):            # a small screen: what scrolls gives way, never the buttons
+            spare = part.minimumHeight() - T.px(110)
+            if need > room.height() - 60 and spare > 0:
+                part.setMinimumHeight(part.minimumHeight() - min(spare, need - room.height() + 60))
+                need = self._need(w)
+        h = min(need, room.height() - 60)
         self.setMinimumSize(min(w, T.px(320)), min(h, T.px(120)))
         self.resize(w, h)
+
+    def _need(self, w: int) -> int:
+        self.lay.invalidate()
+        self.lay.activate()
+        return self.lay.totalHeightForWidth(w) if self.lay.hasHeightForWidth() else self.lay.totalSizeHint().height()
 
     def _try(self) -> None:
         wrong = self.check()

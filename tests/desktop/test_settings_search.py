@@ -53,3 +53,9 @@ def test_opening_a_named_setting_clears_a_stale_search(window):
     page.open_item("Discord")
     assert page.search.text() == ""
     assert page.look.isVisibleTo(page) is True
+
+
+def test_words_can_be_apart_and_in_any_order(window):
+    page = _open(window)
+    page.search.setText("size text")
+    assert page.size.isVisibleTo(page) and not page.look.isVisibleTo(page)

@@ -72,3 +72,17 @@ def test_the_discord_command_answers_in_plain_words(tmp_path):
     assert two.count("**") >= 4
     bad = commands.handle_command("!whatsnew banana", "1", ctx)
     assert "number of versions" in bad
+
+
+def test_words_before_the_first_point_are_kept_and_code_marks_dropped(tmp_path):
+    p = tmp_path / "CHANGELOG.md"
+    p.write_text("- v4.0.0-public.1 | 2026-12-24 | A window. Package version: 4.0.0.\n  It replaces the page\n  and the app.\n  - Open it with `app.bat`,\n    or not.\n"
+                 "- v3.0.0 | 2026-11-01 | Old.\n  - One.\n", encoding="utf-8")
+    assert [e.points for e in whatsnew.read(p)] == [["It replaces the page and the app.", "Open it with app.bat, or not."], ["One."]]
+
+
+def test_a_home_she_has_worked_in_comes_from_before_the_window(tmp_path):
+    assert whatsnew.came_from(tmp_path) is None
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs" / "said.jsonl").write_text("{}\n", encoding="utf-8")
+    assert whatsnew.parse_version(whatsnew.came_from(tmp_path)) < (4, 0, 0)

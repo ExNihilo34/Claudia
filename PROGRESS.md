@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 43: 4.42.0, the news for someone coming from 3.x (2026-12-24)
+
+**Defects.** "What's new" never spoke to an owner coming from 3.x, and would have shown 20 full entries of 42; at 130 % text
+the list lay under the buttons; Ctrl+J counted by place, so it skipped one whenever something was dealt with; Settings
+search only found words that stand next to each other. **Improvement.** All fixed. **Design.** Entries that fold open.
+**Checks (PASS).** The tests named in the changelog; the banner and the dialog looked at in dark 100 % and light 130 %.
+
 ## Run 42: 4.41.0, what 4.29.0 to 4.40.0 left unfinished (2026-12-24)
 
 **Defects, all mine from earlier tonight.** 4.40.0: only the first of several dropped items was attached, a drop on a busy
