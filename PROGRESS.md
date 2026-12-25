@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 9: 4.8.0, Oracle as the writer (2026-12-24)
+
+**Improvement.** Claudia's own words can come from the owner's Oracle server at $0, with no paid fallback. **Design.**
+A Settings group with a Try button; free answers are marked and counted. **Checks (PASS).**
+tests/unit/test_v480_oracle.py, tests/desktop/test_oracle_choice.py. **UNTESTED.** The real Oracle: the owner makes the
+key, then presses Try Oracle.
+
 ## Run 8: 4.7.0, what stays on this computer (2026-12-24)
 
 **Improvement.** Three filters (messages and logs, attached files, everything sent to a model) against eight ways to

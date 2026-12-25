@@ -116,7 +116,7 @@ def build_context(settings: Any = None) -> Context:
     from .config import load_env, load_settings
     from .ledger import UsageLedger
     from .limits import Limits
-    from .llm import LLMAdapter
+    from .llm import writer
     from .process import ProcessControl
     from .proposals import ProposalStore
     from .registry import Registry
@@ -143,7 +143,7 @@ def build_context(settings: Any = None) -> Context:
         prices["input_price_per_mtok"] = float(settings.model_input_usd_per_mtok)
     if getattr(settings, "model_output_usd_per_mtok", None) is not None:
         prices["output_price_per_mtok"] = float(settings.model_output_usd_per_mtok)
-    ledger = UsageLedger(Path(settings.logs_dir) / "usage.jsonl", LLMAdapter(model),
+    ledger = UsageLedger(Path(settings.logs_dir) / "usage.jsonl", writer(model),
                          monthly_cap=float(getattr(settings, "monthly_model_cap_usd", getattr(settings, "monthly_model_cap", 10.0))),
                          guard=guard, **({"model": model} if model else {}), **prices)
     return Context(

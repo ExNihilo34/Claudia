@@ -279,6 +279,7 @@ UPDATE_SUMMARIES = {
     "4.5.0": "the Builder page has a Workshop for agents that are still being made, with the steps each one still needs",
     "4.6.0": "a rejection can be undone for a few seconds, and a damaged record no longer empties a page",
     "4.7.0": "keys kept in settings files are recognised in every common form and stay on this computer",
+    "4.8.0": "Oracle, your own free AI server, can write her answers if you choose it in Settings",
 }
 
 

@@ -37,7 +37,21 @@ _OFF = ("0", "false", "no", "off")
 
 def _check_env() -> list[str]:
     problems: list[str] = []
+    try:
+        oracle = config.writer_name() == "oracle"
+    except config.ConfigError as exc:
+        problems.append(str(exc))
+        oracle = False
+    if oracle:
+        from .oracle import DEFAULT_URL, address_problem
+        if not os.environ.get("ORACLE_API_KEY", "").strip():
+            problems.append("Oracle writes Claudia's words, but ORACLE_API_KEY is missing in .env. She cannot answer questions.")
+        wrong = address_problem(os.environ.get("ORACLE_URL", "").strip() or DEFAULT_URL)
+        if wrong:
+            problems.append(f"ORACLE_URL in .env: {wrong}")
     for key, required, label in ENV_KEYS:
+        if key == "ANTHROPIC_API_KEY" and oracle:
+            required = False                            # builds that need it are checked on their own below
         value = os.environ.get(key, "").strip()
         if not value:
             if required:

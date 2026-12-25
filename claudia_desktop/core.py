@@ -147,6 +147,8 @@ class Snapshot:
     job_cap: float | None = None
     days: list[tuple[str, float]] = field(default_factory=list)      # Claudia's own spend per day, oldest first
     purposes: list[tuple[str, float]] = field(default_factory=list)  # this month, largest first
+    free_calls: int = 0                                     # this month, written by the owner's own Oracle
+    writer: str = "claude"                                  # who writes Claudia's words: "claude" or "oracle"
     problems: list[str] = field(default_factory=list)       # files that could not be read, in plain words
 
     def card(self, name: str) -> dict | None:
@@ -218,7 +220,7 @@ class Reader:
             del self._cache[k]
         today = now.astimezone().date()
         by_day = {today - timedelta(days=i): 0.0 for i in range(days - 1, -1, -1)}
-        total, why = 0.0, {}
+        total, why, free = 0.0, {}, 0
         for line in telemetry.tail_lines(self.home / "logs" / "usage.jsonl", 50_000, 12_000_000):
             try:
                 r = json.loads(line)
@@ -232,9 +234,12 @@ class Reader:
                 by_day[day] += cost
             if (ts.year, ts.month) == (now.year, now.month):
                 total += cost
+                if str(r.get("model") or "").startswith("oracle/"):
+                    free += 1
+                    continue
                 key = str(r.get("stage") or "other")
                 why[key] = why.get(key, 0.0) + cost
-        return total, [(f"{d:%b %d}", v) for d, v in by_day.items()], sorted(why.items(), key=lambda x: -x[1])
+        return total, [(f"{d:%b %d}", v) for d, v in by_day.items()], sorted(why.items(), key=lambda x: -x[1]), free
 
     def read(self, now: datetime | None = None) -> Snapshot:
         now = now or datetime.now(timezone.utc)
@@ -260,8 +265,9 @@ class Reader:
         s.deploys = part("the deploy record", lambda: self.cached("deploys", [home / "evolve" / "deploys.json"], self._deploys), [])
         cfg = part("claudia.toml", lambda: self.cached("cfg", [home / "config" / "claudia.toml"], self._limits), {})
         s.month_cap, s.evolve_cap, s.job_cap = cfg.get("month"), cfg.get("week"), cfg.get("job")
-        s.month_usd, s.days, s.purposes = part("the spending record", lambda: self.cached(
-            f"usage{now:%Y-%m-%d}", [home / "logs" / "usage.jsonl"], lambda: self._usage(now)), (0.0, [], []))
+        s.month_usd, s.days, s.purposes, s.free_calls = part("the spending record", lambda: self.cached(
+            f"usage{now:%Y-%m-%d}", [home / "logs" / "usage.jsonl"], lambda: self._usage(now)), (0.0, [], [], 0))
+        s.writer = part("the .env file", lambda: self.cached("writer", [home / ".env"], self._writer), "claude")
         s.runs = part("the build records", lambda: builds.runs(self.runs_dir(), home, 60), [])
         s.week = part("the builder's spending", lambda: builds.weekly_spend(home), {"models": [], "total": 0.0, "week_start": ""})
         state = read_json(home / "state.json", {})
@@ -286,6 +292,10 @@ class Reader:
     def _toml(self) -> dict:
         from claudia.config import load_toml
         return self.cached("toml", [self.home / "config" / "claudia.toml"], lambda: load_toml(self.home / "config" / "claudia.toml"))
+
+    def _writer(self) -> str:
+        from .settings_files import _env_values, _read
+        return "oracle" if _env_values(_read(self.home / ".env")).get("CLAUDIA_WRITER", "").strip().lower() == "oracle" else "claude"
 
     def _limits(self) -> dict:
         lim = self._toml().get("limits", {})

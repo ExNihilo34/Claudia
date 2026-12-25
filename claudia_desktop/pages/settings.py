@@ -8,9 +8,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QLineEdit, QSpinBox, QWidget
 
 from ..core import Snapshot
-from ..settings_files import GROUPS, Field, SettingsError, SettingsFiles
+from ..settings_files import FIELDS, GROUPS, Field, SettingsError, SettingsFiles
 from ..theme import SIZES, T
-from ..widgets import Banner, Pane, Scroll, Sheet, button, column, label, row
+from ..widgets import Banner, Pane, Scroll, Sheet, button, column, label, row, set_tone
 from . import Page
 
 
@@ -74,6 +74,12 @@ class SettingsPage(Page):
                 grid.addWidget(w, i, 1, Qt.AlignmentFlag.AlignVCenter)
                 self.inputs[f.where] = w
             p.lay.addLayout(grid)
+            if any(f.env == "ORACLE_API_KEY" for f in fields):
+                self.try_it = button("Try Oracle", self._try_oracle, tip="Sends one tiny question, free")
+                self.tried = label("", "muted", select=True)
+                line = row(self.try_it, self.tried)
+                line.setStretch(1, 1)
+                p.lay.addLayout(line)
             lay.addWidget(p)
             self.groups[title] = p
         lay.addWidget(self._files_group())
@@ -193,6 +199,7 @@ class SettingsPage(Page):
             w.setAccessibleName(f"{f.label}: {w.text()}")
         else:
             w.setText(str(value or ""))
+            w.setCursorPosition(0)                      # a long address shows its beginning
 
     def _get(self, f: Field) -> Any:
         w = self.inputs[f.where]
@@ -240,6 +247,21 @@ class SettingsPage(Page):
             self.secrets[f.where] = box.text().strip()
             self._set(f, True)
             self._touch()
+
+    def _try_oracle(self) -> None:
+        if any(FIELDS[k].env.startswith("ORACLE") for k in self.changes()):
+            return self._tell_oracle("Save the address and the key first, then try them.", "warn")
+        if self.app.demo:
+            return self._tell_oracle("The demo talks to nobody. In the real window this sends one tiny question.", "")
+        if self.app.worker.run("oracle", self.files.oracle().check, lambda words: self._tell_oracle(words, "good"), lambda e: self._tell_oracle(str(e), "bad")):
+            self.try_it.setEnabled(False)
+            self._tell_oracle("Asking Oracle…", "")
+
+    def _tell_oracle(self, words: str, tone: str) -> None:
+        self.tried.setText(words)
+        set_tone(self.tried, tone)
+        self.try_it.setEnabled(words != "Asking Oracle…")
+        self.app.say(words)
 
     def save(self) -> bool:
         ch = self.changes()

@@ -7,7 +7,7 @@ import os
 import time
 from typing import Any
 
-from claudia.config import DEFAULT_MODEL, actions_blocked
+from claudia.config import DEFAULT_MODEL, actions_blocked, writer_name
 
 log = logging.getLogger(__name__)
 
@@ -16,6 +16,15 @@ DRY_RUN_REPLY = "(dry-run: no model call was made)"
 
 class LLMError(Exception):
     """A model call failed after bounded retries."""
+
+
+def writer(model: str | None = None) -> Any:
+    """Who writes Claudia's own words: Claude, or the owner's Oracle server when the owner has chosen it.
+    Never both: an Oracle that does not answer is not replaced by a paid model."""
+    if writer_name() == "oracle":
+        from .oracle import OracleAdapter
+        return OracleAdapter()
+    return LLMAdapter(model)
 
 
 class LLMAdapter:

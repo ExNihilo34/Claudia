@@ -91,8 +91,10 @@ class _Counting:
 
     def __init__(self, adapter: Any) -> None:
         self.adapter = adapter
-        self.model = getattr(adapter, "model", None)
         self.last = (0, 0)
+
+    def __getattr__(self, name: str) -> Any:          # model, provider and free are the real adapter's
+        return getattr(self.__dict__["adapter"], name)
 
     def complete(self, system: str, prompt: str, max_tokens: int):
         text, in_tokens, out_tokens = self.adapter.complete(system, prompt, max_tokens)

@@ -69,6 +69,17 @@ def actions_blocked() -> bool:
     return is_dry_run() or is_sandbox()
 
 
+WRITERS = ("claude", "oracle")
+
+
+def writer_name() -> str:
+    """CLAUDIA_WRITER: who writes Claudia's own words. Blank means Claude, as always."""
+    name = os.environ.get("CLAUDIA_WRITER", "").strip().lower() or "claude"
+    if name not in WRITERS:
+        raise ConfigError(f"CLAUDIA_WRITER in .env must be one of: {', '.join(WRITERS)}.")
+    return name
+
+
 def load_env(base: Path | None = None) -> None:
     """Load KEY=VALUE pairs from <Claudia folder>/.env without overriding existing variables.
 

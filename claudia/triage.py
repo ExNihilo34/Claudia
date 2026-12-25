@@ -16,6 +16,7 @@ from typing import Any
 
 from .config import base_dir, is_dry_run
 from .ledger import CapReached
+from .oracle import OracleError
 from .proposals import Proposal, parse_ts, utcnow
 from .safety import redact
 from .tiers import assign_tier, is_locked
@@ -319,6 +320,9 @@ def triage_pending(
                                         channel_id=channel_id, config_dir=config_dir, now=now))
         except CapReached:
             log.warning("Triage paused: monthly model cap reached.")
+            break
+        except OracleError as exc:                       # the owner's own server is off or busy: next round, same ideas
+            log.warning("Triage waits for the next round: %s", exc)
             break
     return done
 

@@ -63,6 +63,12 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         Field("deploy.heartbeat_timeout_s", "Seconds to wait after switching on", "No sign of life by then: Claudia goes back to the old version.", "float", 10, 900, 900.0),
         Field("deploy.backups_keep", "Backups kept per agent", "The oldest is removed when a newer one is made.", "int", 1, 100, 10),
     ]),
+    ("Who writes Claudia's words", "Her answers, reading the break room, scoring ideas and the meeting room. The builder keeps its own models.", [
+        Field("env:CLAUDIA_WRITER", "Written by", "Oracle is your own AI server: free, and private. If it does not answer, Claudia says so. She never uses a paid model instead.", "choice",
+              default="claude", choices=(("claude", "Claude (paid)"), ("oracle", "Oracle (free)"))),
+        Field("env:ORACLE_URL", "Oracle's address", "For example https://my-mac.my-tailnet.ts.net/v1. Blank means this computer.", "url"),
+        Field("env:ORACLE_API_KEY", "Oracle key", "One of Claudia's own, made in Oracle.", "secret"),
+    ]),
     ("Discord", "Who may command Claudia, and where she talks.", [
         Field("env:OWNER_DISCORD_ID", "Your Discord user id", "The only person whose commands count.", "id"),
         Field("env:CLAUDIA_CHANNEL_ID", "#claudia channel id", "Where you talk to her.", "id"),
@@ -125,7 +131,7 @@ class SettingsFiles:
         for where, f in FIELDS.items():
             if f.env:
                 raw = env.get(f.env, "")
-                out[where] = bool(raw) if f.kind == "secret" else (raw.lower() in _TRUE if raw else f.default) if f.kind == "bool" else raw
+                out[where] = bool(raw) if f.kind == "secret" else (raw.lower() in _TRUE if raw else f.default) if f.kind == "bool" else raw or f.default
             else:
                 section, _, name = where.partition(".")
                 holder = data.get(section) if isinstance(data.get(section), dict) else {}
@@ -134,6 +140,12 @@ class SettingsFiles:
                     value = min(holder.get(name, 10000.0), holder["monthly_topup_allowance"])      # the one in force
                 out[where] = value
         return out
+
+    def oracle(self) -> Any:
+        """Oracle as it is saved now, to try it from this window. The key goes to Oracle and nowhere else."""
+        from claudia.oracle import DEFAULT_URL, OracleAdapter
+        env = _env_values(_read(self.env))
+        return OracleAdapter(env.get("ORACLE_URL") or DEFAULT_URL, api_key=env.get("ORACLE_API_KEY") or " ", timeout=60, retry_wait=1, blocked=False)
 
     # ------------------------------------------------------------------ checking
     @staticmethod
@@ -153,6 +165,9 @@ class SettingsFiles:
             return f"{f.label}: a Discord id is 15 to 21 digits."
         elif f.kind == "choice" and value not in dict(f.choices):
             return f"{f.label}: choose one from the list."
+        elif f.kind == "url" and str(value).strip():
+            from claudia.oracle import address_problem
+            return address_problem(str(value))
         elif f.kind == "text" and (not str(value).strip() or not re.fullmatch(r"[\w.:/@-]{1,120}", str(value).strip())):
             return f"{f.label}: write a name without spaces."
         elif f.kind == "secret" and (not str(value).strip() or re.search(r"[\s\"'#]", str(value).strip())):
@@ -183,6 +198,9 @@ class SettingsFiles:
             raise SettingsError("\n".join(wrong))
         old_toml, old_env = _read(self.toml), _read(self.env)
         toml, env = self._candidate(changes)
+        after = _env_values(env)
+        if after.get("CLAUDIA_WRITER") == "oracle" and not after.get("ORACLE_API_KEY"):
+            raise SettingsError("Oracle needs a key before it can write for Claudia. Add the key, then save both together. Nothing was saved.")
         self._try(toml)
         backup = self._backup(old_toml, old_env, changes, now or datetime.now())
         try:

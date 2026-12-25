@@ -146,7 +146,14 @@ class UsageLedger:
     def cap_reached(self) -> bool:
         return self.spent_this_month() >= self.monthly_cap - 1e-9
 
+    @property
+    def free(self) -> bool:
+        """True when the owner's own server writes: nothing to pay, so nothing for the monthly limit to stop."""
+        return getattr(self.adapter, "free", False) is True
+
     def cost(self, input_tokens: int, output_tokens: int) -> float:
+        if self.free:
+            return 0.0
         return (max(0, input_tokens) * self.input_price + max(0, output_tokens) * self.output_price) / 1_000_000
 
     # ------------------------------------------------------------------ calling
@@ -167,7 +174,7 @@ class UsageLedger:
             spent = self.spent_this_month()
             # Worst case: ~3 characters per token for input, the full max_tokens for output.
             estimate = self.cost((len(system) + len(prompt)) // 3 + 1, max_tokens)
-            if spent >= self.monthly_cap - 1e-9 or spent + estimate > self.monthly_cap:
+            if not self.free and (spent >= self.monthly_cap - 1e-9 or spent + estimate > self.monthly_cap):
                 log.warning("Model cap reached: spent $%.4f of $%.2f", spent, self.monthly_cap)
                 raise CapReached(
                     f"cap reached: my model budget for this month is used up (${spent:.2f} of "
@@ -178,10 +185,12 @@ class UsageLedger:
             out_tokens = int(out_tokens or 0)
             cost = self.cost(in_tokens, out_tokens)
             self._last.cost = getattr(self._last, "cost", 0.0) + cost
+            self._last.free = self.free
+            model = str(getattr(self.adapter, "model", "") or self.model) if self.free else self.model
             self._record(
                 {
                     "ts": self._now().isoformat(),
-                    "model": self.model,
+                    "model": model,
                     "stage": stage_name,
                     "input_tokens": in_tokens,
                     "output_tokens": out_tokens,
@@ -192,8 +201,8 @@ class UsageLedger:
                 log_model_call(
                     build_id=SELF_BUILD_ID,
                     stage=stage_name,
-                    provider="anthropic",
-                    model=self.model,
+                    provider=str(getattr(self.adapter, "provider", "") or "anthropic"),
+                    model=model,
                     input_tokens=in_tokens,
                     output_tokens=out_tokens,
                     cost_usd=cost,
@@ -206,6 +215,11 @@ class UsageLedger:
         """What this thread's calls have cost since it last asked."""
         cost, self._last.cost = getattr(self._last, "cost", 0.0), 0.0
         return cost
+
+    def take_free(self) -> bool:
+        """Whether this thread's last answer was free (written by the owner's own server) since it last asked."""
+        free, self._last.free = getattr(self._last, "free", False), False
+        return free
 
     def _record(self, entry: dict) -> None:
         line = json.dumps(entry, ensure_ascii=False) + "\n"

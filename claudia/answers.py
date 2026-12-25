@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .ledger import CapReached
+from .oracle import OracleError
 from .safety import redact
 
 log = logging.getLogger(__name__)
@@ -234,6 +235,8 @@ def answer(question: str, ctx: Any) -> str:
         return "cap reached: my monthly model budget is used up; commands like !status still work."
     except Exception as exc:  # noqa: BLE001
         log.warning("chat answer failed: %s", type(exc).__name__)
+        if isinstance(exc, OracleError):
+            return f"{exc} I did not ask a paid model instead. " + source
         return "I couldn't reach the model just now; try again shortly. " + source
     try:
         ctx.last_talk = (time.monotonic(), question, reply.strip())

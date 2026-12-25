@@ -33,6 +33,7 @@ with private details removed. A public edition is named after the private versio
 | 4.5.0-public.1 | 2026-12-24 | A workshop: agents still being made, what each one lacks, and the builder one click away. | 15 new tests, among them paths and links that try to leave the folder. |
 | 4.6.0-public.1 | 2026-12-24 | Damaged records no longer blank a page; a rejection can be undone for six seconds. | 14 new tests; random damage to 3 files at a time, 178 rounds without an error (13 different errors before). |
 | 4.7.0-public.1 | 2026-12-24 | Keys in settings files no longer reach a model, a log or a message; the Builder says what stays on this computer. | Eight ways to write a key: 6 or 7 got through each of the three filters before, none now. Builder suite passes, with the stand-alone builder's new tests. |
+| 4.8.0-public.1 | 2026-12-24 | Oracle, the owner's own AI server, can write Claudia's words: free, private, no paid fallback. Off until chosen. | 36 new tests against a stand-in server: 10 kinds of failure, unsafe addresses, a redirect, no paid model asked. |
 
 ## Next candidates (best first; re-ranked every week)
 

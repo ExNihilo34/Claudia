@@ -1,5 +1,15 @@
 # Claudia changelog (code folder)
 
+- v4.8.0-public.1 | 2026-12-24 | Oracle, your own AI server, can write Claudia's words. Package version: 4.8.0.
+  - New, off until you choose it: Settings, "Who writes Claudia's words". With Oracle, her answers, reading the break
+    room, scoring ideas and the meeting room cost nothing and stay on your own computers. The builder is separate.
+  - There is never a paid fallback. If Oracle is off, busy or refuses the key, Claudia says which, and what to do.
+    Ideas waiting to be scored simply wait for the next round.
+  - "Try Oracle" sends one tiny question and says how long it took, and which model answered.
+  - Free answers are marked in the conversation and counted apart on Spending. The monthly limit does not stop them.
+  - The key is only sent to an encrypted address or one inside your own network, and never follows a redirect.
+  - New in .env: CLAUDIA_WRITER, ORACLE_URL, ORACLE_API_KEY. Without them nothing changes.
+
 - v4.7.0-public.1 | 2026-12-24 | Keys kept in settings files stay on this computer, whatever form they are written in. Package version: 4.7.0.
   - Fixed: a key written the way settings files write it ("api_key": "...", broker_token: ..., API_KEY: str = "...")
     could reach the AI models when an agent was attached or improved, or be repeated in a log or a Discord message.

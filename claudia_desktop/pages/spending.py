@@ -64,17 +64,20 @@ class SpendingPage(Page):
         self.flow.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
 
     def show_snapshot(self, s: Snapshot) -> None:
-        sig = (s.month_usd, s.month_cap, s.evolve_week_usd, s.evolve_cap, tuple(s.days), tuple(s.purposes), repr(s.week))
+        sig = (s.month_usd, s.month_cap, s.evolve_week_usd, s.evolve_cap, tuple(s.days), tuple(s.purposes), repr(s.week), s.free_calls, s.writer)
         if sig == self._sig:
             return
         self._sig = sig
         self.month.set("This month", s.month_usd, s.month_cap)
-        self._note(self.month_note, s.month_usd, s.month_cap, "Claudia answers no more questions this month. Commands starting with ! still work.", "monthly")
+        self._note(self.month_note, s.month_usd, None if s.writer == "oracle" else s.month_cap, "Claudia answers no more questions this month. Commands starting with ! still work.", "monthly")
         self.bars.set(s.days)
         merged: dict[str, float] = {}
         for k, v in s.purposes:
             merged[PURPOSE.get(k, k.replace("_", " ").capitalize())] = merged.get(PURPOSE.get(k, k.replace("_", " ").capitalize()), 0) + v
-        self.why.show_pairs([(k, money(v)) for k, v in sorted(merged.items(), key=lambda x: -x[1])] or [("This month", "Nothing spent yet")])
+        pairs = [(k, money(v)) for k, v in sorted(merged.items(), key=lambda x: -x[1])] or [("This month", "Nothing spent yet")]
+        if s.free_calls or s.writer == "oracle":
+            pairs.append(("Written by Oracle", f"{s.free_calls} time{'' if s.free_calls == 1 else 's'} this month, free"))
+        self.why.show_pairs(pairs)
         self.week.set("Started through Claudia, last 7 days", s.evolve_week_usd, s.evolve_cap)
         self._note(self.week_note, s.evolve_week_usd, s.evolve_cap, "Claudia starts no more builds until older ones are 7 days ago.", "weekly")
         rows = sorted(s.week.get("models") or [], key=lambda m: (-m[1], m[0]))

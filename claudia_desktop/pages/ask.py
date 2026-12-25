@@ -104,7 +104,8 @@ class AskPage(Page):
             self.state.text.setText(s.claudia.reason)
         if s.at:
             cap = f" of {money(s.month_cap)}" if s.month_cap else ""
-            self.sub.setText(f"Questions have an AI model answer from your agents' files. Used this month: {money(s.month_usd)}{cap}. The buttons and commands are free.")
+            self.sub.setText("Questions are answered from your agents' files by Oracle, your own AI server. Everything on this page is free." if s.writer == "oracle" else
+                             f"Questions have an AI model answer from your agents' files. Used this month: {money(s.month_usd)}{cap}. The buttons and commands are free.")
         for b in [*self.quick, self.go_button]:
             b.setEnabled(s.claudia.ready)
         self.refresh()
@@ -137,7 +138,7 @@ class AskPage(Page):
                 d = label(day, "label")
                 d.setAlignment(Qt.AlignmentFlag.AlignHCenter)
                 self.talk.addWidget(d)
-            self._add(r["who"], r["text"], ", ".join(x for x in (clock(when) if when else "", cents(r.get("usd"))) if x))
+            self._add(r["who"], r["text"], ", ".join(x for x in (clock(when) if when else "", "free, by Oracle" if r.get("by") == "oracle" else cents(r.get("usd"))) if x))
         for r in failed:
             self._add("owner", r.text, clock(datetime.fromtimestamp(r.sent)))
             self._add("claudia", r.reply, "not delivered", "warn")
