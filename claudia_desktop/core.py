@@ -140,6 +140,7 @@ class Snapshot:
     deploys: list[dict] = field(default_factory=list)      # newest first, each with "agent"
     runs: list[dict] = field(default_factory=list)
     week: dict = field(default_factory=dict)
+    worth: dict = field(default_factory=dict)               # what the builder's money bought, see builds.worth
     month_usd: float = 0.0
     month_cap: float | None = None
     evolve_week_usd: float = 0.0
@@ -272,6 +273,7 @@ class Reader:
         s.writer = part("the .env file", lambda: self.cached("writer", [home / ".env"], self._writer), "claude")
         s.runs = part("the build records", lambda: builds.runs(self.runs_dir(), home, 60), [])
         s.week = part("the builder's spending", lambda: builds.weekly_spend(home), {"models": [], "total": 0.0, "week_start": ""})
+        s.worth = part("what the builds cost", lambda: builds.worth(home, s.runs), {})
         state = read_json(home / "state.json", {})
         history = state.get("evolve_history") if isinstance(state, dict) else None
         since = now - timedelta(days=7)

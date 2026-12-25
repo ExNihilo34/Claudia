@@ -37,6 +37,7 @@ with private details removed. A public edition is named after the private versio
 | 4.9.0-public.1 | 2026-12-24 | New ideas are shown, scored and sorted with how similar ideas ended. | 16 new tests; 600 proposals indexed and sorted well under a second. |
 | 4.10.0-public.1 | 2026-12-24 | Readings that an outside failure explains are left out of a result, and shown as open circles. | 11 new tests. 150 changes that did nothing, with a server down 40 hours: 97 wrongly called worse before, 9 now; of 100 that caused failures, at least 90 are still caught. |
 | 4.11.0-public.1 | 2026-12-24 | The last 7 days of every agent as a strip on the Fleet page, with outages, planned rest and hours without a record. | 13 new tests, among them: a down agent is not blamed for hours Claudia was off, and a one-minute outage can still be seen. |
+| 4.12.0-public.1 | 2026-12-24 | What the builds cost per step and per finished version; adopted model choices now survive the provider mode. | 9 new tests, among them: finished, unfinished and the rest add up to the total, and an adopted model never brings another vendor into a Claude-only build. |
 
 ## Next candidates (best first; re-ranked every week)
 

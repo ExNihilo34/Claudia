@@ -150,6 +150,7 @@ class Config:
     app_root: Path
     roles: dict[str, RoleConfig] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)   # non-fatal problems to show once at start-up
+    overrides: list[str] = field(default_factory=list)   # adopted or asked for; they outrank a profile
     provider_mode: str = ""   # "" = no mode applied (the [roles] table as written); else one of PROVIDER_MODES
 
     # ---- paths -------------------------------------------------------------
@@ -261,6 +262,7 @@ def load_config(path: Path | None = None, *, extra_overrides: list[str] | None =
                     k, v = parse_override(item)
                     raw = apply_override(raw, k, v)
                 _finish(cfg, raw)
+                cfg.overrides = list(adopted.get("active", []))
             except (json.JSONDecodeError, ConfigError, OSError, AttributeError, TypeError) as exc:
                 # Self-improvement overrides must never make Triumvirate unable to start (or to roll them back):
                 # fall back to the settings file alone and say so once.
@@ -271,6 +273,7 @@ def load_config(path: Path | None = None, *, extra_overrides: list[str] | None =
     for item in extra_overrides or []:
         k, v = parse_override(item)
         raw = apply_override(raw, k, v)
+        cfg.overrides.append(item)
     _finish(cfg, raw)
     return cfg
 
@@ -414,6 +417,27 @@ def _fill_prices(raw: dict, models: list[str]) -> list[str]:
     return sorted(set(added))
 
 
+def _reapply(cfg: Config) -> None:
+    """A profile names a model for every role, so it used to wipe out what self-improvement had adopted. Put each
+    override back on top, one at a time; one that does not fit this mode is left out and said so."""
+    for item in cfg.overrides:
+        before, roles, warnings = cfg.raw, dict(cfg.roles), list(cfg.warnings)
+        try:
+            key, value = parse_override(item)
+            raw = apply_override(cfg.raw, key, value)
+            role = raw["roles"][key.partition(".")[0]]
+            vendor = model_vendor(role.get("model"))
+            if vendor and vendor != str(role.get("provider")).lower():
+                raise ConfigError(f"{role.get('model')} is not a model of {role.get('provider')}")
+            _finish(cfg, raw)
+        except (ConfigError, KeyError, TypeError, ValueError, AttributeError) as exc:
+            cfg.raw = before
+            cfg.roles.clear()
+            cfg.roles.update(roles)
+            why = str(exc).replace("Invalid configuration:\n  - ", "").splitlines()[0]
+            cfg.warnings[:] = warnings + [f"{item} is not used in {cfg.provider_mode} builds: {why}"]
+
+
 def apply_provider_mode(cfg: Config, mode: str) -> Config:
     """Route every role per [profiles.<mode>] and validate for that mode. Profiles come from the active settings
     file, else from the shipped config/triumvirate.toml. tri_provider without any profile keeps [roles] as
@@ -462,6 +486,7 @@ def apply_provider_mode(cfg: Config, mode: str) -> Config:
         cfg.roles.update(saved_roles)
         cfg.warnings[:] = saved_warnings
         raise
+    _reapply(cfg)
     if from_bundle:
         note = (f"Provider mode {mode}: the settings file has no [profiles.{mode}], so the routing shipped with "
                 f"the code ({DEFAULT_CONFIG}) is used.")

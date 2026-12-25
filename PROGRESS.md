@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 13: 4.12.0, what the builds cost (2026-12-24)
+
+**Improvement.** A model adopted by self-improvement was lost in every build with a provider mode (reproduced before the
+fix). Money per finished version and per step. **Design.** The Spending page uses its empty half; unused models are one
+line. **Checks (PASS).** tests/unit/test_v4120_worth.py, tests/builder/test_overrides_and_modes.py, tests/desktop.
+
 ## Run 12: 4.11.0, a week of every agent (2026-12-24)
 
 **Improvement.** Before, an outage was visible only while it lasted. **Design.** A 7-day strip on the Fleet page where

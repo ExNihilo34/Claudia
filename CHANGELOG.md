@@ -1,5 +1,17 @@
 # Claudia changelog (code folder)
 
+- v4.12.0-public.1 | 2026-12-24 | What the builds cost, step by step, and what the money bought. Package version: 4.12.0.
+  - Spending has a new part: how many finished versions the builds gave, what each cost, and what went into builds that
+    are not finished. "!builds" says the same in one line.
+  - Bars show which step takes the money: the plan, the code, looking for mistakes, fixing, testing, the last look.
+  - It also says what was saved by not paying twice for text already read, and what was lost on answers cut off.
+  - Claudia's own answers show where the month will end at this pace.
+  - Models without spending this week are one line, not a row of empty bars.
+  - Fixed: a model that self-improvement had adopted was silently replaced by the standard one in every build Claudia
+    started. It is now used where it fits. It never brings another company's model into a Claude-only build.
+  - Fixed: "!builds" said "done at done" for a finished build.
+  - tests/unit/test_v4120_worth.py, tests/builder/test_overrides_and_modes.py, tests/desktop/test_spending_worth.py.
+
 - v4.11.0-public.1 | 2026-12-24 | A week of every agent, not only this minute. Package version: 4.11.0.
   - Claudia looks at every agent once a minute. She now also writes down when one starts, rests or goes down.
   - The Fleet page shows the last 7 days as one strip: running, off as planned, down, and "no record" for the hours

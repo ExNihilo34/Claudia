@@ -2,16 +2,29 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QBoxLayout, QVBoxLayout, QWidget
 
+from claudia import builds
+
 from ..core import Snapshot, money
 from ..theme import T
-from ..widgets import Banner, Bars, Facts, Meter, Pane, Scroll, button, clear, label
+from ..widgets import Banner, Bars, Facts, Meter, Pane, Scroll, Shares, button, clear, column, label
 from . import Page
 
 PURPOSE = {"answer": "Answering you", "chat": "Answering you", "ask": "Answering you", "scribe": "Reading the break room", "triage": "Scoring ideas",
            "meeting": "The agents' meeting room", "other": "Other"}
+
+
+def pace(spent: float, cap: float | None, today: date) -> str:
+    """Where the month ends if it goes on like this. Nothing in the first days, when a guess would be worth nothing."""
+    last = ((today.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
+    if today.day < 5 or today.day == last or spent < .01:
+        return ""
+    end = spent / today.day * last
+    return f"At this pace about {money(end)} by {today.replace(day=last):%B %d}" + (", more than the limit." if cap and end > cap else ".")
 
 
 class SpendingPage(Page):
@@ -21,8 +34,9 @@ class SpendingPage(Page):
         self.sub.setText("What the AI models cost. Every limit is yours to change, and Claudia stops when one is reached.")
         self.head.addWidget(button("Change limits…", lambda: self.app.go("settings", "Money limits")), 0, Qt.AlignmentFlag.AlignTop)
         inner = QWidget()
-        self.flow = QBoxLayout(QBoxLayout.Direction.TopToBottom, inner)
-        self.flow.setContentsMargins(0, 0, 0, 0)
+        page = column(inner, 14)
+        self.flow = QBoxLayout(QBoxLayout.Direction.TopToBottom)
+        page.addLayout(self.flow)
         self.flow.setSpacing(T.px(14))
         self._sig: tuple | None = None
 
@@ -32,6 +46,8 @@ class SpendingPage(Page):
         a.lay.addWidget(self.month)
         self.month_note = Banner("", "warn")
         a.lay.addWidget(self.month_note)
+        self.pace = label("", "muted")
+        a.lay.addWidget(self.pace)
         a.lay.addWidget(label("Per day, last two weeks", "label"))
         self.bars = Bars("Spent per day")
         self.bars.setMinimumHeight(T.px(150))
@@ -51,11 +67,24 @@ class SpendingPage(Page):
         self.models = QVBoxLayout()
         self.models.setSpacing(T.px(8))
         b.lay.addLayout(self.models)
+        self.unused = label("", "muted")
+        b.lay.addWidget(self.unused)
         self.plan = label("Models that run on your Claude plan cost nothing extra and may show as $0.00.", "muted")
         b.lay.addWidget(self.plan)
         b.lay.addStretch(1)
         self.flow.addWidget(a, 1)
         self.flow.addWidget(b, 1)
+        c = self.bought = Pane(12, 18)
+        c.lay.addWidget(label("What the builds' money bought", "head"))
+        self.bought_words = label("", select=True)
+        c.lay.addWidget(self.bought_words)
+        c.lay.addWidget(label(f"Per step, last {builds.WORTH_DAYS} days", "label"))
+        self.steps = Shares("Spent per step")
+        c.lay.addWidget(self.steps)
+        self.waste = Facts()
+        c.lay.addWidget(self.waste)
+        page.addWidget(c)
+        page.addStretch(1)
         self.lay.addWidget(Scroll(inner), 1)
 
     def resizeEvent(self, event) -> None:  # noqa: N802
@@ -64,12 +93,14 @@ class SpendingPage(Page):
         self.flow.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
 
     def show_snapshot(self, s: Snapshot) -> None:
-        sig = (s.month_usd, s.month_cap, s.evolve_week_usd, s.evolve_cap, tuple(s.days), tuple(s.purposes), repr(s.week), s.free_calls, s.writer)
+        sig = (s.month_usd, s.month_cap, s.evolve_week_usd, s.evolve_cap, tuple(s.days), tuple(s.purposes), repr(s.week), s.free_calls, s.writer, repr(s.worth), date.today())
         if sig == self._sig:
             return
         self._sig = sig
         self.month.set("This month", s.month_usd, s.month_cap)
         self._note(self.month_note, s.month_usd, None if s.writer == "oracle" else s.month_cap, "Claudia answers no more questions this month. Commands starting with ! still work.", "monthly")
+        self.pace.setText(pace(s.month_usd, s.month_cap, date.today()))
+        self.pace.setVisible(bool(self.pace.text()))
         self.bars.set(s.days)
         merged: dict[str, float] = {}
         for k, v in s.purposes:
@@ -84,9 +115,21 @@ class SpendingPage(Page):
         self.per.setText(f"Per model since {s.week.get('week_start') or 'Monday'}, all builds: {money(s.week.get('total', 0))}")
         clear(self.models)
         for model, spent, cap in rows:
-            self.models.addWidget(Meter(model, spent, cap))
+            if spent:
+                self.models.addWidget(Meter(model, spent, cap))
+        idle = [m for m, spent, _ in rows if not spent]
+        self.unused.setText(f"Not used this week: {', '.join(idle)}." if idle else "")
+        self.unused.setVisible(bool(idle))
         if not rows:
             self.models.addWidget(label("No limits per model are set in triumvirate.toml.", "muted"))
+
+        w = s.worth
+        self.bought.setVisible(bool(w and w["total"]))
+        if w and w["total"]:
+            self.bought_words.setText(builds.worth_words(w))
+            self.steps.set(w["steps"])
+            self.waste.show_pairs([("Saved", f"{money(w['saved_usd'])}, because text the models had already read costs less the second time" if w["saved_usd"] >= .01 else ""),
+                                   ("Lost", f"{money(w['cut_usd'])} on answers that ran too long and were asked for again" if w["cut_usd"] >= .01 else "")])
 
     @staticmethod
     def _note(b: Banner, spent: float, cap: float | None, at_cap: str, which: str) -> None:

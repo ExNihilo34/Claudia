@@ -959,6 +959,58 @@ class BeforeAfter(QWidget):
         p.end()
 
 
+class Shares(QWidget):
+    """Parts of a whole, largest first: the name, a bar, the amount and its share."""
+
+    def __init__(self, name: str):
+        super().__init__()
+        self.name = name
+        self.rows: list[tuple[str, float]] = []
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set(self, rows: list[tuple[str, float]]) -> None:
+        self.rows = rows
+        self.setAccessibleName(f"{self.name}. " + ", ".join(f"{a} {self._words(v)}" for a, v in rows))
+        self.updateGeometry()
+        self.update()
+
+    def _words(self, v: float) -> str:
+        part = 100 * v / (sum(x for _, x in self.rows) or 1)
+        return f"${v:,.2f}, {'under 1' if 0 < part < 1 else f'{part:.0f}'}%"
+
+    def _row(self) -> int:
+        return QFontMetrics(T.font(13)).height() + T.px(9)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(T.px(320), self._row() * len(self.rows))
+
+    minimumSizeHint = sizeHint
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        if not self.rows:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        f = T.font(13)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        gap, high = T.px(12), T.px(10)
+        right = max(fm.horizontalAdvance(self._words(v)) for _, v in self.rows)
+        left = min(max(fm.horizontalAdvance(a) for a, _ in self.rows) + 2, int((self.width() - right) * .6))
+        room = max(T.px(20), self.width() - left - right - 2 * gap)
+        peak = max(v for _, v in self.rows) or 1
+        for i, (name, v) in enumerate(self.rows):
+            y = i * self._row()
+            p.setPen(T.colour("text"))
+            p.drawText(QPointF(0, y + fm.ascent()), fm.elidedText(name, Qt.TextElideMode.ElideRight, left))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(T.colour("accent"))
+            p.drawRoundedRect(QRectF(left + gap, y + (fm.height() - high) / 2, max(T.px(3), room * v / peak), high), T.px(3), T.px(3))
+            p.setPen(T.colour("muted"))
+            p.drawText(QPointF(self.width() - fm.horizontalAdvance(self._words(v)), y + fm.ascent()), self._words(v))
+        p.end()
+
+
 class Bars(QWidget):
     """Amounts per day as columns, with the largest one written out."""
 

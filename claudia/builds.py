@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import tomllib
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from claudia.fleet import read_json
@@ -31,11 +31,22 @@ def _week_start(now: datetime, reset_day: str) -> datetime:
     return start.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+_rows_cache: dict[str, tuple[tuple, list[dict]]] = {}
+
+
 def _usage_rows(home: Path) -> list[dict]:
+    """Every paid call of the builder. Parsed again only when the file changed. Treat the rows as read-only."""
     cfg = builder_settings(home)
     mem = str((cfg.get("paths") or {}).get("memory_dir") or "memory")
     path = (Path(mem) if Path(mem).is_absolute() else Path(home) / mem) / "usage.jsonl"
     rows = []
+    try:
+        st = path.stat()
+        stamp = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return rows
+    if _rows_cache.get(str(path), (None,))[0] == stamp:
+        return _rows_cache[str(path)][1]
     try:
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
@@ -45,8 +56,72 @@ def _usage_rows(home: Path) -> list[dict]:
             if isinstance(row, dict) and not row.get("mock"):
                 rows.append(row)
     except OSError:
-        pass
+        return rows
+    _rows_cache[str(path)] = (stamp, rows)
     return rows
+
+
+STEPS = {"conversation": "Talking it through", "contract": "Writing the plan and its tests", "build": "Writing the code", "review": "Looking for mistakes",
+         "remediate": "Fixing what was found", "verify": "Testing", "oracle": "Testing", "final_review": "The last look", "release": "Packing it up"}
+WORTH_DAYS = 90
+
+
+def worth(home: Path, recent: list[dict], *, now: datetime | None = None, days: int = WORTH_DAYS) -> dict:
+    """What the builder's money bought. recent: the rows of runs().
+
+    {total, finished, finished_usd, unfinished, unfinished_usd, steps: [(words, usd)], cut_usd, saved_usd, days}
+    cut_usd: answers that ran into the length limit and had to be asked for again. saved_usd: what text the models had
+    already read would have cost at the full price."""
+    from triumvirate.pricing import PriceBook
+    now = (now or datetime.now()).replace(tzinfo=None)
+    table = builder_settings(home).get("pricing") or {}
+    status = {r["run_id"]: r["status"] for r in recent}
+    steps: dict[str, float] = {}
+    by_run: dict[str, float] = {}
+    books: dict[date, PriceBook] = {}
+    total = cut = saved = 0.0
+    for row in _usage_rows(home):
+        try:
+            ts = datetime.fromisoformat(str(row.get("ts"))).replace(tzinfo=None)
+            cost = float(row.get("cost_usd") or 0.0)
+            cached = float(row.get("cached_input_tokens") or 0)
+        except (TypeError, ValueError):
+            continue
+        if not now - timedelta(days=days) <= ts <= now + timedelta(days=1):
+            continue
+        total += cost
+        rid, step = str(row.get("run_id")), STEPS.get(str(row.get("stage")), "Other")
+        by_run[rid] = by_run.get(rid, 0.0) + cost
+        steps[step] = steps.get(step, 0.0) + cost
+        if row.get("truncated"):
+            cut += cost
+        if cached and cost:                                       # calls on the owner's own plan cost nothing, so save nothing
+            try:
+                price = books.setdefault(ts.date(), PriceBook(table, ts.date())).price(str(row.get("model")))
+                saved += cached * max(0.0, price.input - price.cached_input) / 1_000_000
+            except (KeyError, TypeError, ValueError, AttributeError):
+                pass
+    good = {r: v for r, v in by_run.items() if status.get(r) in ("done", "released")}
+    bad = {r: v for r, v in by_run.items() if status.get(r) in ("escalated", "interrupted", "error", "cancelled")}
+    return {"days": days, "total": total, "finished": len(good), "finished_usd": sum(good.values()), "unfinished": len(bad), "unfinished_usd": sum(bad.values()),
+            "steps": sorted(((k, v) for k, v in steps.items() if v > 0), key=lambda x: -x[1]), "cut_usd": cut, "saved_usd": saved}
+
+
+def worth_words(w: dict) -> str:
+    """One or two sentences: what a finished version cost, and what went into builds that are not finished."""
+    if not w or not w["total"]:
+        return ""
+    out = []
+    if w["finished"]:
+        n = w["finished"]
+        out.append(f"{n} finished version{'' if n == 1 else 's'} for ${w['finished_usd']:.2f}" + (f", about ${w['finished_usd'] / n:.2f} each." if n > 1 else "."))
+    if w["unfinished"]:
+        n = w["unfinished"]
+        out.append(f"${w['unfinished_usd']:.2f} went into {'a build that is' if n == 1 else f'{n} builds that are'} not finished.")
+    rest = w["total"] - w["finished_usd"] - w["unfinished_usd"]
+    if rest >= 0.01:
+        out.append(f"${rest:.2f} went into conversations and builds that are still running or no longer kept.")
+    return " ".join(out)
 
 
 def weekly_spend(home: Path, *, now: datetime | None = None) -> dict:
@@ -110,12 +185,16 @@ def discord_text(home: Path, runs_dir: Path, *, now: datetime | None = None) -> 
     for model, spent, cap in week["models"]:
         if spent or cap:
             lines.append(f"  {model}: ${spent:.2f}" + (f" of ${cap:.2f} weekly cap" if cap is not None else ""))
-    recent = runs(runs_dir, home, 8)
+    every = runs(runs_dir, home, 60)
+    recent = every[:8]
+    bought = worth_words(worth(home, every, now=now))
+    if bought:
+        lines.append(f"Last {WORTH_DAYS} days: {bought}")
     if not recent:
         lines.append("No builds recorded yet.")
     for r in recent:
         cost = f" ${r['cost']:.2f}" if r["cost"] is not None else ""
-        lines.append(f"{r['run_id']}: {r['agent']} {r['version']} - {r['status']}" + (f" at {r['stage']}" if r["status"] != "released" and r["stage"] else "") + cost
+        lines.append(f"{r['run_id']}: {r['agent']} {r['version']} - {r['status']}" + (f" at {r['stage']}" if r["status"] not in ("released", "done") and r["stage"] else "") + cost
                      + (f" (needs you: {r['escalation'][:80]})" if r["escalation"] else ""))
     lines.append(f"Lessons learned so far: {len(lessons(home))}. To plan a new agent with the three models, double-click open_builder.bat in my folder.")
     return "\n".join(lines)[:1900]

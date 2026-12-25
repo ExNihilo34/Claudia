@@ -151,10 +151,15 @@ def _run(root: Path, home: Path, now: datetime, rid: str, name: str, version: st
         _w(folder / "docs" / "ESCALATION.md", f"# Needs you: {name} {version}\n\n## Why it stopped\n\n{esc.get('reason', '')}\n\n"
            f"## Recommended next step\n\n{esc.get('recommendation', '')}\n")
     with (home / "memory" / "usage.jsonl").open("a", encoding="utf-8") as fh, (folder / "ledger.jsonl").open("a", encoding="utf-8") as own:
-        for i, (model, share) in enumerate((("claude-opus-5-5", .7), ("claude-sonnet-5-5", .3))):
+        done = stages[:upto] or stages[:1]
+        parts = [("claude-opus-5-5", s, r, w) for s, r, w in (("contract", "spec_writer", .16), ("build", "builder", .42), ("final_review", "final_reviewer", .12)) if s in done]
+        parts += [("claude-sonnet-5-5", s, r, w) for s, r, w in (("review", "reviewer", .13), ("remediate", "remediator", .11), ("verify", "debugger", .06)) if s in done]
+        whole = {m: sum(p[3] for p in parts if p[0] == m) for m in ("claude-opus-5-5", "claude-sonnet-5-5")}
+        for i, (model, step, role, weight) in enumerate(parts):
+            share = (.7 if "opus" in model else .3) * weight / whole[model]
             when = (created + timedelta(minutes=5 + i)).replace(tzinfo=None).isoformat(timespec="seconds")
-            call = {"role": "builder", "stage": "build", "model": model, "input_tokens": 52000, "cached_input_tokens": 31000,
-                    "output_tokens": 9000, "cost_usd": round(cost * share, 4)}
+            call = {"role": role, "stage": step, "model": model, "truncated": step == "verify", "input_tokens": 12000, "cached_input_tokens": 31000,
+                    "output_tokens": 3000, "cost_usd": round(cost * share, 4)}
             fh.write(json.dumps({"ts": when, "run_id": rid, "mock": False, **call}) + "\n")
             own.write(json.dumps({"ts": when, "run_id": rid, "provider": "anthropic", **call}) + "\n")
 
