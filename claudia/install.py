@@ -354,6 +354,7 @@ UPDATE_SUMMARIES = {
     "4.73.0": "a tour that walks through the new things one by one",
     "4.74.0": "older settings with their differences, put back in two clicks",
     "4.75.0": "the last 30 days on each agent's own page",
+    "4.76.0": "Settings says which saved values do not hold until Claudia was restarted",
 }
 
 

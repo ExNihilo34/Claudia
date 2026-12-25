@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 77: 4.76.0, a saved setting that does not hold yet is said (2026-12-24)
+
+**Seen**: "saved" sounded like "in force"; for a money limit that is lowered this matters. **Design.** Claudia notes what she started with;
+the window compares it with the files, so it is also right after a change by hand. **Improvement.** The old and the new value and the
+button that ends the difference, on one line. **Repair.** Settings that hold at once asked for a restart. **Checks (PASS).** 11 new tests;
+looked at in dark and in light at 130 %, before and after a restart.
+
 ## Run 76: 4.75.0, thirty days on the agent's own page (2026-12-24)
 
 **Seen**: the page of an agent ended at seven days; whether this week was usual could only be seen in History. **Design.** The same cells

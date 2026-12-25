@@ -1,4 +1,4 @@
-CLAUDIA 4.75.0 - USER GUIDE (plain language)
+CLAUDIA 4.76.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -89,6 +89,11 @@ THE SMALL WINDOW (new in 4.58.0)
   Ctrl+M, or "Small window" on the Fleet page: every agent at a glance, on top of whatever you work in. "As a strip" lays it
   along the edge of a wide screen. Drag it anywhere; it stays there and is back the next time. A click on an agent opens it.
   Type a question into it and press Enter: the answer comes up right there (new in 4.64.0). Esc clears it.
+
+SAVED, BUT NOT IN FORCE YET (new in 4.76.0)
+  Claudia reads most settings only when she starts. If you save a new limit while she runs, Settings says what she still uses, for
+  example "One build: $8.00, not $5.00", with "Restart Claudia" beside it, until that was done. Quiet hours, the weekly message and
+  "Build cosmetic changes without asking" hold at once.
 
 THIRTY DAYS OF ONE AGENT (new in 4.75.0)
   Fleet, one agent: "30 days" beside "Last 7 days" shows one cell for each day of the last month. Click a day, or walk with the arrow

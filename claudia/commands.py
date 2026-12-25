@@ -91,6 +91,7 @@ class Context:
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(timezone.utc))
     background: Callable[[Callable[[], None], str], None] | None = None
     leave: Callable[[], None] | None = None          # set while the bot runs: end, and be started again (claudia/one.py)
+    trial: Callable[[Path], str] | None = None       # instead of one.trial, where nothing really starts again (the demo)
 
     @classmethod
     def create(cls, settings: Any = None) -> "Context":
@@ -490,9 +491,10 @@ def _restart_herself(ctx: Context) -> str:
     if ctx.limits.deploys_in_progress():
         raise ValueError(f"I am switching {', '.join(ctx.limits.deploys_in_progress())} right now. Ask me again when that is done")
     home = Path(ctx.settings.base_dir)
-    if ctx.leave is None or not one.can_return(home):
+    trial = getattr(ctx, "trial", None)
+    if ctx.leave is None or not (trial or one.can_return(home)):
         raise ValueError("nobody would start me again from here. Close me and open start_claudia.bat")
-    wrong = one.trial(home)
+    wrong = (trial or one.trial)(home)
     if wrong:
         raise ValueError(f"I stay, because the new start would fail: {wrong}")
     restarts.begin(ctx, ctx.limits.self_name, home)

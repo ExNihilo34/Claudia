@@ -7,7 +7,7 @@ from typing import Any
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QLineEdit, QSpinBox, QWidget
 
-from claudia import limits
+from claudia import inuse, limits
 
 from ..core import Snapshot, local
 from ..phone_view import PhonePane
@@ -289,8 +289,7 @@ class SettingsPage(Page):
             return
         self.load()
         self.app.toast("The older settings are back." + (f" The damaged file is now {aside.name}." if aside else ""), "good")
-        if self.app.snap.claudia.ready:
-            self.restart.show_text("Claudia uses these settings after a restart.", "warn")
+        self._not_yet(True)
         self.app.refresh()
 
     def changes(self) -> dict[str, Any]:
@@ -337,7 +336,7 @@ class SettingsPage(Page):
         if f.kind == "choice":
             return next((words for v, words in f.choices if v == value), str(value) or "blank")
         if f.kind in ("int", "float"):
-            return f"${value:,.2f}" if f.unit == "$" else f"{value:g}"
+            return f"${value:,.2f}" if f.unit == "$" else f"{value:,g}"
         return (f"{str(value)[:38]}…" if len(str(value)) > 39 else str(value)) or "blank"
 
     def _told(self, ch: dict[str, Any]) -> str:
@@ -437,15 +436,36 @@ class SettingsPage(Page):
             self.app.say(str(exc))
             return False
         self.load()
-        self.app.toast(f"Saved {len(ch)} change{'s' if len(ch) != 1 else ''}. The old settings are in the backups folder.", "good")
-        if self.app.snap.claudia.ready:
-            self.restart.show_text("Claudia uses the new settings after a restart.", "warn")
+        at_once = all(w in inuse.AT_ONCE for w in ch) and self.app.snap.claudia.ready
+        self.app.toast(f"Saved {len(ch)} change{'s' if len(ch) != 1 else ''}. " + ("Claudia uses it at once." if at_once and len(ch) == 1 else "Claudia uses them at once." if at_once else
+                       "The old settings are in the backups folder."), "good")
+        self._not_yet(not at_once)
         self.app.refresh()
         return True
 
+    def _not_yet(self, changed: bool = False) -> None:
+        """What Claudia still does the old way, because she reads her settings only when she starts."""
+        if not self.app.snap.claudia.ready:
+            self.restart.show_text("")                   # she reads them when she starts
+            return
+        try:
+            got = self.files.not_yet()
+        except SettingsError:
+            got = ([], False)                            # the page says already that the file is damaged
+        if got is None:                                  # an older Claudia, who does not say what she started with
+            if changed:
+                self.restart.show_text("Claudia uses the new settings after a restart.", "warn")
+            return
+        diff, env = got
+        told = [f"{FIELDS[w].label}: {self._words(FIELDS[w], old)}, not {self._words(FIELDS[w], new)}" for w, old, new in diff]
+        words = "Claudia still works with the old settings until she is restarted. " + ". ".join(told[:4]) + (f". And {len(told) - 4} more" if len(told) > 4 else "") + "." if told else ""
+        if env:
+            words += (" Also" if words else "Claudia still works with the old settings until she is restarted:") + " what was changed in the .env file (keys, Discord, who writes her words, rehearsal)."
+        self.restart.show_text(words, "warn")
+
     # ------------------------------------------------------------------ page
     def show_snapshot(self, s: Snapshot) -> None:
-        pass
+        self._not_yet()
 
     def opened(self) -> None:
         if not self.changes():

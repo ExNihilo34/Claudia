@@ -384,6 +384,9 @@ def run_bot(ctx: Context) -> int:
     except Exception:  # noqa: BLE001
         log.exception("Claudia's own heartbeat did not start")
 
+    from . import inuse
+    inuse.write(home_dir, ctx.settings, ctx.guard)
+
     # 3.1.0: the app inbox. Its own thread, so the app's buttons work even while Discord is unreachable.
     try:
         _inbox.start(ctx, home_dir)

@@ -101,6 +101,7 @@ with private details removed. A public edition is named after the private versio
 | 4.73.0-public.1 | 2026-12-24 | A tour through the window after a big update, one thing after the other on the page where it lives. | 4 new: from the first to the last with the keyboard, back and a new look in the middle, begun from the list, an answer for a page drawn anew. |
 | 4.74.0-public.1 | 2026-12-24 | Older settings with their differences in words, put into the form to be read before they are saved. | 5 new: newest first without keys, same ones once, from the list into the form and only then into the file, nothing older, the demo calls no model. |
 | 4.75.0-public.1 | 2026-12-24 | The last 30 days on each agent's own page, and one click to the month of all of them. | 5 new: seven days to thirty and back, a day in words, late answers, an agent on another computer, from one agent to all. |
+| 4.76.0-public.1 | 2026-12-24 | Settings says which saved values Claudia does not use yet, until she was restarted. | 11 new: what is written and what never is, another Claudia's note, damaged notes, the .env file, the change named until the restart, settings that hold at once, an older Claudia, one that does not run. |
 
 ## Next candidates (best first; re-ranked every week)
 

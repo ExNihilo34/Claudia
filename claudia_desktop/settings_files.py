@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from claudia import files, week
+from claudia import files, inuse, week
 from claudia.settings_edit import _replace_in_section
 
 
@@ -179,6 +179,17 @@ class SettingsFiles:
                     value = min(holder.get(name, 10000.0), holder["monthly_topup_allowance"])      # the one in force
                 out[where] = str(value) if f.kind == "choice" else value
         return out
+
+    def not_yet(self) -> tuple[list[tuple[str, Any, Any]], bool] | None:
+        """What the running Claudia does not use yet, because she reads her settings when she starts: (field, what she uses, what
+        the file says), and whether .env was changed since. None when it is not known what she started with."""
+        used = inuse.read(self.home)
+        if used is None:
+            return None
+        now = self.values()
+        old = self._values(used.toml, {})
+        return ([(w, old[w], now[w]) for w, f in FIELDS.items() if not f.env and w not in inuse.AT_ONCE and old[w] != now[w]],
+                inuse.env_changed(self.home, used))
 
     def older(self, most: int = 20) -> list[Older]:
         """The copies made before each change, newest first; one that cannot be read or is the same as the one after it is left out."""

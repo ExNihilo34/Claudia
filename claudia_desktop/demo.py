@@ -409,7 +409,9 @@ class Engine:
         self.listening = True                 # tests switch this off to play "Claudia is not running"
         self.threads: list[threading.Thread] = []
         self.ctx = self._context()
-        from claudia import phone
+        from claudia import inuse, phone, restarts
+        self.ctx.trial, self.ctx.leave = lambda _home: "", lambda: restarts.resume(self.ctx)       # her own restart is acted out too
+        inuse.write(self.home, self.ctx.settings, pid=4242)
         self.phone = phone.Link(self.ctx, self.home, address=lambda: "127.0.0.1", inside=lambda ip: ip.startswith("127."), port=phone_port)
 
     def _context(self):
@@ -446,6 +448,10 @@ class Engine:
         if self.stop_event.wait(2 * self.step_s):
             return
         self.back[name] = 5000 + int(time.time()) % 60000
+        if name == "Claudia":
+            from claudia import inuse
+            from claudia.config import load_settings
+            inuse.write(self.home, load_settings(self.home), pid=self.back[name])
         watch()
 
     def _walk(self, pid: str, steps) -> None:

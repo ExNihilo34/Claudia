@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.76.0-public.1 | 2026-12-24 | A saved setting that does not hold yet is said. Package version: 4.76.0.
+  - Claudia reads most of her settings only when she starts. A limit that was changed stood in the file while she still used the old one,
+    and nothing said so once the page was closed. Now Settings says it until she was restarted: "One build: $8.00, not $5.00".
+  - Quiet hours, the weekly message and "Build cosmetic changes without asking" hold at once; they no longer ask for a restart.
+  - She writes down what she started with (logs/in_use.json): limits and times, never a key and nothing else from .env.
+  - In the demo "Restart Claudia" is acted out too, instead of being refused.
+  - claudia/inuse.py, claudia/bot.py, claudia/commands.py, claudia_desktop/settings_files.py, claudia_desktop/pages/settings.py,
+    claudia_desktop/demo.py.
+
 - v4.75.0-public.1 | 2026-12-24 | Thirty days on the agent's own page. Package version: 4.75.0.
   - Fleet, one agent: "30 days" beside "Last 7 days" shows a cell for each day of the month; a click or the arrow keys say what that
     day was like. The choice stays until it is changed back, for every agent.
