@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.33.0-public.1 | 2026-12-24 | After an update, Claudia tells you what changed, in plain words. Package version: 4.33.0.
+  - The first time the window opens after a new version, a line says which version she is on and what is new about it.
+    "What's new" opens every change since the version you last saw, newest first, with the technical detail left out.
+  - "Not now" hides it until next time; reading it once is enough, it does not ask again for the same version.
+  - A brand new installation says nothing here: there is no older version of hers to compare with yet.
+  - claudia/whatsnew.py, tests/unit/test_v4330_whatsnew.py, tests/desktop/test_whats_new.py.
+
 - v4.32.0-public.1 | 2026-12-24 | Settings has a search box now. Package version: 4.32.0.
   - Type a word, or press Ctrl+F, and only the settings about it stay on the page. Money limits, Discord, quiet hours, the
     look of the window and every other field are searched by their own words, not just their title.

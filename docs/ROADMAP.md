@@ -58,6 +58,7 @@ with private details removed. A public edition is named after the private versio
 | 4.30.0-public.1 | 2026-12-24 | Hovering any step of a build says, in one sentence, what that step is for. | 3 new tests: every stage has its own words, hovering shows the right words and whether it is done, now or still to come, for the first, middle and last step. |
 | 4.31.0-public.1 | 2026-12-24 | The window builds only what is needed first, so it opens in about a third of the time. | 5 new tests: which pages exist at first, a page is built once and kept, the Go to list names every page without building it, closing only checks the pages that were opened, changing the look still works. |
 | 4.32.0-public.1 | 2026-12-24 | Settings can be searched, so a long page is quick to find your way in. | 6 new tests: typing hides what does not match, a word that matches nothing says so, clearing it shows everything again, Ctrl+F moves the cursor there, money and Discord fields are found by their own words, opening a named setting clears a stale search. |
+| 4.33.0-public.1 | 2026-12-24 | After an update, the window says in plain words what changed since you last looked. | 6 for reading the changelog (order, the technical list left out, wrapped lines, only newer versions, a missing file), 5 for the window (nothing on a first start, a banner after an update, nothing once caught up, opening it marks it seen, "not now" does not). |
 
 ## Next candidates (best first; re-ranked every week)
 

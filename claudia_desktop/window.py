@@ -211,6 +211,11 @@ class Window(QMainWindow):
         self._stay_alive()
         self.current = page if page in {p.key for p in PAGES} else "fleet"
         self._build()
+        seen_version = self.ui.get("version_seen")
+        self.pages["fleet"].show_version(seen_version)
+        if seen_version is None:
+            self.ui["version_seen"] = __version__
+            self._remember()
         self._place()
         self._keys()
         self.go(self.current)
@@ -553,6 +558,7 @@ class Window(QMainWindow):
         shiboken6.delete(old)                         # now, so the new look is not first applied to every old part
         theme.apply(QApplication.instance(), self.ui.get("theme", "system"), self.ui.get("size", 100), self.ui.get("motion", True))
         self._build()
+        self.pages["fleet"].show_version(self.ui.get("version_seen"))
         nb, ns = self.pages["builder"], self.pages["settings"]
         if manager is not None:
             nb.manager, nb.service = manager, service

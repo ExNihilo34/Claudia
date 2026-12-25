@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from claudia import firststeps, outages, uptime
+from claudia import __version__, firststeps, outages, uptime, whatsnew
 
 from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line
 from ..theme import T
@@ -65,6 +65,10 @@ class FleetPage(Page):
         self.stop = button("Emergency stop", self.stop_all, "stop", "Stops Zapp and Meowth at once. Sells nothing.  Ctrl+Shift+S")
         self.head.addWidget(self.stop, 0, Qt.AlignmentFlag.AlignTop)
 
+        self.updated = Banner("", "accent", "What's new", self.show_whats_new)
+        self.not_now = button("Not now", lambda: self.updated.hide(), "quiet")
+        self.updated.layout().addWidget(self.not_now)
+        self.lay.addWidget(self.updated)
         self.news = Banner("", "info", "Show me", self.show_news)
         self.got_it = button("Got it", self._got_it, "quiet", "Start counting from now")
         self.news.layout().addWidget(self.got_it)
@@ -147,6 +151,18 @@ class FleetPage(Page):
             self.needs.setMaximumHeight(one * max(1, min(7, int(self.height() * 0.42 / one))) + 2)
 
     # ------------------------------------------------------------------ drawing
+    def show_version(self, seen: str | None) -> None:
+        """Called once, when the window opens, with the version the owner last saw (None the very first time)."""
+        if seen is None:
+            self.updated.hide()
+            return
+        path = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
+        fresh = whatsnew.since(path, seen)
+        if fresh:
+            self.updated.show_text(f"Claudia is now {__version__}. {fresh[0].title}")
+        else:
+            self.updated.hide()
+
     def show_snapshot(self, s: Snapshot) -> None:
         away = [c for c in s.cards if c["state"] == "elsewhere"]
         running = sum(1 for c in s.cards if c["state"] == "running")
@@ -335,6 +351,27 @@ class FleetPage(Page):
     def _got_it(self) -> None:
         self.app.seen()
         self.show_snapshot(self.app.snap)
+
+    def show_whats_new(self) -> None:
+        path = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
+        entries = whatsnew.since(path, str(self.app.ui.get("version_seen") or "0.0.0"))
+        s = Sheet(self, "What's new", "" if entries else "Nothing yet.", "Got it", cancel="Close")
+        body = QWidget()
+        lay = column(body, 18, 2)
+        for e in entries[:20]:
+            lay.addWidget(label(f"{e.version_text}, {e.date}", "label"))
+            lay.addWidget(label(e.title, "head"))
+            for p in e.points:
+                row_ = label("• " + p, wrap=True)
+                row_.setContentsMargins(T.px(14), 0, 0, 0)
+                lay.addWidget(row_)
+        scroll = Scroll(body)
+        scroll.setMinimumHeight(min(T.px(460), T.px(90) * max(1, len(entries)) + 40))
+        s.body.addWidget(scroll)
+        s.exec()
+        self.app.ui["version_seen"] = __version__
+        self.app._remember()
+        self.updated.hide()
 
     def _choose(self, name: str) -> None:
         self.agent = name

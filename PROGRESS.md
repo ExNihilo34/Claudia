@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 34: 4.33.0, what changed, told to the owner (2026-12-25)
+
+**Improvement.** CHANGELOG.md is precise but written for whoever changes Claudia next. Now the window reads the same
+file and shows the owner only the plain sentences, for every version since the one they last used.
+**Design.** A thin banner on Fleet, "What's new" opens a scrollable list, one heading per version. **Checks (PASS).**
+tests/unit/test_v4330_whatsnew.py, tests/desktop/test_whats_new.py.
+
 ## Run 33: 4.32.0, a search box for Settings (2026-12-25)
 
 **Improvement.** Settings has grown to 29 fields across seven groups; finding one meant reading the whole page.
