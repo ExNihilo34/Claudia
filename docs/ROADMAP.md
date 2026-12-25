@@ -95,6 +95,7 @@ with private details removed. A public edition is named after the private versio
 | 4.67.0-public.1 | 2026-12-24 | One click packs every agent whose running version has no good backup; the page names them. | 8 new: only what is missing, older or damaged ones do not count, one that fails, a nearly full disk, a rehearsal, agents elsewhere, the button in the window. |
 | 4.68.0-public.1 | 2026-12-24 | Settings say what each changed value was, with one click back, and warn when a money limit goes up. | 4 new: one change with both values and back alone, money first among many, keys never shown, the question before leaving. |
 | 4.69.0-public.1 | 2026-12-24 | One page about her own trouble, to give to Claude; an unexpected error in the window is said, with the way to that page. | 8 new: an old error in full, a repeated one once, deep ones cut, her own page, damaged settings, said once in ten minutes, the page while she is away. |
+| 4.70.0-public.1 | 2026-12-24 | Each build shows step by step what it cost, how long it took and what came out, in plain words. | 6 new: the order of the work, repeated steps, a build that stood still, damaged records, what came out, no empty chart. |
 
 ## Next candidates (best first; re-ranked every week)
 

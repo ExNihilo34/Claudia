@@ -7,6 +7,7 @@ and keeps its settings, weekly spend ledger and lessons in Claudia's home folder
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from statistics import median
@@ -224,6 +225,58 @@ def _minutes(st: dict) -> float | None:
     start, ends = parse_ts(st.get("created")), [e for e in ends if e]
     took = (max(ends) - start).total_seconds() / 60 if start and ends else 0
     return took if took > 0 else None
+
+
+ORDER = ("conversation", "contract", "build", "review", "remediate", "verify", "oracle", "final_review", "release")
+WAITED = 180.0                   # minutes: a step that "took" longer was a build that stood still and waited for the owner
+
+
+def _exact(minutes: float | None) -> str:
+    if minutes is None or not 0 <= minutes <= WAITED:
+        return ""
+    m = round(minutes)
+    return "under 1 min" if m < 1 else f"{m} min" if m < 60 else " ".join(x for x in (f"{m // 60} h", f"{m % 60} min" if m % 60 else "") if x)
+
+
+def course(st: dict, by_stage: dict[str, float]) -> list[tuple[str, float, str]]:
+    """One build step by step, in the order of the work: (what was done, usd, "$0.80, 6 min, 2 times"). Only steps it got to."""
+    took: dict[str, float] = {}
+    times: dict[str, int] = {}
+    last = parse_ts(st.get("created"))
+    history = st.get("history") if isinstance(st.get("history"), list) else []
+    for h in history:
+        end = parse_ts(h.get("ended")) if isinstance(h, dict) else None
+        if end is None:
+            continue
+        step = str(h.get("stage"))
+        times[step] = times.get(step, 0) + 1
+        if last is not None:
+            took[step] = took.get(step, 0.0) + (end - last).total_seconds() / 60
+        last = end
+    rows: dict[str, list] = {}
+    for step in sorted({*times, *by_stage}, key=lambda s: ORDER.index(s) if s in ORDER else len(ORDER)):
+        cost, n = by_stage.get(step, 0.0), times.get(step, 0)
+        row = rows.setdefault(STEPS.get(step, "Other"), [0.0, None, 0, False])         # two names of the builder can be one step in words
+        row[3] = row[3] or step in by_stage
+        row[0] += cost if math.isfinite(cost) else 0.0
+        row[1] = (row[1] or 0.0) + took[step] if step in took else row[1]
+        row[2] = max(row[2], n)
+    return [(name, usd, ", ".join(x for x in (f"${usd:,.2f}" if asked else "no AI", _exact(minutes), f"{n} times" if n > 1 else "") if x))
+            for name, (usd, minutes, n, asked) in rows.items()]
+
+
+def outcome(st: dict) -> str:
+    """What came out of the checks of one build, in a sentence or two; "" when they were not run yet."""
+    c = _checked(st)
+    if not c:
+        return ""
+    parts = [f"{c[k]} {k}" for k in ("serious", "small") if c[k]]
+    out = [f"The second model found {' and '.join(parts)} problem{'' if c['serious'] + c['small'] == 1 else 's'}." if parts else "The second model found nothing wrong."]
+    if c["first"] is not None:
+        out.append("The tests passed at the first try." if c["first"] else "The tests did not pass at the first try.")
+    if c["back"]:
+        out.append(f"The last look sent it back {'once' if c['back'] == 1 else str(c['back']) + ' times'}.")
+    return " ".join(out)
 
 
 def usual(recent: list[dict], agent: str = "", most: int = 10) -> dict:

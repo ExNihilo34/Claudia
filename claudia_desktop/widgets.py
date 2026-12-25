@@ -1716,15 +1716,18 @@ class BeforeAfter(KeyWalk, QWidget):
 class Shares(QWidget):
     """Parts of a whole, largest first: the name, a bar, the amount and its share."""
 
-    def __init__(self, name: str, amount: Callable[[float], str] = "${:,.2f}".format):
+    def __init__(self, name: str, amount: Callable[[float], str] = "${:,.2f}".format, lined: bool = False):
         super().__init__()
-        self.name, self.amount = name, amount
+        self.name, self.amount, self.lined = name, amount, lined         # lined: the words begin under each other
         self.rows: list[tuple[str, float]] = []
+        self.said: list[str] = []
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
-    def set(self, rows: list[tuple[str, float]]) -> None:
+    def set(self, rows: list[tuple[str, float]], said: list[str] | None = None) -> None:
+        """said: words of its own for the end of each line, in place of the amount and its share."""
         self.rows = rows
-        self.setAccessibleName(f"{self.name}. " + ", ".join(f"{a} {self._words(v)}" for a, v in rows))
+        self.said = said or [self._words(v) for _, v in rows]
+        self.setAccessibleName(f"{self.name}. " + "; ".join(f"{a}: {b}" for (a, _), b in zip(rows, self.said)))
         self.updateGeometry()
         self.update()
 
@@ -1749,7 +1752,7 @@ class Shares(QWidget):
         fm = QFontMetrics(f)
         p.setFont(f)
         gap, high = T.px(12), T.px(10)
-        right = max(fm.horizontalAdvance(self._words(v)) for _, v in self.rows)
+        right = max(fm.horizontalAdvance(x) for x in self.said)
         left = min(max(fm.horizontalAdvance(a) for a, _ in self.rows) + 2, int((self.width() - right) * .6))
         room = max(T.px(20), self.width() - left - right - 2 * gap)
         peak = max(v for _, v in self.rows) or 1
@@ -1759,9 +1762,10 @@ class Shares(QWidget):
             p.drawText(QPointF(0, y + fm.ascent()), fm.elidedText(name, Qt.TextElideMode.ElideRight, left))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(T.colour("accent"))
-            p.drawRoundedRect(QRectF(left + gap, y + (fm.height() - high) / 2, max(T.px(3), room * v / peak), high), T.px(3), T.px(3))
+            if v > 0:
+                p.drawRoundedRect(QRectF(left + gap, y + (fm.height() - high) / 2, max(T.px(3), room * v / peak), high), T.px(3), T.px(3))
             p.setPen(T.colour("muted"))
-            p.drawText(QPointF(self.width() - fm.horizontalAdvance(self._words(v)), y + fm.ascent()), self._words(v))
+            p.drawText(QPointF(self.width() - right if self.lined else self.width() - fm.horizontalAdvance(self.said[i]), y + fm.ascent()), self.said[i])
         p.end()
 
 

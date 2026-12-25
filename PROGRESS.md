@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 71: 4.70.0, where a build's money and time went (2026-12-24)
+
+**Seen** at a finished build: "contract $0.30, build $0.80, final review $0.23, review $0.25" on one line. **Design.** The steps as bars in
+the order of the work, the words the Spending page uses, one sentence for the outcome. **Improvement.** The dearest and the slowest step
+are seen at a glance. **Checks (PASS).** 6 new tests and all that open the Builder; looked at in dark and in light at 130 %.
+
 ## Run 70: 4.69.0, when something is wrong with Claudia herself (2026-12-24)
 
 **Seen**: a help file existed for each agent, but hers said nothing about the computer or her settings, and an error in the window went

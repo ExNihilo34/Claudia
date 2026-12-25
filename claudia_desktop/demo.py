@@ -150,7 +150,7 @@ def _run(root: Path, home: Path, now: datetime, rid: str, name: str, version: st
     _j(folder / "state.json", {
         "run_id": rid, "spec": spec, "status": status, "stage": stage, "created": created.replace(tzinfo=None).isoformat(timespec="seconds"),
         "mock": False, "run_cap": 8.0, "estimate": {"expected": round(cost * 0.9, 2), "low": round(cost * 0.6, 2), "high": round(cost * 1.6, 2)},
-        "history": [{"stage": s, "ended": (created + timedelta(minutes=6 * (i + 1))).replace(tzinfo=None).isoformat(timespec="seconds"),
+        "history": [{"stage": s, "ended": (created + timedelta(minutes=(4, 19, 24, 31, 37, 41, 42)[i])).replace(tzinfo=None).isoformat(timespec="seconds"),
                      "next": (stages + ["done"])[i + 1], "cost_so_far": round(cost * (i + 1) / max(1, upto), 2)} for i, s in enumerate(stages[:upto])],
         "metrics": {"review_findings": dict(zip(("blocker", "major", "minor"), found)), "first_pass_ok": found[1] == 0, "final_review_rounds": 0} if found else {},
         "provider_mode": "anthropic_only", **extra})

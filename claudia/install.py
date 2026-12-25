@@ -348,6 +348,7 @@ UPDATE_SUMMARIES = {
     "4.67.0": "one click packs every agent whose running version has no good backup",
     "4.68.0": "Settings say what each changed value was, with one click back to it",
     "4.69.0": "a help file about Claudia herself, and the window says when it trips over something",
+    "4.70.0": "each build shows step by step what it cost and how long it took",
 }
 
 

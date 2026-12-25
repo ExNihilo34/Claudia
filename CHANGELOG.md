@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.70.0-public.1 | 2026-12-24 | Where a build's money and time went. Package version: 4.70.0.
+  - Builder, "Builds": every build shows its steps in the order of the work and in plain words, with a bar and the amount for each,
+    how long it took and how often it was done. Until now that was one line of the builder's own names and numbers.
+  - Under them stands what the second model found and whether the tests passed at the first try.
+  - A step that stood still because the build waited for you says no time, instead of a false one.
+  - claudia/builds.py, claudia_desktop/widgets.py, claudia_desktop/pages/builder.py.
+
 - v4.69.0-public.1 | 2026-12-24 | Help when something is wrong with Claudia herself. Package version: 4.69.0.
   - Tools, "Help file about her": her errors, how she is set up, this computer and the state of the agents on one page, to paste
     into a chat with Claude. Keys are only named as there or not there. It also works while she is not running.

@@ -10,9 +10,11 @@ from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (QBoxLayout, QCheckBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLineEdit, QMenu, QPlainTextEdit, QStackedWidget, QTabBar,
                                QVBoxLayout, QWidget)
 
+from claudia import builds
+
 from ..core import MODE_WORDS, RUN_TONE, RUN_WORDS, Snapshot, local, money
 from ..theme import T
-from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Meter, Pane, RowList, Scroll, Sheet, Status, Steps, ask_choice, button, clear, column,
+from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Meter, Pane, RowList, Scroll, Shares, Sheet, Status, Steps, ask_choice, button, clear, column,
                        confirm, label, row, stacked)
 from . import Page
 from .ask import Bubble
@@ -704,6 +706,11 @@ class BuilderPage(Page):
         self.run_open = button("Open the new version", lambda: self.app.open_path(self._run_release))
         self.run_dir = button("Open the build folder", lambda: self.app.open_path(self._run_folder))
         lay.addLayout(row(self.run_go, self.run_open, self.run_dir, None))
+        self.run_course_head = label("Step by step", "head")
+        self.run_course = Shares("Step by step", lined=True)
+        self.run_found = label("", "muted", select=True)
+        for x in (self.run_course_head, self.run_course, self.run_found):
+            lay.addWidget(x)
         self.run_facts = Facts()
         lay.addWidget(self.run_facts)
         lay.addWidget(label("What it wrote", "head"))
@@ -760,8 +767,13 @@ class BuilderPage(Page):
             est = st.get("estimate") or {}
             self.run_facts.show_pairs([("Estimated", f"{money(est.get('expected'))}, from {money(est.get('low'))} to {money(est.get('high'))}" if est.get("expected") else ""),
                                        ("Improves", str(st.get("base_source") or "")), ("Model calls", str(r["calls"] or "")),
-                                       ("Per step", ", ".join(f"{k.replace('_', ' ')} {money(v)}" for k, v in r["by_stage"].items())),
                                        ("Per model", ", ".join(f"{k} {money(v)}" for k, v in r["by_model"].items())), ("Number", rid)])
+            steps = builds.course(st, r["by_stage"])
+            self.run_course.set([(name, usd) for name, usd, _ in steps], [said for _, _, said in steps])
+            self.run_course_head.setVisible(bool(steps))
+            self.run_course.setVisible(bool(steps))
+            self.run_found.setText(builds.outcome(st))
+            self.run_found.setVisible(bool(self.run_found.text()))
             clear(self.run_docs)
             for name in r["docs"]:
                 words = re.sub(r"[_-]+", " ", Path(name).stem).capitalize()
