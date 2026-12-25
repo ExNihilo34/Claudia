@@ -265,7 +265,7 @@ def can_start() -> int:
     """What run_bot needs before it can do anything (`bot --check`). Raises, with the reason, when something is missing."""
     import discord  # noqa: F401
 
-    from . import discord_io, heartbeat, inbox, link, meeting, quiet, recover, restarts  # noqa: F401
+    from . import discord_io, heartbeat, inbox, link, meeting, phone, quiet, recover, restarts  # noqa: F401
     if not os.environ.get("DISCORD_BOT_TOKEN", "").strip():
         raise SystemExit(NO_TOKEN)
     return 0
@@ -367,7 +367,11 @@ def run_bot(ctx: Context) -> int:
         _inbox.start(ctx, home_dir)
     except Exception:  # noqa: BLE001
         log.exception("the app inbox did not start")
-    from . import restarts
+    from . import phone, restarts
+    try:                                     # 4.46.0: the app on the iPhone; does nothing until the owner switches it on
+        phone.Link(ctx, home_dir).run()
+    except Exception:  # noqa: BLE001
+        log.exception("the line to the iPhone did not start")
     try:
         restarts.resume(ctx)
     except Exception:  # noqa: BLE001

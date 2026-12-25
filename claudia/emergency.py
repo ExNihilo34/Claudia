@@ -160,6 +160,12 @@ class Follow:
         return self.state in (STOPPED, AGAIN)
 
 
+def title(name: str, state: str) -> str:
+    """What stands above the words of `follow`."""
+    return {WAITING: f"{name} is stopping", STOPPED: f"{name} has stopped" if name != "Meowth" else "Meowth is halted",
+            IGNORED: f"{name} has NOT stopped", UNKNOWN: f"{name}: look yourself", AGAIN: f"{name} runs again"}.get(state, name)
+
+
 def supervisor(home: Path) -> dict:
     """What Zapp's supervisor last wrote about itself (data/supervisor.json), with its two times as datetimes. A file that is
     there but cannot be read says "unreadable": that is not the same as a supervisor that does not run."""

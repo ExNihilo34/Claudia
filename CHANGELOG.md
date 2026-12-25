@@ -1,5 +1,20 @@
 # Claudia changelog (code folder)
 
+- v4.46.0-public.1 | 2026-12-24 | Claudia's side of the new iPhone app. Package version: 4.46.0.
+  - New: "iPhone" on the Settings page. Switch it on, choose "Connect an iPhone", and point the Claudia app at the QR code.
+    The phone then shows your agents, talks to Claudia, takes your decisions, restarts agents and can stop Zapp and Meowth.
+  - It is off until you switch it on. Claudia listens only on this computer's Tailscale address, so neither your home
+    network nor the internet can reach her this way, and nobody else gets so much as an answer.
+  - A code lets one phone in, once, within five minutes. After five wrong tries it is void. Claudia keeps only a fingerprint
+    of each phone's key. You see every phone with when it was last here, and a removed one is out at once.
+  - What a phone cannot do, on purpose: change settings, money limits or keys, add money to a build, switch on a new version
+    of Zapp or Meowth, or start or restart either of them. The emergency stop works, and waits for nothing else.
+  - A tap that has to be sent twice, because the first answer got lost, is done once.
+  - The phone uses the same limits and refusals as the window's buttons, and its requests stand in the same conversation.
+  - The app itself is made separately; docs/PHONE_API.md is the agreement between the two.
+  - claudia/phone.py, claudia/inbox.py, claudia/emergency.py, claudia/bot.py, claudia_desktop/phone_view.py,
+    claudia_desktop/qr.py, docs/PHONE_API.md, tests/unit/test_v4460_phone.py, tests/desktop/test_phone_pane.py.
+
 - v4.45.0-public.1 | 2026-12-24 | Only one Claudia at a time, and a restart that tells you whether the agent really came back. Package version: 4.45.0.
   - "Restart Claudia" used to start a second Claudia and leave the first one running. Two of them answer everything twice,
     and the second forgets the build the first is in the middle of. Now she first tries whether the new start would work,

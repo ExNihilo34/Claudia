@@ -324,6 +324,7 @@ UPDATE_SUMMARIES = {
     "4.43.0": "an emergency stop is only called done when that was really seen, and tells you to look yourself when it cannot tell",
     "4.44.0": "a request from the window can no longer run twice, or be called undelivered while it runs",
     "4.45.0": "only one Claudia runs at a time, she can restart herself, and a restart is followed until the agent is really back",
+    "4.46.0": "an iPhone pane in Settings: the Claudia app on the iPhone can see the agents, talk to her, decide and stop Zapp and Meowth, only over Tailscale and off until it is switched on",
 }
 
 

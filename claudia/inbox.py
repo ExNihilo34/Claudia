@@ -133,14 +133,14 @@ def said(home: Path, limit: int = 200) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------- the app's side
-def submit(home: Path, text: str, *, source: str = "app", now: datetime | None = None) -> str:
-    """Drop one request for the running Claudia. Returns its id."""
+def submit(home: Path, text: str, *, source: str = "app", now: datetime | None = None, tail: str | None = None) -> str:
+    """Drop one request for the running Claudia. Returns its id, which ends in `tail` if one is given."""
     text = (text or "").strip()
     if not text:
         raise ValueError("Nothing to send.")
     if len(text) > MAX_TEXT:
         raise ValueError(f"That is too long ({len(text)} characters; the limit is {MAX_TEXT}).")
-    rid = (now or _now()).strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8]
+    rid = (now or _now()).strftime("%Y%m%d-%H%M%S-") + (tail or uuid.uuid4().hex[:8])
     _write_json(inbox_dir(home) / f"{rid}.json",
                 {"id": rid, "text": text, "created_at": (now or _now()).isoformat(), "source": source})
     return rid
@@ -337,7 +337,7 @@ def process(ctx: Any, home: Path, *, now: datetime | None = None,
                 reply, ok = f"I could not answer that ({type(exc).__name__}); details are in logs/claudia.log.", False
         reply = str(reply or "(no reply)")
         record(home, "claudia", reply, via="app", kind="reply", req=rid, usd=usd, by=by, now=when)
-        _echo(ctx, f"From the Claudia app: {text}\n{reply}")
+        _echo(ctx, f"From the Claudia app{' on the iPhone' if data.get('source') == 'phone' else ''}: {text}\n{reply}")
         out.append(_finish(home, path, rid, text, reply, ok, when))
     if out:
         _prune(home)

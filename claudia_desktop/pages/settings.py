@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout, QLineEdit, QSpinBox, QWidget
 
 from ..core import Snapshot, local
+from ..phone_view import PhonePane
 from ..settings_files import FIELDS, GROUPS, Field, SettingsError, SettingsFiles
 from ..theme import NAMES, SIZES, T
 from ..widgets import Banner, DayBar, Pane, Scroll, Sheet, button, column, confirm, label, row, set_tone
@@ -99,6 +100,9 @@ class SettingsPage(Page):
                 p.lay.addLayout(line)
             lay.addWidget(p)
             self.groups[title] = p
+        self.phone = self.groups["iPhone"] = PhonePane(self.app)
+        lay.addWidget(self.phone)
+        self._field_rows.append((PhonePane.WORDS, self.phone, self.phone, self.phone))
         lay.addWidget(self._files_group())
         lay.addStretch(1)
         self.scroll = Scroll(inner)

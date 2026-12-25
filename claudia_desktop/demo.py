@@ -360,7 +360,7 @@ def build(root: Path, now: datetime | None = None) -> Path:
 class Engine:
     """Plays the running Claudia for the demo: heartbeats, the inbox and pretend builds, all in one folder."""
 
-    def __init__(self, home: Path, *, step_s: float = 2.5):
+    def __init__(self, home: Path, *, step_s: float = 2.5, phone_port: int = 0):
         home = Path(home)
         if not (home.parent / MARK).is_file():
             raise ValueError("the demo engine only runs on a demo folder")
@@ -371,6 +371,8 @@ class Engine:
         self.listening = True                 # tests switch this off to play "Claudia is not running"
         self.threads: list[threading.Thread] = []
         self.ctx = self._context()
+        from claudia import phone
+        self.phone = phone.Link(self.ctx, self.home, address=lambda: "127.0.0.1", inside=lambda ip: ip.startswith("127."), port=phone_port)
 
     def _context(self):
         from claudia import commands, config
@@ -441,6 +443,7 @@ class Engine:
         beat(self.root / "Scout" / "health.json", "0.3.0", 2.0)
         self._zapp_obeys()
         inbox.process(self.ctx, self.home, run_question=self._answer)
+        self.phone.look()
 
     def _zapp_obeys(self) -> None:
         """Zapp notices its stop switch, finishes its step and shuts down, and its supervisor writes that down."""
@@ -473,6 +476,7 @@ class Engine:
         self.stop_event.set()
         for t in self.threads:
             t.join(timeout=2)
+        self.phone.stop()
 
 
 def temporary() -> Path:

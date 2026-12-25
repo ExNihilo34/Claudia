@@ -1,4 +1,4 @@
-CLAUDIA 4.45.0 - USER GUIDE (plain language)
+CLAUDIA 4.46.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -80,6 +80,14 @@ SINCE YOU LAST LOOKED (new in 4.2.0)
   When something new needs you while the window is not in front, Windows shows a notification; click it to go there.
   Settings, This window: switch notifications off, or let Claudia's window keep watching from the tray (the small
   icons by the clock) after you close it. Right-click her mark there to open the window, stop Zapp and Meowth, or quit.
+
+YOUR IPHONE
+  Settings, "iPhone": switch it on and choose "Connect an iPhone". On the phone, switch Tailscale on, open the Claudia app and
+  point it at the QR code, or type the code next to it. A code works once, for five minutes.
+  The phone shows your agents, talks to Claudia, takes your decisions, restarts agents and can stop Zapp and Meowth. It cannot
+  change settings, money limits or keys, and cannot start or restart Zapp or Meowth.
+  It works while Claudia is running, and only for your own Tailscale devices. "Remove" shuts a lost phone out at once.
+  If Windows asks whether Python may be reached, allow it for private networks.
 
 BUILDING OR IMPROVING AN AGENT
   Builder page, "Plan a new agent" or "Improve an agent". You describe what you want,

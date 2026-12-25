@@ -2,6 +2,15 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 47: 4.46.0, the PC side of the iPhone app (2026-12-24)
+
+**Asked for** by the owner on 2026-12-24 (the app itself is made elsewhere; docs/PHONE_API.md is the contract, version 1).
+**Improvement.** claudia/phone.py answers a paired phone over Tailscale from the snapshot the window draws, and passes requests
+through the inbox, so there is one set of limits. **Design.** An iPhone pane in Settings and a sheet with a QR code drawn here
+(no new dependency; 213 lengths compared with another QR program, 209 of 213 read back by a camera library, the misses only at
+lengths never used). **Checks (PASS).** 45 tests over real HTTP, 5 of the pane; a pretend phone from pairing to the emergency
+stop; the pages looked at in dark 100 % and light 130 %. **UNTESTED.** A real iPhone, real Tailscale, the Windows firewall.
+
 ## Run 46: 4.45.0, only one Claudia, and a restart that is one (2026-12-24)
 
 **Defects.** "Restart Claudia" started a second one next to the first; nothing prevented two; "Restarted" was said without looking;

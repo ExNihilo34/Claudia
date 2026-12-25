@@ -77,8 +77,7 @@ class StopSheet(Sheet):
                 f = emergency.Follow(name.lower(), emergency.WAITING, f"I cannot tell yet ({exc.__class__.__name__}). Look in the {name} app.")
             shape, head, text = self.lines[name]
             shape.set(TONE[f.state])
-            title = {emergency.WAITING: f"{name} is stopping", emergency.STOPPED: f"{name} has stopped" if name != "Meowth" else "Meowth is halted",
-                     emergency.IGNORED: f"{name} has NOT stopped", emergency.UNKNOWN: f"{name}: look yourself", emergency.AGAIN: f"{name} runs again"}[f.state]
+            title = emergency.title(name, f.state)
             since = int((now - self.sent).total_seconds())
             text.setText(f.words + (f" {since} s so far." if f.state == emergency.WAITING and since >= 3 else ""))
             if f.state != state or head.text() != title:

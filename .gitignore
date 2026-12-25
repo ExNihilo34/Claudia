@@ -17,6 +17,7 @@ evals/*
 !evals/heldout/
 health.json
 state.json
+phone.json
 CURRENT
 install_v*.json
 config/agents.toml
