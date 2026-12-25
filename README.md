@@ -113,7 +113,7 @@ setup_and_test.bat
 
 or by hand: `python -m pytest tests/unit tests/acceptance tests/desktop evals/heldout --import-mode=importlib` and
 `python -m pytest tests/builder --import-mode=importlib` (the builder's
-tests take a few minutes). Expected at 4.76.1: 1,382 and 296 tests; one of the builder's is skipped off Windows.
+tests take a few minutes). Expected at 4.76.1: 1,385 and 296 tests; one of the builder's is skipped off Windows.
 
 ## Disclaimer
 

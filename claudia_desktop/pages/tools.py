@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QPlainTextEdit, QWidget
 
-from claudia import fleet, restarts
+from claudia import fleet, one, restarts
 
 from ..core import Snapshot, money
 from ..theme import T
@@ -161,7 +161,7 @@ class ToolsPage(Page):
             self.app.toast("Claudia is already running.", "good")
             return
         try:
-            subprocess.Popen(["cmd", "/c", "start", "Claudia", "/D", str(bat.parent), str(bat)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            one.own_window(bat)
             self.app.toast("Starting Claudia. This page turns green when she answers, usually within a minute.", "good")
         except OSError as exc:
             self.app.toast(f"Could not start her: {exc}", "bad")

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFileDialog, QGridLayout, QVBoxLayout, QWidget
 
-from claudia import workshop
+from claudia import one, workshop
 from claudia.safety import redact
 
 from ..theme import T
@@ -221,10 +220,8 @@ class WorkshopView(QWidget):
         if self.app.demo or sys.platform != "win32":
             self.app.toast("Not in the demo." if self.app.demo else f"Start it with {g.start}", "warn")
             return
-        from claudia.config import agent_env
         try:
-            subprocess.Popen(["cmd", "/c", "start", g.name, "/D", str(g.start.parent), str(g.start)], env=agent_env(),
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            one.own_window(g.start)
             self.app.toast(f"Starting {g.name}.", "good")
         except OSError as exc:
             self.app.toast(f"Could not start {g.name}: {exc}", "bad")

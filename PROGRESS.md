@@ -20,6 +20,7 @@ ran from start to stop without a network.
 | Build | practice conversation to finished agent; stop, resume, plan, costs | PASS | tests/builder, tests/desktop |
 | Workshop | a new agent from its shell.json to moving in | PASS | tests/unit, tests/desktop |
 | Settings | one line changes, zip first, old settings back; Windows line ends | PASS | tests/desktop/test_settings_files.py, tests/unit/test_v4761_review.py |
+| Start buttons | "Start Claudia" and an agent's "Start" run the start file in a window of its own | PASS after one repair | tests/unit/test_v4761_review.py, also with the Windows version of Python |
 | Emergency stop | works with Claudia off; a second one works when the first fails | PASS on made-up agents | tests/unit, tests/desktop |
 | Real stop of a real agent | not done, on purpose | UNTESTED | |
 | Backups | make, check, compare, restore beside; damaged and hostile zips refused | PASS | tests/unit |

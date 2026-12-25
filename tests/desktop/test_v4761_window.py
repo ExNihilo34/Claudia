@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import sys
+from types import SimpleNamespace
+
 import pytest
 from PySide6.QtWidgets import QBoxLayout, QVBoxLayout, QWidget
 
+from claudia import one
+from claudia_desktop.pages import tools, workshop
 from claudia_desktop.widgets import Banner, reveal
 
 from .conftest import settle
@@ -41,3 +46,17 @@ def test_in_a_tall_window_no_hole_between_the_parts(window, page, flow):
     first = box.itemAt(0).widget()
     assert box.direction() == QBoxLayout.Direction.TopToBottom
     assert abs(first.height() - first.heightForWidth(first.width())) <= 2
+
+
+def test_the_start_buttons_run_the_start_file_itself(tmp_path, monkeypatch):
+    """Both went through `start` with a title that Windows took for a program: nothing started, and the page said "Starting"."""
+    ran, said = [], []
+    monkeypatch.setattr(one, "own_window", lambda bat, env=None: ran.append(bat))
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(workshop, "confirm", lambda *_a, **_k: True)
+    mine, scout = tmp_path / "start_claudia.bat", tmp_path / "start_scout.bat"
+    mine.write_text("@echo off\n", encoding="utf-8")
+    app = SimpleNamespace(home=tmp_path, demo=False, toast=lambda words, tone: said.append(words), snap=SimpleNamespace(claudia=SimpleNamespace(ready=False)))
+    tools.ToolsPage._start(SimpleNamespace(app=app))
+    workshop.WorkshopView.start(SimpleNamespace(app=app, guest=lambda: SimpleNamespace(name="Scout", start=scout)))
+    assert ran == [mine, scout] and said[0].startswith("Starting Claudia.") and said[1] == "Starting Scout."

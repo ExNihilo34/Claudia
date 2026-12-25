@@ -81,3 +81,33 @@ def test_the_demo_never_uses_the_real_folders_that_the_settings_name(tmp_path, m
     assert str(real) not in "".join(p.read_text(encoding="utf-8") for p in (home / "config").glob("*.toml"))
     settings = config.load_settings(home)
     assert (tmp_path / "demo") in Path(settings.backups_dir).parents and not real.exists()
+
+
+def test_a_start_file_runs_in_a_window_of_its_own(tmp_path):
+    """`start Claudia "..."` looked for a program named Claudia on Windows, so "Start Claudia" did nothing."""
+    import os
+    import subprocess
+    import time
+
+    from claudia import one
+    home = tmp_path / "AI Agent & more (new)"
+    home.mkdir()
+    bat = home / "start it.bat"
+    bat.write_text("@echo off\necho %MARK%> ran.txt\n", encoding="utf-8")
+    seen = []
+    one.own_window(bat, {"MARK": "x"}, popen=lambda *a, **k: seen.append((a, k)))
+    (command,), how = seen[0]
+    assert command == r'cmd /s /c "".\start it.bat""' and how["cwd"] == str(home) and how["env"] == {"MARK": "x"}
+    if os.name == "nt":                                              # and for real, without showing the window
+        one.own_window(bat, {**os.environ, "MARK": "x"}, popen=lambda c, **k: subprocess.Popen(c, **{**k, "creationflags": subprocess.CREATE_NO_WINDOW}))
+        end = time.monotonic() + 20
+        while time.monotonic() < end and not (home / "ran.txt").exists():
+            time.sleep(0.1)
+        assert (home / "ran.txt").exists()
+
+
+def test_nothing_is_started_with_a_title_that_windows_takes_for_a_program():
+    root = Path(inbox.__file__).resolve().parents[1]
+    files = [p for d in ("claudia", "claudia_desktop", "triumvirate") for p in (root / d).rglob("*.py")]
+    assert len(files) > 60
+    assert [p.name for p in files if '"/c", "start"' in p.read_text(encoding="utf-8")] == []

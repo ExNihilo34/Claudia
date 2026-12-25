@@ -3,6 +3,8 @@
 - v4.76.1-public.1 | 2026-12-25 | The final review: no new features, only what a last read-through and new checks found. Package version: 4.76.1.
   - Settings could not be saved on Windows when claudia.toml has Windows line ends ("Claudia could not start with that ... Nothing was
     saved"). Found by running the tests with the Windows version of Python.
+  - "Start Claudia" on the Tools page and "Start" in the Workshop said "Starting" on Windows and started nothing. They now run the start
+    file itself, in a window of its own, as a double click does.
   - On Windows some notices showed up for a moment as small windows of their own, and the Fleet page stood still for up to 3 seconds
     while they did. Found by opening the real window on a stand-in for Windows. A part of a page now waits until it has its place.
   - In a tall window, Fleet and Proposals had an empty space between an agent (or an idea) and what happened to it before.

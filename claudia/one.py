@@ -156,6 +156,14 @@ def start_file(home: Path) -> Path | None:
     return next((p for p in (Path(home) / "start_claudia.bat", Path(__file__).resolve().parents[1] / "start_claudia.bat") if p.is_file()), None)
 
 
+def own_window(bat: Path, env: dict[str, str] | None = None, popen: Callable[..., Any] | None = None) -> None:
+    """Windows: run a .bat in a window of its own, as a double click would. Not with `start`: it takes a title only in
+    quotes, and Python writes quotes only round words with a space, so `start Claudia ...` looked for a program "Claudia"."""
+    from .config import agent_env
+    (popen or subprocess.Popen)(f'cmd /s /c "".\\{Path(bat).name}""', cwd=str(Path(bat).parent), env=agent_env() if env is None else env,
+                                creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+
+
 def can_return(home: Path) -> bool:
     """Is there somebody who starts her again after she ends?"""
     return os.environ.get("CLAUDIA_LAUNCHER") == "2" or os.name != "nt" or start_file(home) is not None
@@ -169,6 +177,5 @@ def again(home: Path) -> int:
     if os.name != "nt":
         os.chdir(code_folder(home))
         os.execve(sys.executable, [sys.executable, *sys.orig_argv[1:]], agent_env())
-    subprocess.Popen(["cmd", "/c", "start", "Claudia", str(start_file(home))], cwd=str(home), env={**agent_env(), "CLAUDIA_WAIT": "1"},
-                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    own_window(start_file(home), {**agent_env(), "CLAUDIA_WAIT": "1"})
     return 0
