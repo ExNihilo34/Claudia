@@ -93,6 +93,7 @@ with private details removed. A public edition is named after the private versio
 | 4.65.0-public.1 | 2026-12-24 | Claudia tells a habit without being asked, once, and says where to look: the computer, or the agent that starts at that hour. | 7 new: agents that fall over together, an agent that starts then, what is not told, told once also after a restart, a version already spoken of, the page and the way to the month. |
 | 4.66.0-public.1 | 2026-12-24 | Spending shows what the second model found in each build and what that step cost; a cheaper model is mentioned only on evidence. | 14 new: serious and small, practice builds left out, when a cheaper model is mentioned, seven kinds of damaged records, the chart with keys and in a small space. |
 | 4.67.0-public.1 | 2026-12-24 | One click packs every agent whose running version has no good backup; the page names them. | 8 new: only what is missing, older or damaged ones do not count, one that fails, a nearly full disk, a rehearsal, agents elsewhere, the button in the window. |
+| 4.68.0-public.1 | 2026-12-24 | Settings say what each changed value was, with one click back, and warn when a money limit goes up. | 4 new: one change with both values and back alone, money first among many, keys never shown, the question before leaving. |
 
 ## Next candidates (best first; re-ranked every week)
 

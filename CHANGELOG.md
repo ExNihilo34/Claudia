@@ -1,5 +1,13 @@
 # Claudia changelog (code folder)
 
+- v4.68.0-public.1 | 2026-12-24 | What you are about to change. Package version: 4.68.0.
+  - Settings: under each changed setting stands what it was, with "Put it back" for that one alone. Until now the page only
+    counted the changes, and "Discard" threw all of them away.
+  - The bar at the bottom and the question before you leave the page say the old and the new value. When a money limit goes up
+    they say that Claudia may then spend more, in the colour of a warning.
+  - A key is never shown: only that it is new, with one click to keep the old one.
+  - claudia_desktop/pages/settings.py.
+
 - v4.67.0-public.1 | 2026-12-24 | Every agent with a good backup, in one click. Package version: 4.67.0.
   - History, "Backups" says which running versions have no good backup, and one button packs them all. A backup of an older
     version, or one that does not open, does not count. The same as !backup all in Discord.

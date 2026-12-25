@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 69: 4.68.0, what you are about to change (2026-12-24)
+
+**Seen** while reading Settings with fresh eyes: "3 changes not saved yet" did not say which, and a slip in a money limit was easy
+to save. **Design.** The old value right under the changed one, a warning colour only when a money limit goes up. **Improvement.**
+Every change can be read and taken back by itself. **Checks (PASS).** 4 new tests and all that open Settings; looked at in dark and
+in light at 130 % with one and with five changes.
+
 ## Run 68: 4.67.0, every agent with a good backup (2026-12-24)
 
 **Seen** while looking at every tab: agents without a backup had to be packed one by one, and every agent got a warning about a

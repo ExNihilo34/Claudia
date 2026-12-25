@@ -346,6 +346,7 @@ UPDATE_SUMMARIES = {
     "4.65.0": "a habit of an agent, such as going down at the same hour, is told by itself with where to look",
     "4.66.0": "Spending shows what the second model found in each build, and whether that step was worth its money",
     "4.67.0": "one click packs every agent whose running version has no good backup",
+    "4.68.0": "Settings say what each changed value was, with one click back to it",
 }
 
 

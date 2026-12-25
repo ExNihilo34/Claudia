@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout,
 
 from ..core import Snapshot, local
 from ..phone_view import PhonePane
-from ..settings_files import FIELDS, GROUPS, Field, SettingsError, SettingsFiles
+from ..settings_files import FIELDS, GROUPS, MONEY, Field, SettingsError, SettingsFiles
 from ..theme import NAMES, SIZES, T
 from ..widgets import Banner, Columns, DayBar, Flow, Pane, Scroll, Sheet, button, column, confirm, label, row, set_tone
 from . import Page
@@ -40,9 +40,11 @@ class SettingsPage(Page):
     def build(self) -> None:
         self.files = SettingsFiles(self.app.home, self.app.reader.backups_dir())
         self.saved: dict[str, Any] = {}
+        self.had: dict[str, bool] = {}                  # which keys are set; never what they are
         self.secrets: dict[str, str] = {}
         self.inputs: dict[str, QWidget] = {}
         self.groups: dict[str, QWidget] = {}
+        self.back: dict[str, QWidget] = {}              # under a changed setting: what it was, and one click back to it
         self._loading = False
         self.sub.setText("Changes are checked before they are saved, and the old settings are kept as a zip.")
         self.search = QLineEdit()
@@ -88,6 +90,9 @@ class SettingsPage(Page):
                 grid.addWidget(words_box, i, 0)
                 grid.addWidget(w, i, 1, Qt.AlignmentFlag.AlignVCenter)
                 self.inputs[f.where] = w
+                back = self.back[f.where] = button("", lambda f=f: self._back(f), "quiet")
+                back.hide()
+                wl.addWidget(back, 0, Qt.AlignmentFlag.AlignLeft)
                 self._field_rows.append((f"{f.label} {f.help} {title}".lower(), words_box, w, p))
             p.lay.addLayout(grid)
             if any(f.where == "schedule.quiet_from" for f in fields):
@@ -249,6 +254,7 @@ class SettingsPage(Page):
                 for f in fields:
                     self.inputs[f.where].setEnabled(True)
                     self._set(f, self.saved[f.where])
+            self.had = {w: bool(v) for w, v in self.saved.items() if FIELDS[w].kind == "secret"}
             self.saved = {f.where: self._get(f) for _, _, fields in GROUPS for f in fields if f.kind != "secret"}
         self._loading = False
         self._touch()
@@ -285,9 +291,54 @@ class SettingsPage(Page):
             return
         start = self.inputs["schedule.quiet_from"].currentData()
         self.day.set(int(start) if start else None, int(self.inputs["schedule.quiet_to"].currentData() or 7), int(self.inputs["schedule.scribe_hour"].value()))
-        n = len(self.changes())
-        self.bar.setVisible(bool(n))
-        self.changed.setText(f"{n} change{'s' if n != 1 else ''} not saved yet")
+        ch = self.changes()
+        self.bar.setVisible(bool(ch))
+        for where, b in self.back.items():
+            if where in ch:
+                was = "" if where in self.secrets else f"Was {self._words(FIELDS[where], self.saved[where])}. "
+                b.setText(was + (("Keep the old key" if self.had.get(where) else "Drop the new key") if where in self.secrets else "Put it back"))
+                b.setAccessibleName(f"{FIELDS[where].label}: {b.text()}")
+            elif b.hasFocus():
+                self.inputs[where].setFocus()
+            b.setVisible(where in ch)
+        self.changed.setText(self._told(ch))
+        set_tone(self.changed, "warn" if self._raised(ch) else "")
+
+    # ------------------------------------------------------------------ what is about to change
+    def _words(self, f: Field, value: Any) -> str:
+        """A value as the form shows it."""
+        if f.kind == "bool":
+            return "on" if value else "off"
+        if f.kind == "choice":
+            return next((words for v, words in f.choices if v == value), str(value) or "blank")
+        if f.kind in ("int", "float"):
+            return f"${value:,.2f}" if f.unit == "$" else f"{value:g}"
+        return (f"{str(value)[:38]}…" if len(str(value)) > 39 else str(value)) or "blank"
+
+    def _told(self, ch: dict[str, Any]) -> str:
+        """One change with its old and new value; of several, first the money limits that go up."""
+        if not ch:
+            return ""
+        step = lambda w: f"{FIELDS[w].label}: {self._words(FIELDS[w], self.saved[w])} becomes {self._words(FIELDS[w], ch[w])}"      # noqa: E731
+        up = self._raised(ch)
+        if len(ch) == 1:
+            where = next(iter(ch))
+            said = f"{FIELDS[where].label}: a new key" if where in self.secrets else step(where)
+            return f"{said}. Not saved yet." + (" Claudia may then spend more." if up else "")
+        names = [FIELDS[w].label for w in ch]
+        if up:
+            return f"{len(ch)} changes not saved yet. Claudia may then spend more. {'. '.join(map(step, up))}."
+        return f"{len(ch)} changes not saved yet: {', '.join(names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''}."
+
+    def _raised(self, ch: dict[str, Any]) -> list[str]:
+        return [w for w, v in ch.items() if w in MONEY and v > self.saved[w]]
+
+    def _back(self, f: Field) -> None:
+        self.secrets.pop(f.where, None)
+        self._set(f, self.had.get(f.where, False) if f.kind == "secret" else self.saved[f.where])
+        self.inputs[f.where].setFocus()
+        self._touch()
+        self.app.say(f"{f.label}: the new key is dropped." if f.kind == "secret" else f"{f.label} is back to {self._words(f, self.saved[f.where])}.")
 
     def _replace(self, f: Field) -> None:
         s = Sheet(self, f.label, "Paste the new key. It is written to the .env file in Claudia's folder and never shown again.", "Use this key")
@@ -382,10 +433,10 @@ class SettingsPage(Page):
         self.none_found.setVisible(bool(want) and not any_match)
 
     def leave_ok(self) -> bool:
-        n = len(self.changes())
-        if not n:
+        ch = self.changes()
+        if not ch:
             return True
-        s = Sheet(self, "Save your changes?", f"{n} setting{'s are' if n != 1 else ' is'} changed but not saved.", "Save", cancel="Keep editing")
+        s = Sheet(self, "Save your changes?", self._told(ch), "Save", cancel="Keep editing")
         drop = button("Discard", lambda: s.done(2))
         s.lay.itemAt(s.lay.count() - 1).layout().insertWidget(0, drop)
         answer = s.exec()

@@ -1,6 +1,6 @@
 @echo off
 REM ======================================================================
-REM  Claudia 4.67.0 - set up and test.  Safe to run again.
+REM  Claudia 4.68.0 - set up and test.  Safe to run again.
 REM  Creates a private Python environment (.venv) in this folder and runs
 REM  every test offline. Nothing outside this folder is touched.
 REM ======================================================================
