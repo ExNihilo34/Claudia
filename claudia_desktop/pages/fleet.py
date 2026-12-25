@@ -5,17 +5,19 @@ from __future__ import annotations
 import itertools
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QMenu, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from claudia import __version__, emergency, firststeps, highlights, outages, ownernote, restarts, uptime, whatsnew
+from claudia import __version__, emergency, firststeps, highlights, month, outages, ownernote, restarts, uptime, whatsnew
+from claudia.fleet import utcnow
 
 from ..core import OWN_APP_ONLY, Snapshot, clock, her_page, in_words, is_stopped, later, local, log_tail, news, news_line, stop_state, when
 from ..theme import T
 from ..tour_view import TourSheet
-from ..widgets import (Banner, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, Tail, button, clear, column, confirm,
+from ..widgets import (Banner, Days, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, Tail, button, clear, column, confirm,
                        label, row, stacked)
 from . import Page
 from .logs import find_logs
@@ -146,11 +148,18 @@ class FleetPage(Page):
         self.main.addWidget(self.again)
         self.note = Banner("", "accent", "Edit…", lambda: self.edit_note(self.agent))
         self.main.addWidget(self.note)
-        self.week_head = label("Last 7 days", "label")
+        self.week_head = label("Last 7 days", "label", wrap=False)
+        self.longer = button("30 days", self._longer, "quiet")
+        self.compare = button("Beside the others", lambda: self.app.go("history", "month"), "quiet", "The month of every agent, one below the other")
+        self.main.addLayout(row(self.week_head, self.longer, self.compare, None, gap=8))
         self.week = Strip()
+        self.month = Days(dates=True)
+        self.month.picked.connect(lambda _: self._month_said())
+        self.month_of, self._row = "", None
         self.week_words = label("", "muted", select=True)
-        for w in (self.week_head, self.week, self.week_words):
+        for w in (self.week, self.month, self.week_words):
             self.main.addWidget(w)
+        self.month.hide()
         self.why = button("What happened?", self.show_outages, "quiet", "The outages of the last 7 days, each with what came before it")
         self.main.addWidget(self.why, 0, Qt.AlignmentFlag.AlignLeft)
         self.care = Banner("", "info", "Go back…", self.go_back)
@@ -346,12 +355,58 @@ class FleetPage(Page):
         if text and last:
             now = last.end >= got[-1].end
             text += f" {'Down since' if now else 'Last down'} {when(last.start).removeprefix('today, ') if now else when(last.start)}."
-        for w in (self.week_head, self.week, self.week_words):
+        thirty = self.app.ui.get("days") == "month"
+        for w in (self.week_head, self.longer, self.week_words):
             w.setVisible(bool(text))
+        self.week.setVisible(bool(text) and not thirty)
+        self.month.setVisible(bool(text) and thirty and self.month_of == self.agent)
+        self.compare.setVisible(bool(text) and thirty)
         self.why.setVisible(bool(text and last))
-        if text:
+        self.week_head.setText("Last 30 days" if thirty else "Last 7 days")
+        self.longer.setText("7 days" if thirty else "30 days")
+        self.longer.setAccessibleName(f"Show the last {self.longer.text()}")
+        if text and thirty:
+            if self.month_of != self.agent:
+                self.week_words.setText("Reading the month…")
+            self._read_month()
+        elif text:
             self.week.set(got, text)
             self.week_words.setText(text)
+
+    def _longer(self) -> None:
+        self.app.keep(days="week" if self.app.ui.get("days") == "month" else "month")
+        self._drawn = None
+        self._show_agent(self.app.snap)
+
+    def _read_month(self) -> None:
+        name = self.agent
+        who = [SimpleNamespace(name=name, state=(self.app.snap.card(name) or {}).get("state", ""))]
+        self.app.worker.run("one month", lambda: month.of_home(self.app.home, utcnow(), who), lambda m: self._show_month(name, m), lambda _: self.week_words.setText("The month could not be read."))
+
+    def _show_month(self, name: str, m: month.Month) -> None:
+        if name != self.agent:                       # another agent was chosen while it was read
+            self._show_week(self.app.snap.uptime.get(self.agent, []))
+            return
+        if self.app.ui.get("days") != "month" or not m.rows:
+            return
+        if self.month_of != name:
+            self.month.choose(-1)
+        self.month_of, self._row = name, m.rows[0]
+        self.month.set(self._row)
+        self.month.show()
+        self._month_said()
+
+    def _month_said(self) -> None:
+        """The day that was picked, or the whole month."""
+        if self._row is None:
+            return
+        at, text, share = self.month.at, self._row.words(), self._row.share()
+        if share is not None and self._row.downs:
+            text += f", on for {min(99.9, share):.1f}% of the time it should be"
+        if 0 <= at < len(self._row.days):
+            d = self._row.days[at]
+            text = f"{d.title()}: {d.words()}."
+        self.week_words.setText(text[:1].upper() + text[1:] + ("" if text.endswith(".") else "."))
 
     def _agent_buttons(self, c: dict, s: Snapshot, busy: bool) -> list:
         name, out = c["name"], []

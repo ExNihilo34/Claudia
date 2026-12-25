@@ -2,6 +2,12 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 76: 4.75.0, thirty days on the agent's own page (2026-12-24)
+
+**Seen**: the page of an agent ended at seven days; whether this week was usual could only be seen in History. **Design.** The same cells
+as in History, in the same place as the week, one button. **Improvement.** The question "is this normal for it?" is answered where it comes
+up. **Checks (PASS).** 5 new tests; looked at in dark and in light at 130 %.
+
 ## Run 75: 4.74.0, back to older settings (2026-12-24)
 
 **Seen**: every change made a zip, but going back meant opening zips and comparing files. **Design.** The form is the place where settings

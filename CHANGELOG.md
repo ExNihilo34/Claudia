@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.75.0-public.1 | 2026-12-24 | Thirty days on the agent's own page. Package version: 4.75.0.
+  - Fleet, one agent: "30 days" beside "Last 7 days" shows a cell for each day of the month; a click or the arrow keys say what that
+    day was like. The choice stays until it is changed back, for every agent.
+  - "Beside the others" leads to the month of all agents, one below the other.
+  - The month is read in the background; the page does not wait for it, and an answer for an agent that is no longer shown is not shown.
+  - claudia_desktop/pages/fleet.py.
+
 - v4.74.0-public.1 | 2026-12-24 | Back to older settings. Package version: 4.74.0.
   - Settings, "Older settings": how they were before each change made in the window, and in words what is different from now. Choosing
     one puts it into the form, with what it was under each line; nothing changes until you save. Until now the copies were zips in a
