@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import config, files, moved
+from claudia import config, files, moved, one, restarts
 from claudia.proposals import parse_ts
 from claudia.safety import redact
 
@@ -117,6 +117,17 @@ def heartbeat_time(path: Path) -> datetime | None:
         except OSError:
             return None
     return _utc(parsed)
+
+
+def heartbeat_sign(path: Path) -> restarts.Sign:
+    """Who gave the last sign of life, and when."""
+    try:
+        data = json.loads(files.text(path))
+    except (OSError, ValueError):
+        data = None
+    data = data if isinstance(data, dict) else {}
+    pid = data.get("pid")
+    return restarts.Sign(heartbeat_time(path), pid if isinstance(pid, int) and not isinstance(pid, bool) else None, str(data.get("version") or ""))
 
 
 def heartbeat_fresh(path: Path, since: datetime) -> bool:
@@ -351,6 +362,9 @@ class _Ops:
         self.sleep: Callable[[float], None] = kw.get("sleep") or time.sleep
         self.claudia_channel = kw.get("claudia_channel_id")
         self.dry_run = config.is_dry_run() or bool(getattr(self.guard, "dry_run", False))
+        self.first: restarts.Sign | None = None
+        self.old_reports = self.handed = False
+        self.leaves = bool(getattr(self.entry, "is_self", False)) and not self.dry_run and getattr(self.proc, "leave", None) is not None
 
     def say(self, channel: int | None, text: str, key: str | None = None) -> None:
         if self.messenger is None:
@@ -378,6 +392,7 @@ class _Ops:
             raise DeployError(f"{self.entry.name} is on hold after a failed rollback; the owner must act first.")
         if self.limits is not None:
             self.limits.check_deploy(self.entry.name)
+        self.alone()
 
     def set_current(self, value: str | None, target: Path | None) -> None:
         path = _current_file(self.entry)
@@ -395,15 +410,53 @@ class _Ops:
         if not ok and value != str(target):
             self.guard.write_text(path, str(target) + "\n")
 
-    def wait_heartbeat(self, since: datetime) -> datetime | None:
+    def alone(self) -> None:
+        """Before Claudia changes her own version: nothing that this would cut off, and no second one."""
+        if not getattr(self.entry, "is_self", False) or self.dry_run:
+            return
+        job = self.limits.in_flight() if self.leaves and self.limits is not None else None
+        if job:
+            raise DeployError(f"a build for {job.get('agent', 'an agent')} is running, and going to another version would cut it off. Ask me again when it is done")
+        if not self.leaves:
+            try:
+                one.hold(Path(self.entry.folder), wait_s=0).close()
+            except one.Already as exc:
+                raise DeployError(f"{exc} Close her first, or let her do it: !deploy and !rollback in her window or in Discord.") from exc
+
+    def go(self) -> None:
+        if self.handed:
+            self.proc.leave()
+
+    def sign(self) -> restarts.Sign:
+        try:
+            return heartbeat_sign(self.entry.health_file())
+        except Exception:  # noqa: BLE001 - nothing is known about it then
+            return restarts.Sign()
+
+    def wait_heartbeat(self, since: datetime, before: restarts.Sign | None = None) -> datetime | None:
+        """The first heartbeat after `since` of another process than `before`. 4.45.0: the version that was replaced, still running
+        because nothing had stopped it, could vouch for the new one."""
         deadline = since + patience(self.settings)
+        self.old_reports = False
         while True:
-            beat = heartbeat_time(self.entry.health_file())
-            if beat is not None and beat > _utc(since):
-                return beat
+            s = heartbeat_sign(self.entry.health_file())
+            if s.beat is not None and s.beat > _utc(since):
+                if before is None or restarts.is_new(before.pid, before.version, s):
+                    return s.beat
+                self.old_reports = True
             if self.clock() >= deadline:
                 return None
             self.sleep(POLL_SECONDS)
+
+    def hand_over(self, folder: Path, new: str, old: str) -> str:
+        """Claudia herself: the other version shows that it can start, and only then does this one end. "" or why not."""
+        wrong = one.trial(Path(self.entry.folder), folder)
+        if not wrong:
+            s = self.sign()
+            restarts.write(Path(self.entry.folder), restarts.Restart(self.entry.name, self.clock().isoformat(), restarts.LIMIT_S,
+                                                                     s.pid, old, True), self.guard)
+            self.say(self.claudia_channel, f"I go from {old} to {new} now. I tell you when I am back.", key=f"handover:{new}:{self.clock().isoformat()}")
+        return wrong
 
     def history(self) -> tuple[Path, dict]:
         """The record of every switch. 4.24.0: one that cannot be read used to count as empty and was then written over, and
@@ -421,6 +474,14 @@ class _Ops:
     def save_history(self, path: Path, data: dict) -> None:
         self.guard.write_text(path, json.dumps(data, indent=2, default=str))
 
+    def keep_history(self, path: Path, data: dict, result: DeployResult) -> None:
+        """Like save_history, after the fact: what has happened has happened, and is reported as it is."""
+        try:
+            self.save_history(path, data)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("could not write %s", path)
+            result.events.append(f"The record of this could not be written ({path}: {exc.__class__.__name__}), so going back later has to be done by hand.")
+
     def mark_proposal(self, proposal: Any, status: str, note: str) -> None:
         if proposal is None:
             return
@@ -428,19 +489,48 @@ class _Ops:
         if self.store is not None:
             self.store.save(proposal)
 
+    def went_back(self, result: DeployResult, to: str) -> str:
+        name = self.entry.name
+        said = (f"{name} takes over as {to} now." if self.handed else f"{name} rolled back to {to}." if not result.urgent else
+                f"{name} is set to {to} again, but it gives no sign of life. Look at it now." if result.rolled_back else f"{name} could NOT be set back to {to}. Look at it now.")
+        return " ".join([said, *(e for e in result.events if e.startswith("The record "))])
+
     def restore(self, result: DeployResult, previous: str | None, why: str, proposal: Any) -> DeployResult:
         """Put the previous CURRENT back and restart; urgent notice if that fails too."""
-        name = self.entry.name
-        self.set_current(previous, None)
+        name, failed = self.entry.name, self.sign()
+        if self.leaves:
+            now_is = _read_current(self.entry)
+            self.set_current(previous, None)
+            wrong = self.hand_over(self.entry.current_folder(), previous or "the code in my own folder", now_is or "the code in my own folder")
+            if wrong:
+                self.set_current(now_is, None)
+                raise DeployError(f"I stay on {now_is or 'this version'}, because {previous or 'the other one'} cannot start: {wrong}")
+            result.rolled_back = self.handed = True
+            self.mark_proposal(proposal, "rolled_back", why)
+            return result
+        try:
+            self.set_current(previous, None)
+        except Exception as exc:  # noqa: BLE001 - 4.45.0: this ended the switch without a word, with a version that does not start
+            result.urgent = True
+            if self.state is not None:
+                self.state.block_agent(name)
+            self.mark_proposal(proposal, "escalated", f"{why}; and CURRENT could not be put back")
+            self.say(self.claudia_channel, f"URGENT: {name} does not run on {result.new_version or 'the new version'} ({why}), and I could not go back: its CURRENT file cannot be "
+                     f"written ({exc.__class__.__name__}). Put {previous or 'the old folder name'} into {_current_file(self.entry)} and start {name}. "
+                     f"I will not touch {name} until you act.", key=f"urgent:{name}:{self.clock().isoformat()}")
+            self.save_state()
+            return result
         result.rolled_back = True
         result.events.append(f"restored CURRENT to {previous or '(registered folder)'}")
         if self.state is not None:
             self.state.record_graduation_event(name, clean=False)
         self.mark_proposal(proposal, "rolled_back", why)
+        first = getattr(self, "first", None)          # the version that ran before all this may simply never have stopped
+        before = None if first is not None and first.pid is not None and first.pid == failed.pid else failed
         try:
             restart_at = self.clock()
             self.proc.restart(self.entry)
-            beat = None if self.dry_run else self.wait_heartbeat(restart_at)
+            beat = None if self.dry_run else self.wait_heartbeat(restart_at, before)
             if beat is None and not self.dry_run:
                 raise RuntimeError("no heartbeat after the rollback restart")
         except Exception as exc:
@@ -449,8 +539,9 @@ class _Ops:
                 self.state.block_agent(name)
             self.say(self.claudia_channel, f"URGENT: {name} rolled back but did not come back up ({exc}). "
                      f"I will not touch {name} until you act.", key=f"urgent:{name}:{restart_at.isoformat()}")
-        self.say(self.claudia_channel, f"Rollback: {name} is back on {previous or 'its registered folder'} "
-                 f"({why}).", key=f"rollback:{name}:{self.clock().isoformat()}")
+        else:
+            self.say(self.claudia_channel, f"Rollback: {name} is back on {previous or 'its registered folder'} "
+                     f"({why}).", key=f"rollback:{name}:{self.clock().isoformat()}")
         self.save_state()
         return result
 
@@ -513,10 +604,13 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
         if bdir.is_dir():
             zips = sorted(bdir.glob("*.zip"), key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
             for old in zips[keep(ops.settings):]:
-                ops.guard.unlink(old)
+                try:
+                    ops.guard.unlink(old)
+                except OSError as exc:                      # open in another program: it goes next time
+                    log.warning("could not remove the old backup %s: %s", old.name, exc)
 
-        # 2. repoint CURRENT and restart
-        ops.set_current(new_value, version_folder)
+        # 2. repoint CURRENT and restart. The record comes first: without it there is no way back.
+        ops.first = ops.sign()
         hist_path, hist = ops.history()
         record = {"from": previous, "to": new_value, "old_version": result.old_version,
                   "new_version": result.new_version, "backup": result.backup,
@@ -526,6 +620,17 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
                   "ok": False}
         hist.setdefault(entry.name, []).append(record)
         ops.save_history(hist_path, hist)
+        try:
+            ops.set_current(new_value, version_folder)
+        except Exception as exc:  # noqa: BLE001
+            hist[entry.name].remove(record)
+            ops.keep_history(hist_path, hist, result)
+            try:
+                same = _read_current(entry) == previous
+            except DeployError:
+                same = False
+            raise DeployError(f"CURRENT of {entry.name} could not be written ({exc.__class__.__name__}). "
+                              + ("Nothing was switched." if same else f"Look at {_current_file(entry)}: it should say {previous or 'nothing'}.")) from exc
 
         if ops.dry_run:
             ops.proc.restart(entry)
@@ -535,20 +640,34 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
             return result
 
         result.restarted_at = ops.clock()
+        if ops.leaves:
+            wrong = ops.hand_over(version_folder, result.new_version, result.old_version)
+            if wrong:
+                ops.set_current(previous, None)
+                record["rolled_back"], result.rolled_back = True, True
+                ops.keep_history(hist_path, hist, result)
+                ops.mark_proposal(proposal, "rolled_back", f"it cannot start: {wrong}")
+                result.message = f"I stay on {result.old_version}, because {result.new_version} cannot start: {wrong}.{mode_note}"
+            else:
+                result.message = f"{entry.name} v{result.new_version} takes over now.{mode_note}"       # the new one writes down that it runs
+            result.ok, result.finished_at, ops.handed = not wrong, ops.clock(), not wrong
+            return result
         restart_error = ""
         try:
             ops.proc.restart(entry)
-            beat = ops.wait_heartbeat(result.restarted_at)
+            beat = ops.wait_heartbeat(result.restarted_at, ops.first)
         except Exception as exc:
             restart_error = str(exc)
             beat = None
         if beat is None:
             why = (f"restart failed: {restart_error}" if restart_error
+                   else f"the old {entry.name} (process {ops.first.pid}) was never stopped" if ops.old_reports
                    else f"no heartbeat within {_minutes(patience(ops.settings))}")
             ops.restore(result, previous, why, proposal)
             record["rolled_back"] = True
-            ops.save_history(hist_path, hist)
-            result.message = f"{entry.name} v{result.new_version} rolled back: {why}.{mode_note}"
+            ops.keep_history(hist_path, hist, result)
+            result.message = (f"{entry.name} v{result.new_version} rolled back: {why}.{mode_note}" if result.rolled_back else
+                              f"{entry.name} v{result.new_version} does not run ({why}), and the way back failed. Look at it now.{mode_note}")
             result.finished_at = ops.clock()
             return result
 
@@ -557,11 +676,14 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
         result.ok = True
         record["ok"] = True
         record["deployed_at"] = _utc(result.restarted_at).isoformat()
-        ops.save_history(hist_path, hist)
+        ops.keep_history(hist_path, hist, result)
         pid = getattr(proposal, "id", None) or "manual"
         summary = (getattr(proposal, "change", "") or "manual deploy").replace("\n", " ")[:200]
         line = f"- v{result.new_version} | {stamp} | {pid} | {summary}"
-        ops.guard.append(Path(entry.folder) / "CHANGELOG.md", line + "\n")
+        try:
+            ops.guard.append(Path(entry.folder) / "CHANGELOG.md", line + "\n")
+        except OSError as exc:                                  # it runs; a line in a file does not change that
+            log.warning("could not add to the changelog of %s: %s", entry.name, exc)
         if proposal is not None:   # the measurement scheduler and !rollback read these
             proposal.deployed_at = _utc(result.restarted_at).isoformat()
             proposal.previous_folder = previous
@@ -571,13 +693,14 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
         ops.say(_break_room_id(ops.settings), text, key=f"ship:br:{entry.name}:{result.new_version}")
         ops.say(int(entry.channel_id) if entry.channel_id else None, text,
                 key=f"ship:ch:{entry.name}:{result.new_version}")
-        result.message = text
+        result.message = " ".join([text, *(e for e in result.events if e.startswith("The record "))])
         result.finished_at = ops.clock()
         return result
     finally:
         if ops.state is not None:
             ops.state.finish_deploy(entry.name)
             ops.save_state()
+        ops.go()
 
 
 def _rollback_to(ops: _Ops, version: str, reason: str | None) -> DeployResult:
@@ -597,15 +720,16 @@ def _rollback_to(ops: _Ops, version: str, reason: str | None) -> DeployResult:
                 "from": previous, "to": value, "manual_rollback": True, "ok": False,
                 "ts": _utc(result.started_at).isoformat(),
             })
-            ops.save_history(hist_path, hist)
+            ops.keep_history(hist_path, hist, result)
         result.ok = not result.urgent
-        result.message = f"{entry.name} rolled back to {value}."
+        result.message = ops.went_back(result, value)
         result.finished_at = ops.clock()
         return result
     finally:
         if ops.state is not None:
             ops.state.finish_deploy(entry.name)
             ops.save_state()
+        ops.go()
 
 
 def rollback(agent: str, registry: Any, **kw: Any) -> DeployResult:
@@ -620,6 +744,7 @@ def rollback(agent: str, registry: Any, **kw: Any) -> DeployResult:
     moved.refuse(ops.entry.name, ops.entry.folder, "switch versions of it")
     if ops.limits is not None:
         ops.limits.check_deploy(ops.entry.name)
+    ops.alone()
     if kw.get("target"):
         return _rollback_to(ops, str(kw["target"]), kw.get("reason"))
     hist_path, hist = ops.history()
@@ -644,12 +769,13 @@ def rollback(agent: str, registry: Any, **kw: Any) -> DeployResult:
         if not ops.dry_run:
             last["rolled_back"] = True
             last["rolled_back_at"] = _utc(ops.clock()).isoformat()
-            ops.save_history(hist_path, hist)
+            ops.keep_history(hist_path, hist, result)
         result.ok = not result.urgent
-        result.message = f"{ops.entry.name} rolled back to {last.get('from') or 'its registered folder'}."
+        result.message = ops.went_back(result, last.get("from") or "its registered folder")
         result.finished_at = ops.clock()
         return result
     finally:
         if ops.state is not None:
             ops.state.finish_deploy(ops.entry.name)
             ops.save_state()
+        ops.go()

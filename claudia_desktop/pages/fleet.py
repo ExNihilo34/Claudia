@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from claudia import __version__, firststeps, outages, uptime, whatsnew
+from claudia import __version__, firststeps, outages, restarts, uptime, whatsnew
 
 from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line
 from ..theme import T
@@ -119,6 +119,8 @@ class FleetPage(Page):
         self.main.itemAt(0).layout().setStretch(2, 1)
         self.headline = label("", select=True)
         self.main.addWidget(self.headline)
+        self.again = Banner("", "info", "Open log", lambda: self.app.go("logs", self.agent))
+        self.main.addWidget(self.again)
         self.week_head = label("Last 7 days", "label")
         self.week = Strip()
         self.week_words = label("", "muted", select=True)
@@ -204,7 +206,8 @@ class FleetPage(Page):
         self.needs.setVisible(bool(needs))
         self._share_height()
         self.calm.setVisible(not needs and bool(s.cards))
-        self.agents.show_items([Item(c["name"], c["name"], "" if _plain(c["headline"]) == c["state"] else _plain(c["headline"]), state_words(c), STATE_TONE.get(c["tone"], "muted"),
+        self.agents.show_items([Item(c["name"], c["name"], "" if _plain(c["headline"]) == c["state"] else _plain(c["headline"]),
+                                     "restarting" if restarting(s, c["name"]) else state_words(c), "busy" if restarting(s, c["name"]) else STATE_TONE.get(c["tone"], "muted"),
                                      data=c) for c in s.cards])
         if not s.cards:
             if s.at:
@@ -231,12 +234,16 @@ class FleetPage(Page):
         if not c:
             return
         self.stack.setCurrentIndex(1)
-        busy = any(r.open and r.text.lower() == f"!restart {c['name']}".lower() for r in self.app.desk.requests)
+        again = s.restarts.get(c["name"])
+        busy = restarting(s, c["name"]) or any(r.open and r.text.lower() == f"!restart {c['name']}".lower() for r in self.app.desk.requests)
         recent = [x for x in s.changes if x.agent == c["name"] and x.kind != "undocumented"][:6]
         sig = (repr({k: v for k, v in c.items() if k != "heartbeat"}), s.claudia.ready, busy, tuple(x.key for x in recent),
                tuple((x.kind, x.start) for x in s.uptime.get(c["name"], [])[1:]), int(s.at // 600), repr(s.care.get(c["name"])))
-        self.shape.set(STATE_TONE.get(c["tone"], "muted"))
+        self.shape.set("busy" if busy else STATE_TONE.get(c["tone"], "muted"))
         self.name.setText(c["name"])
+        self.again.show_text("" if again is None else f"{again.words} {again.seconds} s so far." if again.state == restarts.WAITING else again.words,
+                             "" if again is None else "info" if again.state == restarts.WAITING else "good" if again.state == restarts.BACK else "warn" if again.state == restarts.UNKNOWN else "bad")
+        self.again.action.setVisible(again is not None and again.state in restarts.BAD)
         self.state.setText(", ".join(x for x in (c["version"].strip("?"), state_words(c)) if x) + (f", last heartbeat {c['heartbeat']}" if c["heartbeat"] and c["state"] != "elsewhere" else ""))
         if sig == self._drawn:
             return
@@ -429,7 +436,7 @@ class FleetPage(Page):
         self.md.show_detail()
 
     def restart(self, name: str) -> None:
-        if confirm(self, f"Restart {name}?", f"{name} stops and starts again on the same version. It answers nothing for about a minute.", "Restart"):
+        if confirm(self, f"Restart {name}?", f"{name} stops and starts again on the same version. It answers nothing until it is back, and this page tells you when it is.", "Restart"):
             self.app.send(f"!restart {name}", f"Restart {name}")
 
     def stop_all(self) -> None:
@@ -447,6 +454,11 @@ class FleetPage(Page):
                        f"Claudia cannot undo this. You start trading again in {'their own apps' if len(names) > 1 else 'its own app'}.", f"Stop {who}", danger=True):
             return
         self.app.estop(names)
+
+
+def restarting(s: Snapshot, name: str) -> bool:
+    x = s.restarts.get(name)
+    return x is not None and x.state == restarts.WAITING
 
 
 def state_words(c: dict) -> str:

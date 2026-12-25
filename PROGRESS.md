@@ -2,6 +2,15 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 46: 4.45.0, only one Claudia, and a restart that is one (2026-12-24)
+
+**Defects.** "Restart Claudia" started a second one next to the first; nothing prevented two; "Restarted" was said without looking;
+the replaced version could vouch for the new one; a way back that failed ended without a word. **Improvement.** A lock that
+belongs to the process (claudia/one.py), a record of restarts judged by process number (claudia/restarts.py). **Design.** The
+restart is shown live on the agent's page, in the list and in the side bar. **Checks (PASS).** A real bot without any network:
+a second one refused with code 3, a real restart through the inbox, back after 2 s; the tests named in the changelog; the
+pages looked at in dark 100 % and light 130 %. **UNTESTED.** The start files on real Windows.
+
 ## Run 45: 4.44.0, once or not at all (2026-12-24)
 
 **Defects.** Present since the inbox came in 3.1.0: a request was deleted after it had run and a failed delete was ignored, so it ran

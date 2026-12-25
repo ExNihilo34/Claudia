@@ -36,10 +36,10 @@ def _iso(when: datetime) -> str:
     return when.isoformat()
 
 
-def beat(path: Path, version: str, age_s: float = 5.0, now: datetime | None = None) -> None:
+def beat(path: Path, version: str, age_s: float = 5.0, now: datetime | None = None, pid: int = 4242) -> None:
     ts = _iso((now or datetime.now(timezone.utc)) - timedelta(seconds=age_s))
     tmp = path.with_name(path.name + ".tmp")
-    _j(tmp, {"ts": ts, "timestamp": ts, "version": version, "pid": 4242})
+    _j(tmp, {"ts": ts, "timestamp": ts, "version": version, "pid": pid})
     os.replace(tmp, path)
 
 
@@ -367,6 +367,7 @@ class Engine:
         self.home, self.root, self.step_s = home, home.parent, step_s
         self.stop_event = threading.Event()
         self.leaving, self.zapp_off = 0.0, False
+        self.back: dict[str, int] = {}                # restarted: name -> its new process number
         self.listening = True                 # tests switch this off to play "Claudia is not running"
         self.threads: list[threading.Thread] = []
         self.ctx = self._context()
@@ -396,6 +397,15 @@ class Engine:
             self._spawn(lambda: self._walk(target, [("deploying", 0), ("shipped", 2)]))
         elif kind == "resume":
             self._spawn(lambda: self._walk(target, [("building", 0), ("built", 2)]))
+        elif kind == "restart":
+            self._spawn(lambda: self._come_back(target, fn))
+
+    def _come_back(self, name: str, watch) -> None:
+        """An agent that was restarted reports again after a few seconds, as another process."""
+        if self.stop_event.wait(2 * self.step_s):
+            return
+        self.back[name] = 5000 + int(time.time()) % 60000
+        watch()
 
     def _walk(self, pid: str, steps) -> None:
         from claudia import inbox
@@ -426,8 +436,8 @@ class Engine:
         if not self.listening:
             return
         for name, (h, code, version, age) in AGENTS.items():
-            if age is None and not (name == "Zapp" and self.zapp_off):
-                beat((self.root / h if name in ("Meowth", "Claudia") else self.root / code) / "health.json", version or __version__, 2.0)
+            if (age is None or name in self.back) and not (name == "Zapp" and self.zapp_off):
+                beat((self.root / h if name in ("Meowth", "Claudia") else self.root / code) / "health.json", version or __version__, 0.0, pid=self.back.get(name, 4242))
         beat(self.root / "Scout" / "health.json", "0.3.0", 2.0)
         self._zapp_obeys()
         inbox.process(self.ctx, self.home, run_question=self._answer)

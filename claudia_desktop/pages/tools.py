@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QPlainTextEdit, QWidget
 
-from claudia import fleet
+from claudia import fleet, restarts
 
 from ..core import Snapshot, money
 from ..theme import T
@@ -120,6 +120,8 @@ class ToolsPage(Page):
     def show_snapshot(self, s: Snapshot) -> None:
         c = s.claudia
         paused = c.frozen or c.stopped
+        back = s.restarts.get("Claudia")
+        away = back is not None and back.state == restarts.WAITING
         self.shape.set("bad" if not c.ready else "warn" if paused or c.discord else "good")
         self.state.setText("Claudia is not running" if not c.ready else "Claudia is paused" if paused else f"Claudia {c.version} is running")
         self.why.setText(c.reason if not c.ready else (c.why or "She starts nothing new until you resume her. Emergency stops always work.") if c.frozen else
@@ -129,12 +131,16 @@ class ToolsPage(Page):
             shape.set(tone)
             text.setText(words)
             text.setAccessibleName(f"{name}: {words}")
-        self.start.setVisible(not c.ready)
+        if away:
+            self.shape.set("busy")
+            self.state.setText("Claudia is restarting")
+            self.why.setText(f"{back.seconds} s so far. The agents go on without her.")
+        self.start.setVisible(not c.ready and not away)
         self.start.setEnabled(not self.app.demo)
         self.start.setToolTip("Not in the demo" if self.app.demo else "Opens Claudia in her own window")
-        self.freeze.setVisible(c.ready)
+        self.freeze.setVisible(c.ready and not away)
         self.freeze.setText("Resume work" if c.frozen else "Pause new work")
-        self.restart.setVisible(c.ready)
+        self.restart.setVisible(c.ready and not away)
         windows = sys.platform == "win32"
         for key in ("on", "off"):
             self.rows[key].setEnabled(windows and not self.app.demo)
@@ -165,7 +171,7 @@ class ToolsPage(Page):
             self.app.send("!freeze", "Pause new work")
 
     def _restart(self) -> None:
-        if confirm(self, "Restart Claudia?", "She is away for about a minute. The agents keep running.", "Restart"):
+        if confirm(self, "Restart Claudia?", "She first tries whether the new start would work, and is away for a few seconds. The agents keep running.", "Restart"):
             self.app.send("!restart Claudia", "Restart Claudia")
 
     def _close(self) -> None:

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import aftercare, builds, changes, emergency, files, fleet, inbox, link, quiet, telemetry, uptime, vault
+from claudia import aftercare, builds, changes, emergency, files, fleet, inbox, link, one, quiet, restarts, telemetry, uptime, vault
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -113,7 +113,11 @@ def claudia_state(home: Path, now: datetime | None = None) -> Claudia:
         out.reason = "Claudia is not running: she has not written a heartbeat yet."
         return out
     out.age_s = max(0.0, (now - beat).total_seconds())
-    if out.age_s > STALE_S:
+    if one.ended(home, data.get("pid")):              # 4.45.0: known at once, not only when her heartbeat is three minutes old
+        again = restarts.read(home).get("Claudia")
+        out.reason = ("Claudia is restarting. She is back in a moment." if again and again.state == restarts.WAITING and (now - again.at).total_seconds() < 60 else
+                      f"Claudia is not running: she was closed, or she stopped by herself. Her last heartbeat was {fleet.age_text(out.age_s)}.")
+    elif out.age_s > STALE_S:
         out.reason = f"Claudia is not running: her last heartbeat was {fleet.age_text(out.age_s)}."
     elif version_tuple(out.version) < MIN_CLAUDIA:
         out.reason = f"The running Claudia is {out.version or 'an older version'}. These buttons need 3.1.0 or newer."
@@ -156,6 +160,7 @@ class Snapshot:
     free_calls: int = 0                                     # this month, written by the owner's own Oracle
     writer: str = "claude"                                  # who writes Claudia's words: "claude" or "oracle"
     care: dict[str, aftercare.Care] = field(default_factory=dict)       # agents in the first days of a new version
+    restarts: dict[str, restarts.Seen] = field(default_factory=dict)    # agent name -> how its last restart went, while that is news
     uptime: dict[str, list] = field(default_factory=dict)   # agent name -> what it did over the last 7 days
     space: tuple[int, int] | None = None                    # (free, total) bytes on the disk with the backups
     problems: list[str] = field(default_factory=list)       # files that could not be read, in plain words
@@ -267,6 +272,7 @@ class Reader:
         s.cards = part("the agents' figures", lambda: telemetry.cards(agents, root, now=now), [])
         s.uptime = part("the record of who ran when", lambda: uptime.recent(home / "logs", now), {})
         s.care = part("the first days of new versions", lambda: self._care(agents, s, now), {})
+        s.restarts = part("the record of restarts", lambda: self._restarts(agents, now), {})
         s.problems += part("the schedule", lambda: fleet.schedule_problem_lines(fleet.last_schedule), [])
         s.changes = part("the change history", lambda: self._changes(agents), [])
         shown = [c for c in s.changes if c.kind not in ("deploy", "measurement")]
@@ -297,6 +303,16 @@ class Reader:
             del self._cache[k]
         return {a.name: self.cached(f"care:{a.name}:{young[a.name][2]}:{slot}", [], lambda a=a: aftercare.check(
             a.name, young[a.name], aftercare.folders_for(a.home, a.code, young[a.name][1]), s.uptime, now)) for a in agents if a.name in young}
+
+    def _restarts(self, agents, now: datetime) -> dict[str, restarts.Seen]:
+        rows, by_name = restarts.read(self.home), {a.name.lower(): a for a in agents}
+        out = {}
+        for name, r in rows.items():
+            a = by_name.get(name.lower())
+            got = restarts.seen(r, restarts.sign(a.home if a else self.home, a.health_path if a else None), now) if a or name == "Claudia" else None
+            if got:
+                out[a.name if a else name] = got
+        return out
 
     def _changes(self, agents) -> list[changes.Change]:
         paths = [self.home / "evolve" / "deploys.json", self.root / "fleet" / "partners" / "changes.jsonl", self.root]
@@ -366,6 +382,10 @@ def attention(s: Snapshot) -> list[Attention]:
         for alert in c["alerts"]:
             urgent = c["tone"] == "bad"
             out.append(Attention("agent", c["name"], c["name"], alert, "bad" if urgent else "warn"))
+        again = s.restarts.get(c["name"])
+        if again and again.state in restarts.BAD:
+            out.append(Attention("agent", c["name"], f"{c['name']}: did it come back?" if again.state == restarts.UNKNOWN else f"{c['name']}: the restart did not work",
+                                 again.words, "warn" if again.state == restarts.UNKNOWN else "bad"))
         care = s.care.get(c["name"])
         if care and care.worry:
             out.append(Attention("agent", c["name"], f"{c['name']}: a look at {care.new}", care.words(datetime.fromtimestamp(s.at, timezone.utc)), "warn"))
@@ -569,11 +589,16 @@ class Desk:
     def busy(self) -> bool:
         return any(r.open for r in self.requests)
 
-    def doing(self) -> tuple[str, str] | None:
-        """What Claudia was asked for and has not answered yet: (what, how far it is). The one that waits longest, first."""
+    def doing(self, again: dict[str, restarts.Seen] | None = None) -> tuple[str, str] | None:
+        """What Claudia was asked for and has not answered yet: (what, how far it is). The one that waits longest, first.
+        Then the restarts that nobody knows the end of yet."""
         going = [r for r in self.requests if r.open]
         if not going:
-            return None
+            coming = [x for x in (again or {}).values() if x.state == restarts.WAITING]
+            if not coming:
+                return None
+            x = coming[0]
+            return f"Restart {x.agent}", f"Waiting for its first sign of life, {x.seconds} s" + (f". {len(coming) - 1} more after it" if len(coming) > 1 else "")
         r, s = going[0], int(max(0.0, self.clock() - going[0].sent))
         since = f"{s} s" if s < 90 else f"{s // 60} min"
         how = "Sent, not picked up yet" if r.state == "sent" else f"Claudia is on it, {since}"

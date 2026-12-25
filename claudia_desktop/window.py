@@ -401,9 +401,13 @@ class Window(QMainWindow):
         self.worker.run("snapshot", self.reader.read, self.show_snapshot, lambda e: self.toast(f"Could not read the fleet: {e}", "bad"))
 
     def show_snapshot(self, s: core.Snapshot) -> None:
-        self.snap = s
+        before, self.snap = self.snap, s
         if self._closing:
             return
+        for name, x in s.restarts.items():                      # the end of a restart is said once, on whatever page
+            was = before.restarts.get(name)
+            if was and was.state == core.restarts.WAITING and x.state != core.restarts.WAITING:
+                self.toast(x.words, "good" if x.state == core.restarts.BACK else "bad")
         if s.cards and not isinstance(self.ui.get("seen"), dict):
             self.ui["seen"] = core.seen_now(s)                  # the first time there is no news, only a starting point
             self._remember()
@@ -425,10 +429,12 @@ class Window(QMainWindow):
         self.foot.setToolTip(c.discord or c.quiet or c.reason)
 
     def _poll(self) -> None:
-        if not self.desk.busy():
+        if not self.desk.busy() and self.doing.isHidden() and not self.snap.restarts:
             return
         changed = self.desk.poll()
         self._show_doing()
+        if any(x.state == core.restarts.WAITING for x in self.snap.restarts.values()) and time.time() - self.snap.at > 1.5:
+            self.refresh()                                      # somebody is waiting for exactly this
         for r in changed:
             if not r.open:
                 self._answered(r)
@@ -438,7 +444,7 @@ class Window(QMainWindow):
             self.pages[self.current].show_snapshot(self.snap)
 
     def _show_doing(self) -> None:
-        got = self.desk.doing()
+        got = self.desk.doing(self.snap.restarts)
         self.doing.setVisible(got is not None)
         if got is None:
             return

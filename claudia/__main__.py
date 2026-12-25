@@ -89,7 +89,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"Claudia {__version__}")
     p.add_argument("--dry-run", action="store_true", help="log intended actions without performing them")
     sub = p.add_subparsers(dest="command", required=True)
-    sub.add_parser("bot", help="start the Discord bot and its schedulers")
+    b = sub.add_parser("bot", help="start the Discord bot and its schedulers")
+    b.add_argument("--check", action="store_true", help="only look whether it could start; starts and sends nothing")
     sub.add_parser("app", help="open Claudia's window (app --demo shows a made-up fleet)", add_help=False)
     s = sub.add_parser("scribe", help="run one Scribe pass now")
     s.add_argument("--since", type=_positive_float, default=24.0, help="hours of #break-room to read (default 24)")
@@ -214,10 +215,13 @@ def _run(args: argparse.Namespace, settings) -> int:
     ctx = _context(settings)
 
     if cmd == "bot":
-        from claudia.bot import run_bot
+        from claudia.bot import can_start, run_bot
 
-        run_bot(ctx)
-        return 0
+        if args.check:
+            code = can_start()
+            print(f"Claudia {__version__} can start.")
+            return code
+        return run_bot(ctx) or 0
 
     if cmd == "doctor":
         from claudia.doctor import run_doctor

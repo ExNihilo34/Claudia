@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import re
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,9 @@ def _keep(coro: Any, name: str) -> Any:
     return task
 
 TICK_SECONDS = 60
+SAY_S = 2.0
+LEAVE_S = 20.0                     # how long a restart waits for something she is still doing
+NO_TOKEN = "DISCORD_BOT_TOKEN is missing in .env; run 'python -m claudia doctor'."
 CUSTOM_ID_RE = re.compile(
     r"^claudia:(approve|deny|reject|edit|mode|mode_anthropic_only|mode_tri_provider):([A-Za-z0-9_\-]+)$")
 MODE_OPTIONS = (("Anthropic-only", "anthropic_only", "Claude models only (default)"),
@@ -257,14 +261,33 @@ def _run_evolve(p: Any, ctx: Context) -> None:
                 key=f"evolve-refused-{p.id}")
 
 
-def run_bot(ctx: Context) -> None:
+def can_start() -> int:
+    """What run_bot needs before it can do anything (`bot --check`). Raises, with the reason, when something is missing."""
+    import discord  # noqa: F401
+
+    from . import discord_io, heartbeat, inbox, link, meeting, quiet, recover, restarts  # noqa: F401
+    if not os.environ.get("DISCORD_BOT_TOKEN", "").strip():
+        raise SystemExit(NO_TOKEN)
+    return 0
+
+
+def run_bot(ctx: Context) -> int:
+    """Runs until she is closed. The exit code: 0, or one of those in claudia/one.py."""
     import discord
 
     from .discord_io import CardIndex, DiscordMessenger
 
     token = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
     if not token:
-        raise SystemExit("DISCORD_BOT_TOKEN is missing in .env; run 'python -m claudia doctor'.")
+        raise SystemExit(NO_TOKEN)
+    from . import one
+    from . import __version__ as _claudia_version
+    try:                                     # 4.45.0: before anything is read or written, because the other one is in the middle of things
+        held = one.hold(Path(ctx.settings.base_dir), str(_claudia_version))
+    except one.Already as exc:
+        log.warning("%s", exc)
+        print(exc)
+        return one.ALREADY
 
     intents = discord.Intents.default()
     intents.message_content = True
@@ -335,7 +358,6 @@ def run_bot(ctx: Context) -> None:
     # Claudia's own heartbeat (the Deployer watches it when she is the one being deployed).
     try:
         from . import heartbeat as _heartbeat
-        from . import __version__ as _claudia_version
         _heartbeat.start(Path(ctx.settings.base_dir), str(_claudia_version))
     except Exception:  # noqa: BLE001
         log.exception("Claudia's own heartbeat did not start")
@@ -345,6 +367,11 @@ def run_bot(ctx: Context) -> None:
         _inbox.start(ctx, home_dir)
     except Exception:  # noqa: BLE001
         log.exception("the app inbox did not start")
+    from . import restarts
+    try:
+        restarts.resume(ctx)
+    except Exception:  # noqa: BLE001
+        log.exception("could not look after the last restarts")
 
     # 3.2.0: Claudia's seat in the agents' meeting room (claudia/meeting.py + the shared claudia/partners.py).
     seat: dict[str, Any] = {"partner": None}
@@ -388,8 +415,9 @@ def run_bot(ctx: Context) -> None:
             return
         started["done"] = True
         try:
-            from . import __version__ as _v
-            messenger.send(ctx.claudia_channel_id, f"Claudia v{_v} up")
+            mine = restarts.read(home_dir).get("Claudia")
+            if mine is None or ctx.now() - mine.at > timedelta(minutes=5):          # else she has just said that she is back
+                messenger.send(ctx.claudia_channel_id, f"Claudia v{_claudia_version} up")
         except Exception:  # noqa: BLE001
             log.exception("could not post the startup line")
         names = ", ".join(g.name for g in client.guilds) or "none"
@@ -465,13 +493,51 @@ def run_bot(ctx: Context) -> None:
         reply = await asyncio.to_thread(handle_button, pid, emoji in APPROVE_EMOJI, payload.user_id, ctx)
         messenger.send(ctx.claudia_channel_id, reply)
 
+    restart = {"asked": False}
+
     async def main() -> None:
+        gone, loop = asyncio.Event(), asyncio.get_running_loop()
+
+        def leave() -> None:
+            restart["asked"] = True
+            loop.call_soon_threadsafe(gone.set)
+        ctx.leave = leave
+        if ctx.proc is not None:
+            ctx.proc.leave = leave
         async with client:
             _keep(scheduler(), "scheduler")
-            if await link.stay(client, token, line):
-                await asyncio.Event().wait()             # no Discord until she is restarted; the rest of her goes on
+            stay, bye = asyncio.create_task(link.stay(client, token, line)), asyncio.create_task(gone.wait())
+            await asyncio.wait({stay, bye}, return_when=asyncio.FIRST_COMPLETED)
+            if stay.done() and not bye.done() and stay.result():
+                await gone.wait()                        # no Discord until she is restarted; the rest of her goes on
+            bye.cancel()
+            if restart["asked"]:
+                await asyncio.sleep(SAY_S)               # the answer to whoever asked is written and sent first
+                for _ in range(20):
+                    if not _inbox.working(home_dir):
+                        break
+                    await asyncio.sleep(0.5)
+                late = threading.Timer(LEAVE_S, lambda: _end(home_dir, held))
+                late.daemon = True
+                late.start()
+            stay.cancel()
 
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        return
+        return 0
+    if restart["asked"]:
+        return _go_again(home_dir, held)
+    return 0
+
+
+def _go_again(home: Path, held: Any) -> int:
+    from . import one
+    held.close()
+    logging.shutdown()
+    return one.again(home)
+
+
+def _end(home: Path, held: Any) -> None:
+    """She wants to restart, and something she was doing (a slow answer from a model) keeps her: leave without it."""
+    os._exit(_go_again(home, held))

@@ -205,6 +205,14 @@ def _claim(home: Path, path: Path) -> Path | None:
         return None
 
 
+def working(home: Path) -> bool:
+    """Is a request being worked on right now?"""
+    try:
+        return any((inbox_dir(home) / WORKING_DIR).glob("*.json"))
+    except OSError:
+        return False
+
+
 def settle(home: Path, now: datetime | None = None) -> list[dict]:
     """At the start: what was being worked on when Claudia ended. It is never run again, because it may have been done."""
     out = []

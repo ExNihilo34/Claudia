@@ -1,5 +1,22 @@
 # Claudia changelog (code folder)
 
+- v4.45.0-public.1 | 2026-12-24 | Only one Claudia at a time, and a restart that tells you whether the agent really came back. Package version: 4.45.0.
+  - "Restart Claudia" used to start a second Claudia and leave the first one running. Two of them answer everything twice,
+    and the second forgets the build the first is in the middle of. Now she first tries whether the new start would work,
+    then ends, and start_claudia.bat starts her again in the same window. If it would not work she stays, and says why.
+  - A second Claudia for the same folder no longer starts, whoever tries. It says that one is running and closes.
+  - "Restart" of an agent answered "Restarted" the moment the start file was opened, whether the agent came up or not.
+    Now Claudia watches for the first sign of life of the new process and says "back after 9 s", or that it did not come
+    back, or that the old one was never stopped. The agent's page, the list and the side bar show it while it happens.
+  - After a switch to a new version, the old version could vouch for the new one if nothing had stopped it. It cannot now.
+  - If the way back to the old version fails too, Claudia says URGENT with what to do by hand. It used to end silently.
+  - A switch that cannot write the agent's CURRENT file changes nothing, instead of leaving it half done.
+  - Claudia switches her own version the same careful way: the other version has to show that it can start first.
+  - The window knows at once when Claudia was closed, instead of three minutes later.
+  - New: claudia bot --check looks whether she could start, and starts and sends nothing.
+  - claudia/one.py, claudia/restarts.py, claudia/bot.py, claudia/deployer.py, claudia/process.py, claudia/commands.py,
+    claudia/install.py, claudia/recover.py, start_claudia.bat, claudia_desktop/, tests/unit/test_v4450_restart.py.
+
 - v4.44.0-public.1 | 2026-12-24 | A request from the window runs once or not at all, and you see on every page what Claudia is busy with. Package version: 4.44.0.
   - Claudia now takes a request out of her inbox before she starts on it. Before, she removed it afterwards: if Windows
     held the file for a moment, the same request ran again two seconds later, "more budget for a build" included.

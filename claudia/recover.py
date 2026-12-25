@@ -130,7 +130,8 @@ def switches(ctx: Any, boot: datetime, now: datetime) -> int:
     for agent, rows in data.items():
         last = rows[-1] if isinstance(rows, list) and rows and isinstance(rows[-1], dict) else {}
         when = parse_ts(last.get("ts"))
-        if not when or when >= boot or now - when < OVER or last.get("ok") or last.get("rolled_back") or last.get("manual_rollback") or last.get("cut_off"):
+        herself = agent.lower() == "claudia"               # 4.45.0: she hands over to the other version, which ends up here at once
+        if not when or when >= boot or (now - when < OVER and not herself) or last.get("ok") or last.get("rolled_back") or last.get("manual_rollback") or last.get("cut_off"):
             continue
         try:
             entry = ctx.registry.get(agent)
@@ -148,6 +149,10 @@ def switches(ctx: Any, boot: datetime, now: datetime) -> int:
         if seen is not None and seen.running and (seen.version == new or not seen.version):
             last.update(ok=True, deployed_at=when.isoformat(), cut_off="it runs")
             _shipped(ctx, pid, last, when)
+            if herself:
+                ctx.say(f"I run on {new} now. !rollback {agent} takes me back.", key=f"recover:switch:{agent}:{when.isoformat()}")
+                done += 1
+                continue
             ctx.say(f"I was stopped while switching {agent} to {new}. It runs, so I wrote it down as switched on. !rollback {agent} takes it back.", key=f"recover:switch:{agent}:{when.isoformat()}")
         elif now - boot >= WAIT:
             last["cut_off"] = "it does not run"

@@ -87,6 +87,7 @@ class Context:
     config_dir: Path | None = None
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(timezone.utc))
     background: Callable[[Callable[[], None], str], None] | None = None
+    leave: Callable[[], None] | None = None          # set while the bot runs: end, and be started again (claudia/one.py)
 
     @classmethod
     def create(cls, settings: Any = None) -> "Context":
@@ -457,10 +458,43 @@ def _cmd_set(ctx: Context, args: str) -> str:
 
 
 def _cmd_restart(ctx: Context, args: str) -> str:
+    if args.strip().lower() == ctx.limits.self_name.lower():
+        return _restart_herself(ctx)
+    from . import restarts
     entry = ctx.registry.get(args.strip())
     ctx.limits.check_deploy(entry.name)
-    ctx.proc.restart(entry)
-    return f"Restarted {entry.name}.{_dry_tag(ctx)}"
+    if _dry_tag(ctx):
+        ctx.proc.restart(entry)
+        return f"I would restart {entry.name} now.{_dry_tag(ctx)}"
+    r = restarts.begin(ctx, entry.name, Path(entry.folder), getattr(entry, "heartbeat_path", None))
+    try:
+        ctx.proc.restart(entry)
+    except Exception as exc:
+        restarts.end(ctx, r, restarts.FAILED, f"{entry.name} could not be started: {exc}")
+        raise ValueError(f"{entry.name} could not be started: {exc}") from exc
+    ctx.spawn(lambda: restarts.watch(ctx, r, Path(entry.folder), getattr(entry, "heartbeat_path", None)), f"restart-{entry.name}")
+    return f"Restarting {entry.name}. I watch for its first sign of life and tell you when it is back, or that it is not."
+
+
+def _restart_herself(ctx: Context) -> str:
+    """4.45.0: "Restart Claudia" started a second one and left the first running. Now the new code first shows that it can start."""
+    from . import one, restarts
+    if _dry_tag(ctx):
+        return f"I would restart now.{_dry_tag(ctx)}"
+    busy = ctx.limits.in_flight()
+    if busy:
+        raise ValueError(f"a build for {busy.get('agent', 'an agent')} is running, and a restart would cut it off. Ask me again when it is done")
+    if ctx.limits.deploys_in_progress():
+        raise ValueError(f"I am switching {', '.join(ctx.limits.deploys_in_progress())} right now. Ask me again when that is done")
+    home = Path(ctx.settings.base_dir)
+    if ctx.leave is None or not one.can_return(home):
+        raise ValueError("nobody would start me again from here. Close me and open start_claudia.bat")
+    wrong = one.trial(home)
+    if wrong:
+        raise ValueError(f"I stay, because the new start would fail: {wrong}")
+    restarts.begin(ctx, ctx.limits.self_name, home)
+    ctx.leave()
+    return "I am restarting. The agents go on without me; I tell you when I am back."
 
 
 def _cmd_freeze(ctx: Context, args: str) -> str:
@@ -966,7 +1000,8 @@ def handle_command(text: str, user_id: Any, ctx: Context) -> str:
         log.warning("refused !%s from non-owner %s", name, user_id)
         return refusal
     try:
-        ctx.limits.check_action(name)
+        if not (name == "restart" and args.strip().lower() == ctx.limits.self_name.lower()):      # that starts nothing new, paused or not
+            ctx.limits.check_action(name)
         return handler(ctx, args)
     except LimitError as exc:
         return str(exc) if str(exc).startswith("Refused") else f"Refused: {exc}"      # 4.0.0: never "Refused: Refused:"

@@ -8,7 +8,7 @@ from PySide6.QtGui import QAccessible
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QPushButton, QWidget
 
-from claudia_desktop import theme
+from claudia_desktop import core, theme
 from .conftest import settle, until
 
 
@@ -120,7 +120,7 @@ def test_nothing_is_sent_while_claudia_is_off(window, engine, home):
 
 
 def test_emergency_stop_works_even_when_claudia_is_off(window, engine, home, answer):
-    engine.listening = False
+    engine.stop()                                   # and wait for it: a pretend Zapp in the middle of a step would take the request away
     answer(yes=True)
     window.go("fleet")
     window.estop(["zapp", "meowth"])
@@ -403,3 +403,47 @@ def test_what_claudia_is_busy_with_is_shown_on_every_page(window, engine):
     inbox._write_json(inbox.inbox_dir(window.home) / inbox.DONE_DIR / f"{r.rid}.json", {"id": r.rid, "reply": "Done.", "ok": True})
     window._poll()
     assert not window.doing.isVisible() and not r.open
+
+
+def test_a_restart_is_followed_to_its_end(window, home, engine):
+    """4.45.0: the page of the agent, the list, the side bar and the message at the end all say how a restart goes."""
+    from datetime import datetime, timedelta, timezone
+
+    from claudia import restarts
+    engine.listening = False
+    page, now = window.pages["fleet"], datetime.now(timezone.utc)
+    r = restarts.Restart("NineS", (now - timedelta(seconds=5)).isoformat(), pid=4242, version="2.10.0")
+    restarts.write(home, r)
+    window.go("fleet")
+    window.refresh()
+    until(lambda: "NineS" in window.snap.restarts)
+    page.open_item("NineS")
+    settle()
+    assert page.again.text.text().startswith("Waiting for NineS's first sign of life.")
+    assert any(b.text() == "Restarting…" and not b.isEnabled() for b in page.buttons.findChildren(QPushButton))
+    window._poll()
+    assert not window.doing.isHidden() and window.doing_what.text() == "Restart NineS"
+    r.state, r.words, r.ended = restarts.SILENT, "No sign of life from NineS 3 minutes after the restart. Its log says why.", now.isoformat()
+    restarts.write(home, r)
+    window.refresh()
+    until(lambda: window.snap.restarts["NineS"].state == restarts.SILENT)
+    settle()
+    assert page.again.property("tone") == "bad" and not page.again.action.isHidden() and "No sign of life" in window.toast_box.text.text()
+    assert any(a.title == "NineS: the restart did not work" for a in core.attention(window.snap))
+    window._poll()
+    assert window.doing.isHidden()
+
+
+def test_a_closed_claudia_is_known_at_once(home):
+    """Her heartbeat stays fresh for three minutes; her lock is gone the moment she is."""
+    import json
+    import os
+
+    from claudia import one
+    held = one.hold(home)
+    beat = json.loads((home / "health.json").read_text())
+    (home / "health.json").write_text(json.dumps({**beat, "pid": os.getpid()}))
+    assert core.claudia_state(home).ready
+    held.close()
+    c = core.claudia_state(home)
+    assert not c.ready and "she was closed" in c.reason

@@ -16,9 +16,14 @@ if not exist logs mkdir logs
 chcp 65001 >nul
 set PYTHONIOENCODING=utf-8
 set "CLAUDIA_HOME=%CD%"
+REM  She ends with code 75 when she wants to be started again ("Restart Claudia"), and with 3 when she already runs.
+set "CLAUDIA_LAUNCHER=2"
+:again
 echo Starting Claudia ... (close this window to stop her)
 .venv\Scripts\python.exe -m claudia bot
 set "RC=%ERRORLEVEL%"
+if "%RC%"=="75" goto again
+if "%RC%"=="3" (timeout /t 15 & exit /b 3)
 if not "%RC%"=="0" (
     echo Claudia stopped with an error (code %RC%^). See logs\claudia.log for details.
     timeout /t 60

@@ -44,20 +44,24 @@ LAUNCHER = r"""@echo off
 rem Claudia launcher (v3 layout, written by switch_to_v3). Settings, keys, state and logs stay in THIS folder.
 rem The file CURRENT names the code folder beside this one (for example Claudia_v3.0.0).
 rem No CURRENT file = the old Claudia 2 code in this folder runs, exactly as before.
+rem 4.45.0: Claudia ends with code 75 when she wants to be started again ("Restart Claudia"), and with 3 when she already runs.
 setlocal
-cd /d "%~dp0"
+set "HERE=%~dp0"
+set "CLAUDIA_LAUNCHER=2"
+:again
+cd /d "%HERE%"
 if not exist "logs" mkdir "logs"
 set "CODE="
 if exist CURRENT set /p CODE=<CURRENT
 if not defined CODE goto v2
-if not exist "%~dp0..\%CODE%\claudia\__main__.py" (
+if not exist "%HERE%..\%CODE%\claudia\__main__.py" (
     echo CURRENT names "%CODE%" but that folder was not found. Starting Claudia 2 instead.
     goto v2
 )
 set "CLAUDIA_HOME=%CD%"
-set "PY=%~dp0..\%CODE%\.venv\Scripts\python.exe"
+set "PY=%HERE%..\%CODE%\.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=python"
-cd /d "%~dp0..\%CODE%"
+cd /d "%HERE%..\%CODE%"
 echo Starting Claudia from %CODE% ...
 "%PY%" -m claudia bot
 goto done
@@ -67,7 +71,10 @@ echo Starting Claudia...
 "%PY%" -m claudia bot
 :done
 set "RC=%ERRORLEVEL%"
+if "%RC%"=="75" echo Claudia restarts ... & goto again
+if "%RC%"=="3" timeout /t 15 & goto end
 if not "%RC%"=="0" echo Claudia stopped with an error (code %RC%). See logs\claudia.log for details.
+:end
 endlocal & exit /b %RC%
 """
 
@@ -316,6 +323,7 @@ UPDATE_SUMMARIES = {
     "4.42.0": "what is new since your old version is announced and listed, one line per version, with details a click away",
     "4.43.0": "an emergency stop is only called done when that was really seen, and tells you to look yourself when it cannot tell",
     "4.44.0": "a request from the window can no longer run twice, or be called undelivered while it runs",
+    "4.45.0": "only one Claudia runs at a time, she can restart herself, and a restart is followed until the agent is really back",
 }
 
 

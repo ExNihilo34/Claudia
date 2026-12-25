@@ -41,6 +41,7 @@ class ProcessControl:
         self._popen = popen or subprocess.Popen
         self._run = run or subprocess.run
         self._pids: dict[str, int] = {}
+        self.leave: Callable[[], None] | None = None          # set while Claudia's bot runs: she ends and is started again
 
     def stop(self, agent: Any) -> None:
         pid = self._pids.pop(agent.name, None)
@@ -81,6 +82,12 @@ class ProcessControl:
 
     def restart(self, agent: Any) -> None:
         moved.refuse(agent.name, getattr(agent, "folder", None), "restart it")
+        if getattr(agent, "is_self", False) and not self.dry_run:          # 4.45.0: this started a second Claudia next to the first
+            from claudia import one
+            try:
+                one.hold(Path(agent.folder), wait_s=0).close()
+            except one.Already as exc:
+                raise ProcessError(f"{exc} She restarts with !restart Claudia, or close her first.") from exc
         self.stop(agent)
         self.start(agent)
 
