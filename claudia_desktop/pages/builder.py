@@ -633,7 +633,7 @@ class BuilderPage(Page):
             status = st.get("status", "")
             self.run_stack.setCurrentIndex(1)
             self.run_shape.set(RUN_TONE.get(status, "muted"))
-            self.run_state.setText(f"{RUN_WORDS.get(status, status)}, started {local(st.get('created'), '%b %d, %H:%M')}" + (", practice" if st.get("mock") else ""))
+            self.run_state.setText(f"{RUN_WORDS.get(status, status)}, started {local(st.get('created'), '%b %d, {time}')}" + (", practice" if st.get("mock") else ""))
             self.run_name.setText(f"{spec.get('name') or rid} {spec.get('version') or ''}".strip())
             self.run_steps.set(r["stage_index"], RUN_TONE.get(status, "accent"))
             self.run_cost.set("Spent", r["cost"], st.get("run_cap") or None)

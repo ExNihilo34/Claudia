@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
-from ..core import OWN_APP_ONLY, Snapshot, attention, is_stopped, local
+from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line
 from ..theme import T
-from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Status, button, clear, column, confirm,
+from ..widgets import (Banner, Empty, Facts, Flow, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, button, clear, column, confirm,
                        label, row, stacked)
 from . import Page
 
@@ -23,6 +25,10 @@ class FleetPage(Page):
         self.stop = button("Emergency stop", self.stop_all, "stop", "Stops Zapp and Meowth at once. Sells nothing.  Ctrl+Shift+S")
         self.head.addWidget(self.stop, 0, Qt.AlignmentFlag.AlignTop)
 
+        self.news = Banner("", "info", "Show me", self.show_news)
+        self.got_it = button("Got it", self._got_it, "quiet", "Start counting from now")
+        self.news.layout().addWidget(self.got_it)
+        self.lay.addWidget(self.news)
         self.needs_head = label("Needs you", "head")
         self.needs = RowList("Things that need you")
         self.needs.fit = True
@@ -94,7 +100,9 @@ class FleetPage(Page):
     def show_snapshot(self, s: Snapshot) -> None:
         running = sum(1 for c in s.cards if c["state"] == "running")
         needs = attention(s)
-        self.sub.setText(f"{running} of {len(s.cards)} running" + (f", updated {local_time(s.at)}" if s.at else ""))
+        self.sub.setText(f"{running} of {len(s.cards)} running" + (f", updated {clock(datetime.fromtimestamp(s.at))}" if s.at else ""))
+        fresh = news(self.app.ui.get("seen"), s)
+        self.news.show_text(f"Since {local(datetime.fromtimestamp(float(self.app.ui['seen'].get('at') or 0), timezone.utc))}: {news_line(fresh)}." if fresh else "", "info")
         self.needs.itemDelegate().lines = 2 if len(needs) <= 4 else 1
         self.needs.show_items([Item(f"{a.kind}:{a.target}:{a.detail[:40]}", a.title, a.detail, tone=a.tone,
                                     say={"bad": "urgent", "warn": "worth a look", "accent": "your decision"}[a.tone], data=a) for a in needs])
@@ -181,6 +189,25 @@ class FleetPage(Page):
         return out
 
     # ------------------------------------------------------------------ doing
+    def show_news(self) -> None:
+        items = news(self.app.ui.get("seen"), self.app.snap)
+        s = Sheet(self, "Since you last looked", news_line(items) + ".", "Got it", cancel="Close")
+        rows = RowList("What is new")
+        rows.show_items([Item(str(i), n.title, n.detail, tone=n.tone, data=n) for i, n in enumerate(items)])
+        rows.setMinimumHeight(min(T.px(380), T.px(56) * max(1, len(items)) + 8))
+        went: list = []
+        rows.opened.connect(lambda it: (went.append(it.data), s.reject()))
+        s.body.addWidget(rows)
+        rows.setFocus()
+        if s.exec():
+            self._got_it()
+        elif went:
+            self.app.go(went[0].page, went[0].target)
+
+    def _got_it(self) -> None:
+        self.app.seen()
+        self.show_snapshot(self.app.snap)
+
     def _choose(self, name: str) -> None:
         self.agent = name
         self._show_agent(self.app.snap)
@@ -223,10 +250,3 @@ class FleetPage(Page):
 
 def _plain(headline: str) -> str:
     return str(headline).replace(" | ", ", ")
-
-
-def local_time(at: float) -> str:
-    from datetime import datetime
-    return f"{datetime.fromtimestamp(at):%H:%M:%S}"
-
-

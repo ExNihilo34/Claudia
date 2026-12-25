@@ -8,6 +8,7 @@ Desk          sends a request to the running Claudia and follows it until she an
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -52,9 +53,17 @@ def home_default() -> Path:
     return base_dir()
 
 
-def local(value: Any, fmt: str = "%b %d, %H:%M") -> str:
+def clock(when: datetime) -> str:
+    """7:05 PM, the way the agents' schedules are written."""
+    return f"{when.hour % 12 or 12}:{when:%M} {'AM' if when.hour < 12 else 'PM'}"
+
+
+def local(value: Any, fmt: str = "%b %d, {time}") -> str:
     ts = value if isinstance(value, datetime) else parse_ts(value)
-    return ts.astimezone().strftime(fmt) if ts else ""
+    if not ts:
+        return ""
+    here = ts.astimezone()
+    return here.strftime(fmt).replace("{time}", clock(here))
 
 
 def money(value: Any) -> str:
@@ -300,6 +309,64 @@ def attention(s: Snapshot) -> list[Attention]:
     out += [Attention("file", "", "A file could not be read", text, "warn") for text in s.problems]
     order = {"bad": 0, "accent": 1, "warn": 2}
     return sorted(out, key=lambda a: order[a.tone])
+
+
+# --------------------------------------------------------------------------------------- since you last looked
+@dataclass(frozen=True)
+class News:
+    page: str              # where it opens
+    target: str
+    title: str
+    detail: str
+    tone: str
+
+
+def _mark(change: changes.Change) -> str:
+    return hashlib.sha256(change.key.encode("utf-8")).hexdigest()[:12]
+
+
+def seen_now(s: Snapshot) -> dict:
+    """What the owner has seen: compared with a later snapshot, the difference is the news. Holds no texts."""
+    return {"at": s.at, "changes": [_mark(c) for c in s.changes[:500]], "proposals": {p["id"]: p.get("status") for p in s.proposals},
+            "versions": {c["name"]: c["version"] for c in s.cards}}
+
+
+def news(seen: Any, s: Snapshot) -> list[News]:
+    """Everything that is different since `seen`: versions first, then decisions, then other changes."""
+    if not isinstance(seen, dict) or not s.at:
+        return []
+    out: list[News] = []
+    versions = seen.get("versions") if isinstance(seen.get("versions"), dict) else {}
+    moved = set()
+    for c in s.cards:
+        before = versions.get(c["name"])
+        if before is None:
+            out.append(News("fleet", c["name"], f"{c['name']} joined the fleet", f"Version {c['version'] or 'unknown'}.", "accent"))
+        elif c["version"] and before != c["version"]:
+            moved.add((c["name"], c["version"]))
+            out.append(News("history", c["name"], f"{c['name']} runs {c['version']}", f"It was {before or 'unknown'}.", "good"))
+    states = seen.get("proposals") if isinstance(seen.get("proposals"), dict) else {}
+    for p in s.proposals:
+        st = str(p.get("status"))
+        if p["id"] not in states or states[p["id"]] != st:
+            what = "New idea" if p["id"] not in states and st in MOVING else STATUS_WORDS.get(st, st)
+            out.append(News("proposals", p["id"], f"{p.get('target_agent', '?')}: {what}", str(p.get("change") or ""), STATUS_TONE.get(st, "muted")))
+    old = set(seen.get("changes") if isinstance(seen.get("changes"), list) else [])
+    for c in s.changes[:500]:
+        if c.kind in ("deploy", "undocumented", "measurement") or _mark(c) in old or c.when.timestamp() < float(seen.get("at") or 0) - 14 * 86400:
+            continue
+        out.append(News("history", c.agent, f"{c.agent}{' ' + c.version if c.version else ''}", c.title, "good" if (c.agent, c.version) in moved else "muted"))
+    return out
+
+
+def news_line(items: list[News]) -> str:
+    """'2 agents on a new version, 1 proposal moved, 3 changes'"""
+    n = {k: 0 for k in ("runs", "joined", "proposal", "change")}
+    for x in items:
+        n["runs" if " runs " in x.title and x.page == "history" else "joined" if x.page == "fleet" else "proposal" if x.page == "proposals" else "change"] += 1
+    words = {"runs": ("agent on a new version", "agents on a new version"), "joined": ("new agent", "new agents"),
+             "proposal": ("proposal moved", "proposals moved"), "change": ("change noted", "changes noted")}
+    return ", ".join(f"{v} {words[k][v != 1]}" for k, v in n.items() if v)
 
 
 # --------------------------------------------------------------------------------------- what a proposal offers

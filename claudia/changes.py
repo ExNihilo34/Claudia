@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from claudia.fleet import AgentLive, parse_ts, read_json, read_text, release_folders, utcnow, version_key, version_of
+from claudia.fleet import AgentLive, parse_ts, read_json, release_folders, utcnow, version_key, version_of
 
 _LINE_RE = re.compile(r"^\s*-\s*(?P<kind>[^|]+?)\s*\|\s*(?P<date>\d{4}-\d{2}-\d{2})\s*\|\s*(?P<rest>.*)$")
 _PID_RE = re.compile(r"^(?P<pid>(?:P\d{8}-[0-9a-f]{4,}|[a-z][a-z0-9]*(?:-[\w.]+)+))\s*\|\s*(?P<text>.*)$", re.S)

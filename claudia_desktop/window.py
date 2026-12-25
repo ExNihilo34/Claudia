@@ -27,6 +27,7 @@ from .pages.spending import SpendingPage
 from .pages.tools import ToolsPage
 from .theme import T
 from .widgets import Item, LogoMark, NavButton, RowList, Sheet, Status, button, column, label, row
+from .tray import Tray
 from .worker import Worker
 
 PAGES = [FleetPage, AskPage, ProposalsPage, BuilderPage, HistoryPage, SpendingPage, LogsPage, ToolsPage, SettingsPage]
@@ -160,7 +161,9 @@ class Window(QMainWindow):
         self.setWindowTitle("Claudia" + (" (demo)" if demo else ""))
         self.setWindowIcon(app_icon())
         self.setMinimumSize(640, 480)
-        self._closing = False
+        self._closing = self._quitting = False
+        self.tray = Tray(self)
+        self._stay_alive()
         self.current = page if page in {p.key for p in PAGES} else "fleet"
         self._build()
         self._place()
@@ -319,8 +322,12 @@ class Window(QMainWindow):
         self.snap = s
         if self._closing:
             return
+        if s.cards and not isinstance(self.ui.get("seen"), dict):
+            self.ui["seen"] = core.seen_now(s)                  # the first time there is no news, only a starting point
+            self._remember()
         self.pages[self.current].show_snapshot(s)
         self.update_counts()
+        self.tray.look(s)
 
     def update_counts(self) -> None:
         s = self.snap
@@ -489,11 +496,38 @@ class Window(QMainWindow):
         if key == "settings":
             ns.look.setFocus()
 
+    def keep(self, **kw) -> None:
+        self.ui.update(kw)
+        self._remember()
+        self._stay_alive()
+
+    def _stay_alive(self) -> None:
+        """With the window hidden in the tray, closing a dialog must not end the program."""
+        QApplication.instance().setQuitOnLastWindowClosed(not (self.ui.get("stay") and self.tray.icon))
+
     def _remember(self) -> None:
         core.save_ui_state(self.home, self.ui)
 
     # ------------------------------------------------------------------ closing
+    def quit(self) -> None:
+        self._quitting = True
+        if not self.close():
+            self._quitting = False
+
+    def seen(self) -> None:
+        """The owner has read the news: from now on only what is newer counts."""
+        self.ui["seen"] = core.seen_now(self.snap)
+        self._remember()
+
     def closeEvent(self, event) -> None:  # noqa: N802
+        if self.ui.get("stay") and self.tray.icon and not self._quitting:
+            event.ignore()
+            self.hide()
+            if not self.ui.get("stay_told"):
+                self.ui["stay_told"] = True
+                self._remember()
+                self.tray.say("Claudia is still here", "She keeps watching from the tray. Right-click her mark there to quit.")
+            return
         for p in self.pages.values():
             if not p.leave_ok():
                 event.ignore()
@@ -505,6 +539,10 @@ class Window(QMainWindow):
         self.ui["closed"] = int(time.time())
         self._remember()
         self.worker.close()
+        if self.tray.icon:
+            self.tray.icon.hide()
         super().closeEvent(event)
+        if self._quitting:
+            QApplication.instance().quit()
 
 

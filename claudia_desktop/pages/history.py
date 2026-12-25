@@ -131,7 +131,7 @@ class HistoryPage(Page):
             self._deploy = c
             self.over.setText(f"{c['agent']}, switched on by Claudia")
             self.what.setText(it.detail)
-            self.facts.show_pairs([("When", local(c["ts"], "%A, %B %d, %H:%M")), ("From", c.get("old_version") or c.get("from") or ""),
+            self.facts.show_pairs([("When", local(c["ts"], "%A, %B %d, {time}")), ("From", c.get("old_version") or c.get("from") or ""),
                                    ("To", c.get("new_version") or c.get("to") or ""), ("Backup", c.get("backup") or "none recorded"),
                                    ("Proposal", c.get("proposal_id") or "")])
             self._ref = str(c.get("proposal_id") or "")

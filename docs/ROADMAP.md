@@ -27,6 +27,7 @@ with private details removed. A public edition is named after the private versio
 | 3.4.1-public.1 | 2026-12-20 | From the weekly review of the agents' talk: Claudia's meeting-room desk shows file facts (what Tank is and what it installed, since when each agent is on its version, why a stopped Zapp waits for the owner), so the room stops sending those questions to the owner. | 14 new tests; unit, acceptance and held-out all pass. In the week reviewed, 3 recurring questions took up most of 65 room messages. |
 | 4.0.0-public.1 | 2026-12-24 | A native window for everything Claudia does; the browser page is gone. Three old defects fixed on the way. | tests/desktop: the real window on a made-up fleet, every page in four sizes and both looks. |
 | 4.1.0-public.1 | 2026-12-24 | See what a new version changes (files, settings, risks) before switching it on. | 9 new tests; the demo's built version shows 4 files, 2 settings and no warnings in one click. |
+| 4.2.0-public.1 | 2026-12-24 | What is new since you last looked, and a notification when something needs you, also from the tray. | 7 new tests: nothing new right after looking, no repeat within half an hour, first start is silent. |
 
 ## Next candidates (best first; re-ranked every week)
 

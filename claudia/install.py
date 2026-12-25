@@ -273,6 +273,7 @@ UPDATE_SUMMARIES = {
               "spending, logs, tools and settings; the builder no longer opens in a browser; run setup_and_test.bat once, "
               "because the window needs one more package (PySide6-Essentials)"),
     "4.1.0": "before you switch a new version on you can see every file and setting it changes, with anything risky on top",
+    "4.2.0": "the Fleet page says what changed since you last looked, and Windows tells you when something new needs you",
 }
 
 

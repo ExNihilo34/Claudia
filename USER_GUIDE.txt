@@ -1,4 +1,4 @@
-CLAUDIA 4.1.0 - USER GUIDE (plain language)
+CLAUDIA 4.2.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -66,6 +66,13 @@ DISCORD (#claudia)
   !help             everything else (queue, approve, evolve, deploy, rollback, freeze ...)
   Claudia also posts by herself when: an agent stops answering or comes back; a stop or halt is set or
   lifted; an agent starts running a different version; a change made outside her is noticed.
+
+SINCE YOU LAST LOOKED (new in 4.2.0)
+  A line on top of the Fleet page counts what changed since you last pressed "Got it": new versions, proposals
+  that moved and other changes. "Show me" lists them; open one to go to it.
+  When something new needs you while the window is not in front, Windows shows a notification; click it to go there.
+  Settings, This window: switch notifications off, or let Claudia's window keep watching from the tray (the small
+  icons by the clock) after you close it. Right-click her mark there to open the window, stop Zapp and Meowth, or quit.
 
 BUILDING OR IMPROVING AN AGENT
   Builder page, "Plan a new agent" or "Improve an agent". You describe what you want,

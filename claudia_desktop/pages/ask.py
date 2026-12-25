@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QPlainTextEdit, QSizePolicy, 
 from claudia import inbox
 from claudia.fleet import parse_ts
 
-from ..core import Request, Snapshot
+from ..core import Request, Snapshot, clock
 from ..theme import T
 from ..widgets import Banner, Flow, Pane, Scroll, button, clear, column, label, row
 from . import Page
@@ -130,12 +130,12 @@ class AskPage(Page):
                 d = label(day, "label")
                 d.setAlignment(Qt.AlignmentFlag.AlignHCenter)
                 self.talk.addWidget(d)
-            self._add(r["who"], r["text"], f"{when:%H:%M}" if when else "")
+            self._add(r["who"], r["text"], clock(when) if when else "")
         for r in failed:
-            self._add("owner", r.text, f"{datetime.fromtimestamp(r.sent):%H:%M}")
+            self._add("owner", r.text, clock(datetime.fromtimestamp(r.sent)))
             self._add("claudia", r.reply, "not delivered", "warn")
         for r in extra:
-            self._add("owner", r.text, f"{datetime.fromtimestamp(r.sent):%H:%M}")
+            self._add("owner", r.text, clock(datetime.fromtimestamp(r.sent)))
         if not rows and not extra and not failed:
             e = label("Say hello, or press one of the buttons below. Everything you say here is also kept in Claudia's record.", "muted")
             e.setAlignment(Qt.AlignmentFlag.AlignHCenter)

@@ -121,6 +121,18 @@ class SettingsPage(Page):
             grid.addWidget(n, i, 0)
             grid.addWidget(w, i, 1)
         grid.addWidget(self.motion, 2, 0)
+        self.notify = QCheckBox("Tell me when something new needs me")
+        self.notify.setToolTip("A notification from Windows, only while this window is not in front")
+        self.notify.setChecked(bool(self.app.ui.get("notify", True)))
+        self.notify.toggled.connect(lambda on: self.app.keep(notify=on))
+        self.stay = QCheckBox("Keep watching from the tray when I close the window")
+        self.stay.setChecked(bool(self.app.ui.get("stay", False)))
+        self.stay.toggled.connect(lambda on: self.app.keep(stay=on))
+        if not self.app.tray.icon:
+            self.stay.setEnabled(False)
+            self.stay.setToolTip("This computer has no tray")
+        grid.addWidget(self.notify, 3, 0, 1, 2)
+        grid.addWidget(self.stay, 4, 0, 1, 2)
         p.lay.addLayout(grid)
         self.groups["This window"] = p
         return p

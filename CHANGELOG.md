@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.2.0-public.1 | 2026-12-24 | Since you last looked, and told when something needs you. Package version: 4.2.0.
+  - The Fleet page counts what is new since you last pressed "Got it": new versions, proposals that moved, other
+    changes. "Show me" lists them and opens each one. Only short fingerprints are stored, no texts.
+  - A notification when something new needs you while the window is not in front. One line for several things at
+    once, never the same thing twice in half an hour, and nothing for trouble that was there when you opened it.
+  - The window can keep watching from the tray after you close it (off until you choose it in Settings).
+  - Times in the window read 7:05 PM, like the agents' schedules.
+  - New claudia_desktop/tray.py; tests/desktop/test_news_and_tray.py.
+
 - v4.1.0-public.1 | 2026-12-24 | See what a new version changes before you switch it on. Package version: 4.1.0.
   - A built proposal has "What it changes": a summary first, then every file and setting, line by line. The same
     view opens from History for any version, also those that were not built by Claudia.

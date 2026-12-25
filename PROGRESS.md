@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 3: 4.2.0, since you last looked (2026-12-24)
+
+**Improvement.** The owner had to compare the pages with memory; now one line says what changed, and a notification
+says when a decision or trouble is new. **Design.** News line and list on Fleet, tray mark, 12-hour times.
+**Checks (PASS).** tests/desktop/test_news_and_tray.py; dark 1280x820 and light 640x480 looked at.
+**UNTESTED.** Windows' own notification and tray (the tests use a stand-in for the tray).
+
 ## Run 2: 4.1.0, see what a new version changes (2026-12-24)
 
 **Improvement.** The owner used to say yes to a finished build without seeing what was in it. Now one click shows a
