@@ -71,6 +71,9 @@ graduation_veto_hours = 24
 # Blank quiet_from means never. What cannot wait (an agent with real money going down) is always said at once.
 quiet_from = ""
 quiet_to = "7"
+# The week in one message without asking: "6 18" Sunday at 6 PM, "0 8" Monday at 8 AM, "4 17" Friday at 5 PM,
+# "5 9" Saturday at 9 AM (PC local time). Blank means never; !week always answers.
+week_message = ""
 # Days after a deploy before the before/after measurement runs.
 measure_days = 7
 # Days within which a repeated proposal (same target and change) counts as a duplicate.

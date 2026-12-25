@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from claudia import files
+from claudia import files, week
 from claudia.settings_edit import _replace_in_section
 
 
@@ -60,6 +60,7 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         Field("model.max_tokens", "Longest answer", "In tokens; 1,000 tokens is about 750 words.", "int", 16, 8192, 1024),
         Field("schedule.scribe_hour", "Hour to read the break room", "0 to 23, this PC's time.", "int", 0, 23, 6),
         Field("schedule.reminder_hours", "Hours between reminders", "For proposals still waiting for you.", "float", 1, 168, 24.0),
+        Field("schedule.week_message", "The week in one message", "What History, \"The week\" shows, sent to #claudia by itself.", "choice", default="", choices=(("", "Never"), *((k, f"Every {v}") for k, v in week.TIMES.items()))),
         Field("schedule.measure_days", "Days before a change is measured", "Before and after are the same length.", "int", 1, 90, 7),
         Field("schedule.certification_hours", "Hours to wait for the other agents", "Then the proposal expires.", "float", 1, 720, 48.0),
         Field("deploy.heartbeat_timeout_s", "Seconds to wait after switching on", "No sign of life by then: Claudia goes back to the old version.", "float", 10, 900, 900.0),

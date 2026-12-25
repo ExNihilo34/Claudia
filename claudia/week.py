@@ -16,6 +16,8 @@ from .changes import Change
 from .fleet import parse_ts, read_json
 
 WEEK = timedelta(days=7)
+LATE = timedelta(hours=36)               # a weekly message whose time passed while she was off still comes for this long
+TIMES = {"6 18": "Sunday at 6 PM", "0 8": "Monday at 8 AM", "4 17": "Friday at 5 PM", "5 9": "Saturday at 9 AM"}
 BACK = 4                                 # the record of who ran when is kept for five weeks
 
 
@@ -108,6 +110,29 @@ class Week:
         out += ["", f"Spent: ${self.usd:,.2f}" + (f", ${self.built_usd:,.2f} of it on builds" if self.built_usd else "") + f" (the week before: ${self.usd_before:,.2f})"]
         text = "\n".join(out)
         return text if len(text) <= limit else text[:limit - 3].rsplit("\n", 1)[0] + "\n..."
+
+
+def weekly(home: Path) -> str:
+    """When the owner wants the week in one message without asking: a key of TIMES, or "" for never. 4.71.0."""
+    from .config import load_toml
+    try:
+        got = str((load_toml(Path(home) / "config" / "claudia.toml").get("schedule") or {}).get("week_message", ""))
+    except Exception:  # noqa: BLE001 - blank, damaged or missing: never
+        return ""
+    return got if got in TIMES else ""
+
+
+def due(home: Path, now: datetime) -> str:
+    """The name of the weekly message that should have gone out by now, "" when there is none. It is the same name until the next one."""
+    got = weekly(home)
+    if not got:
+        return ""
+    day, hour = map(int, got.split())
+    here = now.astimezone().replace(tzinfo=None)            # by the clock on the wall, also in the week summer time ends
+    at = (here - timedelta(days=(here.weekday() - day) % 7)).replace(hour=hour, minute=0, second=0, microsecond=0)
+    if at > here:
+        at -= WEEK
+    return f"week:{at:%Y-%m-%d}" if here - at < LATE else ""
 
 
 def _count(n: int, what: str) -> str:

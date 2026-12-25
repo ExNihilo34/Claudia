@@ -1,5 +1,12 @@
 # Claudia changelog (code folder)
 
+- v4.71.0-public.1 | 2026-12-24 | The week comes to you. Package version: 4.71.0.
+  - Settings, "The week in one message": Sunday at 6 PM, Monday at 8 AM, Friday at 5 PM or Saturday at 9 AM. Claudia then sends the
+    page "The week" to #claudia by herself, once. Off until you choose; no restart is needed for it.
+  - If the computer was off at that time, the message comes up to 36 hours later. Quiet hours hold it back like any other news.
+  - The page itself says when it comes, and leads to the choice.
+  - claudia/week.py, claudia/watch.py, config/claudia.toml, claudia_desktop/pages/week.py, claudia_desktop/settings_files.py.
+
 - v4.70.0-public.1 | 2026-12-24 | Where a build's money and time went. Package version: 4.70.0.
   - Builder, "Builds": every build shows its steps in the order of the work and in plain words, with a bar and the amount for each,
     how long it took and how often it was done. Until now that was one line of the builder's own names and numbers.

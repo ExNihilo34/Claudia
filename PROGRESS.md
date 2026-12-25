@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 72: 4.71.0, the week comes to you (2026-12-24)
+
+**Seen**: the page "The week" answers what a busy owner wants to know, but only whoever opens it. **Design.** Four times to choose from
+instead of a day and an hour, off by default because it is a new message. **Improvement.** One message a week instead of looking.
+**Checks (PASS).** 10 new tests, one with the clocks going back; looked at in dark and in light at 130 %, where the first try did not
+fit and was moved.
+
 ## Run 71: 4.70.0, where a build's money and time went (2026-12-24)
 
 **Seen** at a finished build: "contract $0.30, build $0.80, final review $0.23, review $0.25" on one line. **Design.** The steps as bars in

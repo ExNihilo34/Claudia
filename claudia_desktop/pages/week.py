@@ -23,6 +23,7 @@ class WeekPanel(QWidget):
         self.when = label("", "head", wrap=False)
         self.older = button("The week before", lambda: self.go(1), "quiet")
         self.newer = button("The week after", lambda: self.go(-1), "quiet")
+        self.by_itself = button("", lambda: app.go("settings", "schedule.week_message"), "quiet", "Choose when she sends this page to #claudia")
         self.take = button("Copy as text", self._copy, tip="The same as !week says in Discord")
         lay.addLayout(row(self.when, None, self.older, self.newer, self.take))
         inner = QWidget()
@@ -33,7 +34,9 @@ class WeekPanel(QWidget):
         line.setStretch(1, 1)
         top.lay.addLayout(line)
         self.rest = label("", "muted")
-        top.lay.addWidget(self.rest)
+        line = row(self.rest, self.by_itself, gap=12)
+        line.setStretch(0, 1)
+        top.lay.addLayout(line)
         body.addWidget(top)
         self.tiles = Tiles()
         body.addWidget(self.tiles)
@@ -65,6 +68,8 @@ class WeekPanel(QWidget):
     def _buttons(self) -> None:
         self.older.setEnabled(self.back < week.BACK)
         self.newer.setVisible(self.back > 0)
+        got = week.weekly(self.app.home)
+        self.by_itself.setText(f"Comes every {week.TIMES[got]}" if got else "Get it every week…")
         self.take.setEnabled(self.week is not None)
 
     def go(self, by: int) -> None:

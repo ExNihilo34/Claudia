@@ -49,7 +49,7 @@ from typing import Any
 from claudia import aftercare
 from claudia import agent_schedule as S
 from claudia import changes as changes_mod
-from claudia import fleet, month, outages, uptime
+from claudia import fleet, month, outages, uptime, week
 
 log = logging.getLogger(__name__)
 
@@ -202,6 +202,16 @@ class FleetWatch:
             if not told and self.record.tell(name, n.key, now):
                 say(f"🟡 {name} {n.text}." + (f" {n.hint}" if n.hint else "") + " !month shows the days.", f"habit-{name}-{n.key}")
 
+    def _week(self, ctx: Any, home: Path, now: datetime, say: Any) -> None:
+        """4.71.0: the week in one message, at the time the owner chose. Off until then."""
+        key = week.due(home, now)
+        if not key or ("Claudia", key) in self.record.told:
+            return
+        from .commands import _cmd_week
+        text = _cmd_week(ctx, "")                           # first made, then ticked off: a week that cannot be read is tried again
+        if self.record.tell("Claudia", key, now):
+            say(text, key)
+
     def tick(self, ctx: Any, now: datetime) -> list[str]:
         """One pass. Returns the messages it posted (also sent through ctx.say)."""
         said: list[str] = []
@@ -287,6 +297,10 @@ class FleetWatch:
                 self._habits(agents, home, now, say)
             except Exception:  # noqa: BLE001
                 log.exception("the look at the month failed")
+            try:
+                self._week(ctx, home, now, say)
+            except Exception:  # noqa: BLE001
+                log.exception("the weekly message failed")
             try:
                 all_changes = changes_mod.collect(agents, home.parent, home,
                                                   backups_dir=getattr(ctx.settings, "backups_dir", None))

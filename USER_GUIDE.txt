@@ -1,4 +1,4 @@
-CLAUDIA 4.70.0 - USER GUIDE (plain language)
+CLAUDIA 4.71.0 - USER GUIDE (plain language)
 ===========================================
 
 NOTE FOR THIS PUBLIC COPY
@@ -89,6 +89,10 @@ THE SMALL WINDOW (new in 4.58.0)
   Ctrl+M, or "Small window" on the Fleet page: every agent at a glance, on top of whatever you work in. "As a strip" lays it
   along the edge of a wide screen. Drag it anywhere; it stays there and is back the next time. A click on an agent opens it.
   Type a question into it and press Enter: the answer comes up right there (new in 4.64.0). Esc clears it.
+
+THE WEEK COMES TO YOU (new in 4.71.0)
+  Settings, "The week in one message": Sunday at 6 PM, Monday at 8 AM, Friday at 5 PM or Saturday at 9 AM. She then sends the page
+  "The week" to #claudia by herself, once a week. Off until you choose. If the PC was off at that time, it comes up to 36 hours later.
 
 WHERE A BUILD'S MONEY AND TIME WENT (new in 4.70.0)
   Builder, "Builds": each build shows its steps in plain words, with what each cost and how long it took, and under them what the
