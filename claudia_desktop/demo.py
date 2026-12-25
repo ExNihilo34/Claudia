@@ -191,7 +191,7 @@ def _daily_log(name: str, until: datetime) -> str:
     lines = []
     for i in range(40):
         when = until - timedelta(minutes=10 * (39 - i))
-        bad = name == "NineS" and i == 33
+        bad = name == "NineS" and i == 37
         lines.append(f"{when:%Y-%m-%d %H:%M:%S} {'ERROR' if bad else 'INFO'} {name.lower()}.main: "
                      + ("map server did not answer in 10 s; used the saved map" if bad else _WORK[name][i % 4]))
     return "\n".join(lines) + "\n"
@@ -266,7 +266,11 @@ def build(root: Path, now: datetime | None = None) -> Path:
         {"ts": (now - timedelta(hours=4 * i + 1)).timestamp(), "metric": "reply_seconds",
          "seconds": round((3.2 if i < 66 else 5.6) + (i * 7 % 11) / 5 + (i * i % 13) / 9 + (7.5 if i in (52, 53, 54) else 0), 1)}) for i in range(108)))
     _w(root / "NineS" / "logs" / "nines.log.1", "\n".join(
-        f"{local - timedelta(hours=4 * i + 1, minutes=1):%Y-%m-%d %H:%M:%S},000 WARNING nines.maps: ReadTimeout from the map server" for i in (54, 53, 52)) + "\n")
+        f"{local - timedelta(hours=4 * i + 1, minutes=1):%Y-%m-%d %H:%M:%S},000 WARNING nines.maps: ReadTimeout from the map server" for i in (54, 53, 52)) + "\n"
+        # the two earlier outages of the week end the same way
+        + "".join(f"{local - gone - timedelta(minutes=m):%Y-%m-%d %H:%M:%S},000 {line}\n" for gone in (timedelta(days=5, hours=12), timedelta(days=2, hours=5)) for m, line in (
+            (14, "INFO nines.main: answered a question about the museum"), (9, "INFO nines.main: loading the day map"),
+            (7, "ERROR nines.main: map server did not answer in 10 s; used the saved map"), (6, "INFO nines.main: reading the saved map"))))
     _w(root / "Key" / "logs" / "metrics.jsonl", "\n".join(json.dumps(
         {"ts": (now - timedelta(hours=8 * i + 2)).timestamp(), "metric": "repeat_suggestions", "value": (i * 5 % 4 if i < 9 else 1 + i * 7 % 5)}) for i in range(30)))
     for name, (h, _, _, age) in AGENTS.items():

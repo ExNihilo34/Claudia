@@ -2,6 +2,11 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 14: 4.13.0, what came before an outage (2026-12-24)
+
+**Improvement.** Before, finding out why an agent stopped meant reading its log by hand. **Design.** One dialog from the
+strip to a written request. **Checks (PASS).** tests/unit/test_v4130_outages.py, tests/desktop/test_outages_sheet.py.
+
 ## Run 13: 4.12.0, what the builds cost (2026-12-24)
 
 **Improvement.** A model adopted by self-improvement was lost in every build with a provider mode (reproduced before the

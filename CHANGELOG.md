@@ -1,5 +1,16 @@
 # Claudia changelog (code folder)
 
+- v4.13.0-public.1 | 2026-12-24 | When an agent went down, Claudia says what came before it. Package version: 4.13.0.
+  - "What happened?" on the Fleet page lists every outage of the last 7 days with a suspect: other agents that went down
+    at the same moment (then it was the PC), a version switched on the day before, the last problem in the log, or a
+    log that simply stops. The log lines just before are one click away, with keys hidden.
+  - She notices when several outages look alike: the same problem each time, or the same time of day.
+  - "Request a fix…" opens a change request that already says all this, for you to read and change first.
+  - The red message in Discord names the last problem in the log. "!fleet <agent>" and her answers name the last outage.
+  - An agent that went down three times in a week is on the "Needs you" list, even when it runs again.
+  - Everything is worked out from files on this computer. No AI model is asked, so it costs nothing.
+  - claudia/outages.py, tests/unit/test_v4130_outages.py, tests/desktop/test_outages_sheet.py.
+
 - v4.12.0-public.1 | 2026-12-24 | What the builds cost, step by step, and what the money bought. Package version: 4.12.0.
   - Spending has a new part: how many finished versions the builds gave, what each cost, and what went into builds that
     are not finished. "!builds" says the same in one line.

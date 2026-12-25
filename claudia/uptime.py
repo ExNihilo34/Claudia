@@ -183,13 +183,17 @@ def last_down(got: list[Span]) -> Span | None:
 
 
 def add_rows(cards: list[dict], logs: Path, now: datetime) -> list[dict]:
-    """The same line for !fleet <agent> and for the answers."""
+    """The same lines for !fleet <agent> and for the answers."""
+    from . import outages
     try:
         got = recent(logs, now)
         for c in cards:
             text = words(got.get(c["name"], []))
             if text:
                 c["rows"].append((f"Last {DAYS} days", text))
+                last = outages.row(c, got)
+                if last:
+                    c["rows"].append(last)
     except Exception:  # noqa: BLE001 - an odd record must not cost the owner an answer
         log.exception("uptime: could not read the record")
     return cards

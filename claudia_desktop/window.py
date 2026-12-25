@@ -409,7 +409,7 @@ class Window(QMainWindow):
             self.toast(f"{title}: taken back. Nothing was sent.", "good")
             self.pages[self.current].show_snapshot(self.snap)
 
-    def request_change(self, agent: str = "") -> None:
+    def request_change(self, agent: str = "", text: str = "") -> None:
         if not self.snap.claudia.ready:
             self.toast(self.snap.claudia.reason, "warn")
             return
@@ -423,6 +423,7 @@ class Window(QMainWindow):
         what = QPlainTextEdit()
         what.setPlaceholderText("For example: send the daily summary at 7 PM instead of 9 PM")
         what.setAccessibleName("What should change")
+        what.setPlainText(text)
         what.setTabChangesFocus(True)
         what.setMinimumHeight(T.px(110))
         mode = QComboBox()

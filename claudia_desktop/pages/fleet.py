@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from claudia import uptime
+from claudia import outages, uptime
 
 from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line
 from ..theme import T
@@ -64,6 +65,8 @@ class FleetPage(Page):
         self.week_words = label("", "muted", select=True)
         for w in (self.week_head, self.week, self.week_words):
             self.main.addWidget(w)
+        self.why = button("What happened?", self.show_outages, "quiet", "The outages of the last 7 days, each with what came before it")
+        self.main.addWidget(self.why, 0, Qt.AlignmentFlag.AlignLeft)
         self.alerts = QVBoxLayout()
         self.alerts.setSpacing(T.px(6))
         self.main.addLayout(self.alerts)
@@ -180,6 +183,7 @@ class FleetPage(Page):
             text += f" {'Down since' if now else 'Last down'} {local(last.start)}."
         for w in (self.week_head, self.week, self.week_words):
             w.setVisible(bool(text))
+        self.why.setVisible(bool(text and last))
         if text:
             self.week.set(got, text)
             self.week_words.setText(text)
@@ -210,6 +214,51 @@ class FleetPage(Page):
         return out
 
     # ------------------------------------------------------------------ doing
+    def show_outages(self) -> None:
+        c = self.app.snap.card(self.agent)
+        if not c:
+            return
+        name, s = c["name"], self.app.snap
+        self.app.worker.run("outages:" + name, lambda: outages.look(name, s.uptime, {Path(c[k]) for k in ("home", "code") if c.get(k)}, s.changes),
+                            lambda found: self._outages(c, found), lambda e: self.app.toast(f"Could not read the logs: {e}", "bad"))
+
+    def _outages(self, c: dict, found: list) -> None:
+        name = c["name"]
+        if not found:
+            self.app.toast(f"{name} has no outage in the last 7 days.", "good")
+            return
+        ready = self.app.snap.claudia.ready
+        s = Sheet(self, f"{name}: {len(found)} outage{'' if len(found) == 1 else 's'} in 7 days", outages.pattern(found), "Request a fix…" if ready else "Open log", cancel="Close")
+        s.setMinimumWidth(T.px(560))
+        inner = QWidget()
+        lay = column(inner, 12)
+        for o in found:
+            box = Pane(6, 12)
+            box.lay.addWidget(label(f"{local(o.start, '%a %b %d, {time}')}, " + ("still down" if o.going else f"for {uptime.length_words(o.end - o.start)}"), "head"))
+            box.lay.addWidget(label(o.cause, select=True))
+            if o.lines:
+                text = QPlainTextEdit("\n".join(o.lines))
+                text.setReadOnly(True)
+                text.setFont(T.font(12, mono=True))
+                text.setAccessibleName("The log just before")
+                text.setTabChangesFocus(True)
+                text.setFixedHeight(T.px(170))
+                text.hide()
+                show = button("Show the log just before", kind="quiet")
+                show.clicked.connect(lambda _=False, t=text, b=show: (t.setVisible(t.isHidden()), b.setText("Show the log just before" if t.isHidden() else "Hide the log")))
+                box.lay.addWidget(show, 0, Qt.AlignmentFlag.AlignLeft)
+                box.lay.addWidget(text)
+            lay.addWidget(box)
+        lay.addStretch(1)
+        area = Scroll(inner)
+        area.setMinimumHeight(T.px(min(420, 130 * len(found) + 20)))
+        s.body.addWidget(area)
+        if s.exec():
+            if ready:
+                self.app.request_change(name, outages.fix_text(found))
+            else:
+                self.app.go("logs", name)
+
     def show_news(self) -> None:
         items = news(self.app.ui.get("seen"), self.app.snap)
         s = Sheet(self, "Since you last looked", news_line(items) + ".", "Got it", cancel="Close")

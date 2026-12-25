@@ -320,6 +320,9 @@ class Reader:
 
 
 # --------------------------------------------------------------------------------------- what needs the owner
+OFTEN = 3                  # this many outages in a week need a look, even when the agent runs again
+
+
 @dataclass(frozen=True)
 class Attention:
     kind: str              # agent | proposal | claudia | file
@@ -342,6 +345,9 @@ def attention(s: Snapshot) -> list[Attention]:
         for alert in c["alerts"]:
             urgent = c["tone"] == "bad"
             out.append(Attention("agent", c["name"], c["name"], alert, "bad" if urgent else "warn"))
+        falls = [x for x in s.uptime.get(c["name"], []) if x.kind == uptime.DOWN]
+        if len(falls) >= OFTEN and not c["alerts"]:
+            out.append(Attention("agent", c["name"], c["name"], f"Runs now, but went down {len(falls)} times in 7 days. Its page says what came before.", "warn"))
     words = {"awaiting_approval": ("Approve or reject", "accent"), "escalated": ("Build stopped, needs you", "bad"),
              "built": ("Ready to switch on", "accent")}
     for p in s.proposals:

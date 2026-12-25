@@ -48,7 +48,7 @@ from typing import Any
 
 from claudia import agent_schedule as S
 from claudia import changes as changes_mod
-from claudia import fleet, uptime
+from claudia import fleet, outages, uptime
 
 log = logging.getLogger(__name__)
 
@@ -163,7 +163,17 @@ class FleetWatch:
                 f"I only watch; open the {a.name} app (or its window) to check it.")
         if a.planned and a.window and a.plan.kind == "window":
             text += f" It should be on until {S.clock(a.window[1])}."
-        return text
+        return text + self._hint(a, now)
+
+    @staticmethod
+    def _hint(a: fleet.AgentLive, now: datetime) -> str:
+        """4.13.0: the last problem in its log, so the message already says where to look."""
+        since = a.heartbeat or now
+        try:
+            found = outages.look(a.name, {a.name: [uptime.Span(since, now, uptime.DOWN)]}, {a.home, a.code})
+        except Exception:  # noqa: BLE001 - the message matters more than the hint
+            return ""
+        return f"\nThe last problem in its log: {found[0].trouble}" if found and found[0].trouble else ""
 
     def tick(self, ctx: Any, now: datetime) -> list[str]:
         """One pass. Returns the messages it posted (also sent through ctx.say)."""

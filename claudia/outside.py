@@ -37,7 +37,7 @@ _TIME = re.compile(r"^\W{0,2}(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d)(?:[.,]\d+)?\s?(
 Reading = tuple[datetime, float]
 
 
-def _when(line: str) -> datetime | None:
+def when_of(line: str) -> datetime | None:
     m = _TIME.match(line)
     if not m:
         return None
@@ -48,6 +48,20 @@ def _when(line: str) -> datetime | None:
         return None
 
 
+def log_files(folders: list[Path], since: datetime) -> list[Path]:
+    """The logs in these folders that were written after `since`, newest first."""
+    files: dict[Path, float] = {}
+    for folder in folders:
+        for glob in LOGS:
+            for f in Path(folder).glob(glob):
+                try:
+                    if f.is_file() and f.stat().st_mtime >= since.timestamp():
+                        files[f.resolve()] = f.stat().st_mtime
+                except OSError:
+                    continue
+    return sorted(files, key=files.get, reverse=True)[:MAX_FILES]
+
+
 def failures(folders: list[Path], start: datetime, end: datetime, pattern: str = PATTERN) -> list[datetime]:
     """When the logs in these folders speak of an outside failure, oldest first. Read only."""
     from .telemetry import tail_lines
@@ -56,20 +70,11 @@ def failures(folders: list[Path], start: datetime, end: datetime, pattern: str =
     except re.error as exc:
         log.warning("outside: a pattern in agents.toml cannot be used (%s)", exc)
         return []
-    files: dict[Path, float] = {}
-    for folder in folders:
-        for glob in LOGS:
-            for f in Path(folder).glob(glob):
-                try:
-                    if f.is_file() and f.stat().st_mtime >= start.timestamp():
-                        files[f.resolve()] = f.stat().st_mtime
-                except OSError:
-                    continue
     out: set[datetime] = set()
-    for f in sorted(files, key=files.get, reverse=True)[:MAX_FILES]:
+    for f in log_files(folders, start):
         for line in tail_lines(f, 400_000, MAX_BYTES):
             if seek.search(line[:600]):
-                t = _when(line)
+                t = when_of(line)
                 if t is not None and start - WAS <= t <= end:
                     out.add(t)
     return sorted(out)
