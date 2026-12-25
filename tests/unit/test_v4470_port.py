@@ -33,6 +33,8 @@ def home(tmp_path):
 def oracle(address: str = "0.0.0.0", port: int = 0) -> socket.socket:
     """Another program that listens, as the owner's Oracle does on every address."""
     s = socket.socket()
+    if os.name != "nt":                                   # as servers do there; without it the system keeps the port for a minute after the end
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind((address, port))
     s.listen(8)
     threading.Thread(target=lambda: [None for _ in iter(lambda: _take(s), None)], daemon=True).start()
