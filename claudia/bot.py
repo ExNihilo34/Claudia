@@ -42,7 +42,6 @@ def _keep(coro: Any, name: str) -> Any:
     return task
 
 TICK_SECONDS = 60
-MEASURE_AFTER = timedelta(days=7)
 CUSTOM_ID_RE = re.compile(
     r"^claudia:(approve|deny|reject|edit|mode|mode_anthropic_only|mode_tri_provider):([A-Za-z0-9_\-]+)$")
 MODE_OPTIONS = (("Anthropic-only", "anthropic_only", "Claude models only (default)"),
@@ -123,12 +122,23 @@ def _card_owner(ctx: Context, cards: Any, message_id: int) -> str | None:
     return None
 
 
+def scribe_due(ctx: Context, now: datetime) -> bool:
+    """Once a day, at the hour in Settings (4.20.0: until then the hour had no effect; it was every 24 hours)."""
+    from .fleet import parse_ts
+    last = parse_ts((getattr(ctx.state, "data", {}).get("last_run") or {}).get("scribe"))
+    hour = getattr(getattr(ctx, "settings", None), "scribe_hour", None)
+    local = now.astimezone()
+    turn = local.replace(hour=6 if hour is None else int(hour), minute=0, second=0, microsecond=0)
+    return last is None or last < (turn if local >= turn else turn - timedelta(days=1))
+
+
 def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> None:
     """One pass of the background jobs (blocking; run in a worker thread)."""
     from .evolve import evolve_job
-    from .measure import early_due, early_look, measure
+    from .measure import early_due, early_look, measure, window
     from .scribe import run_scribe
     from .triage import promote_graduated, reminder_text, triage_pending
+    settings = getattr(ctx, "settings", None)
 
     try:                                   # 3.0.0: watching continues even when frozen or stopped
         from .watch import fleet_watch
@@ -138,12 +148,13 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
     if ctx.limits.stopped():
         return
     try:
-        for p in certification.expire_stale(ctx.store, now):
-            ctx.say(f"{p.id} expired: not certified within 48 h.")
+        wait = certification.hours(settings)
+        for p in certification.expire_stale(ctx.store, now, wait):
+            ctx.say(f"{p.id} expired: not certified within {wait:g} h.")
     except Exception:  # noqa: BLE001
         log.exception("certification expiry failed")
 
-    if messages is not None and ctx.state.due("scribe", now, 24):
+    if messages is not None and scribe_due(ctx, now):
         try:
             if _model_paused(ctx, "scribe"):
                 log.info("Scribe skipped this window: monthly model cap reached.")
@@ -152,7 +163,7 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
                 for p in written:
                     if certification.needs_certification(p, ctx.registry):
                         certification.request(p, ctx.registry, ctx.messenger, ctx.store,
-                                              channel_id=ctx.break_room_channel_id, now=now)
+                                              channel_id=ctx.break_room_channel_id, now=now, hours_left=wait)
             ctx.state.mark_run("scribe", now)
             ctx.state.save()
         except Exception:  # noqa: BLE001
@@ -166,12 +177,12 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
             except Exception:  # noqa: BLE001
                 log.exception("triage failed")
         try:
-            for p in promote_graduated(ctx.store, ctx.state, now):
+            for p in promote_graduated(ctx.store, ctx.state, now, float(getattr(settings, "graduation_veto_hours", None) or 24)):
                 ctx.say(f"{p.id} approved automatically (graduated Tier 1, no cross in 24 h).")
         except Exception:  # noqa: BLE001
             log.exception("graduation promotion failed")
 
-    if ctx.state.due("reminder", now, 24):
+    if ctx.state.due("reminder", now, float(getattr(settings, "reminder_hours", None) or 24)):
         try:
             text = reminder_text(ctx.store)
             if text:
@@ -193,7 +204,7 @@ def scheduler_tick(ctx: Context, messages: list[dict] | None, now: datetime) -> 
 
     for p in ctx.store.by_status("shipped"):
         when = _shipped_at(p)
-        if when and now - when >= MEASURE_AFTER and not getattr(p, "measurement", None):
+        if when and now - when >= window(settings) and not getattr(p, "measurement", None):
             try:
                 measure(p, ctx, now)
             except Exception:  # noqa: BLE001
@@ -258,7 +269,9 @@ def run_bot(ctx: Context) -> None:
     # 3.1.0: everything said in #claudia is also kept in logs/said.jsonl, so the Claudia app can show it.
     from . import inbox as _inbox
     home_dir = Path(ctx.settings.base_dir)
-    ctx.messenger = _inbox.Tee(messenger, home_dir, ctx.claudia_channel_id)
+    from . import quiet
+    hush = quiet.Quiet(messenger, home_dir, ctx.claudia_channel_id, ctx.guard)
+    ctx.messenger = _inbox.Tee(hush, home_dir, ctx.claudia_channel_id)
     messenger = ctx.messenger
     work_lock = asyncio.Lock()
     allowed = {ctx.claudia_channel_id, ctx.break_room_channel_id}
@@ -267,7 +280,8 @@ def run_bot(ctx: Context) -> None:
         async with work_lock:
             return await asyncio.to_thread(fn, *args)
 
-    async def fetch_break_room(hours: float = 24) -> list[dict] | None:
+    async def fetch_break_room() -> list[dict] | None:
+        hours = float(getattr(ctx.settings, "scribe_window_hours", None) or 24)
         channel = client.get_channel(ctx.break_room_channel_id) if ctx.break_room_channel_id else None
         if channel is None:
             return None
@@ -287,9 +301,10 @@ def run_bot(ctx: Context) -> None:
         while True:                          # 4.16.0: from the start, whether or not Discord can be reached
             try:
                 line.look()
+                hush.tick()
                 now = ctx.now()
                 await run_blocking(recovery.tick, ctx, now)
-                msgs = await fetch_break_room() if ctx.state.due("scribe", now, 24) else []
+                msgs = await fetch_break_room() if scribe_due(ctx, now) else []
                 await run_blocking(scheduler_tick, ctx, msgs, now)
             except Exception:  # noqa: BLE001
                 log.exception("scheduler tick failed")

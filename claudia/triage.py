@@ -373,8 +373,9 @@ def _awaiting_since(p: Proposal, pending: dict | None) -> datetime | None:
     return parse_ts(p.created_at)
 
 
-def promote_graduated(store: Any, state: Any, now: datetime) -> list[Proposal]:
-    """Approve graduated Tier 1 proposals the owner has not denied within 24 h."""
+def promote_graduated(store: Any, state: Any, now: datetime, veto_hours: float = 24.0) -> list[Proposal]:
+    """Approve graduated Tier 1 proposals the owner has not denied within 24 h, or longer when the settings say so."""
+    wait = max(GRADUATED_WAIT, timedelta(hours=float(veto_hours)))
     pending = _pending_map(state)
     promoted: list[Proposal] = []
     waiting = store.by_status("awaiting_approval")
@@ -386,7 +387,7 @@ def promote_graduated(store: Any, state: Any, now: datetime) -> list[Proposal]:
         if since is None:
             continue
         try:
-            due = now - since >= GRADUATED_WAIT
+            due = now - since >= wait
         except TypeError:
             continue
         if due:

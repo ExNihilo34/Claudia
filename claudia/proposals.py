@@ -293,7 +293,7 @@ class ProposalStore:
         norm = normalise_change(change)
         if not norm:
             return None
-        cutoff = (parse_ts(now) or utcnow()) - timedelta(days=DEDUP_DAYS)
+        cutoff = (parse_ts(now) or utcnow()) - timedelta(days=getattr(self, "dedup_days", None) or DEDUP_DAYS)
         for p in self.all():
             if exclude_id and p.id == exclude_id:
                 continue

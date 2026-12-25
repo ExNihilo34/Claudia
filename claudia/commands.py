@@ -148,9 +148,12 @@ def build_context(settings: Any = None) -> Context:
     ledger = UsageLedger(Path(settings.logs_dir) / "usage.jsonl", writer(model),
                          monthly_cap=float(getattr(settings, "monthly_model_cap_usd", getattr(settings, "monthly_model_cap", 10.0))),
                          guard=guard, **({"model": model} if model else {}), **prices)
+    store = ProposalStore(settings.queue_dir, guard=guard)
+    store.dedup_days = getattr(settings, "dedup_days", None)                  # 4.20.0: both had no effect until then
+    state.graduation_threshold = getattr(settings, "graduation_threshold", None)
     return Context(
         settings=settings, registry=registry,
-        store=ProposalStore(settings.queue_dir, guard=guard), state=state,
+        store=store, state=state,
         limits=Limits.from_settings(settings, state), guard=guard, ledger=ledger,
         proc=ProcessControl(), claudia_channel_id=_env_int("CLAUDIA_CHANNEL_ID"),
         break_room_channel_id=_env_int("BREAK_ROOM_CHANNEL_ID"), config_dir=base / "config",
@@ -512,7 +515,7 @@ def find_release(entry: Any, proposal: Any) -> Path:
 
 
 def _cmd_deploy(ctx: Context, args: str) -> str:
-    from .deployer import deploy
+    from .deployer import _minutes, deploy, patience
     p = _load(ctx, args.strip())
     if p.status not in ("approved", "escalated", "built"):
         raise ValueError(f"{p.id} is '{p.status}'; only an approved, built or escalated proposal can be deployed")
@@ -532,7 +535,7 @@ def _cmd_deploy(ctx: Context, args: str) -> str:
 
     ctx.spawn(job, f"deploy-{p.id}")
     return (f"Deploying {entry.name} from {folder.name} for {p.id}: backup, switch, restart, then I wait for the "
-            f"heartbeat (up to 15 minutes) and roll back if it does not come.{_dry_tag(ctx)}")
+            f"heartbeat (up to {_minutes(patience(ctx.settings))}) and roll back if it does not come.{_dry_tag(ctx)}")
 
 
 def _cmd_rollback(ctx: Context, args: str) -> str:
@@ -572,17 +575,21 @@ def _cmd_rollback(ctx: Context, args: str) -> str:
 
 
 def _cmd_measure(ctx: Context, args: str) -> str:
-    from .measure import EARLY_AFTER, WINDOW, _deployed_at, early_look, measure
+    from .measure import EARLY_AFTER, _counted, _deployed_at, early_look, measure, window
+    span = window(ctx.settings)
     p = _load(ctx, args.strip())
     since = _deployed_at(p, ctx) if p.status == "shipped" else None
-    if since is not None and ctx.now() < since + WINDOW:            # 4.4.0: looking early no longer closes the measurement
-        final = f"The 7-day result comes on {(since + WINDOW).astimezone():%B %d}."
+    if since is not None and ctx.now() < since + span:            # 4.4.0: looking early no longer closes the measurement
+        final = f"The {span.days}-day result comes on {(since + span).astimezone():%B %d}."
         if ctx.now() < since + EARLY_AFTER:
             return f"{p.id}: too early to say anything; the first look is after {EARLY_AFTER.days} days. {final}"
         seen = early_look(p, ctx, ctx.now())
+        counted = _counted(p, ctx.registry.get(p.target_agent), ctx, since, ctx.now())
+        if counted:
+            return f"{p.id} so far: {counted['reason']} {final}"
         if seen is None:
             return f"{p.id}: {p.target_agent} does not log '{p.metric}', so there is nothing to compare."
-        return (f"{p.id} so far (day {seen['day']} of 7): {seen['verdict']}. Typical value before {seen['before']}, after {seen['after']} "
+        return (f"{p.id} so far (day {seen['day']} of {span.days}): {seen['verdict']}. Typical value before {seen['before']}, after {seen['after']} "
                 f"({seen['n_before']} readings before, {seen['n_after']} after). {seen['reason'][:1].upper()}{seen['reason'][1:]} {final}")
     result = measure(p, ctx, ctx.now())
     verdict = result.get("verdict") or result.get("result") or "done"
@@ -919,6 +926,13 @@ def _button_action(value: bool | str) -> str | None:
 
 
 def handle_button(proposal_id: str, approve: bool | str, user_id: Any, ctx: Context) -> str:
+    if auth.is_owner(user_id):
+        from . import quiet
+        quiet.heard_owner()
+    return _handle_button(proposal_id, approve, user_id, ctx)
+
+
+def _handle_button(proposal_id: str, approve: bool | str, user_id: Any, ctx: Context) -> str:
     """A card control: approve/reject (bool or name), 'edit', or a provider mode from the selector."""
     action = _button_action(approve)
     if action is None:

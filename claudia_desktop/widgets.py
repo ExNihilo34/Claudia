@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, QPointF, QRect, QRectF, QSize, Qt, Signal
@@ -830,6 +830,70 @@ class Strip(QWidget):
                 p.drawText(QPointF(x, self.height() - fm.descent()), name)
                 free = x + fm.horizontalAdvance(name) + T.px(10)
             day += timedelta(days=1)
+
+
+class DayBar(QWidget):
+    """One day from midnight to midnight: the quiet hours, when the break room is read, and now."""
+
+    def __init__(self):
+        super().__init__()
+        self.start, self.end, self.read = None, 7, 6
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFixedHeight(T.px(40) + 2 * QFontMetrics(T.font(12)).height())
+
+    @staticmethod
+    def clock(h: int) -> str:
+        return f"{h % 24 % 12 or 12} {'AM' if h % 24 < 12 else 'PM'}"
+
+    def words(self) -> str:
+        if self.start is None or self.start == self.end:
+            return "Never quiet"
+        n = (self.end - self.start) % 24
+        return f"Quiet from {self.clock(self.start)} to {self.clock(self.end)}, {n} hour{'s' if n != 1 else ''}"
+
+    def set(self, start: int | None, end: int, read: int) -> None:
+        self.start, self.end, self.read = start, end, read
+        self.setAccessibleName(f"The day: {self.words()}. She reads the break room at {self.clock(read)}.")
+        self.setToolTip(self.words())
+        self.update()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        f = T.font(12)
+        fm = QFontMetrics(f)
+        p.setFont(f)
+        w, top, tall, r = self.width() - 2, fm.height() + T.px(6), T.px(16), T.px(5)
+        at = lambda h: 1 + w * h / 24  # noqa: E731
+        p.setPen(QPen(T.colour("control"), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(QRectF(1, top, w, tall), r, r)
+        if self.start is not None and self.start != self.end:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(T.colour("accent"))
+            for a, b in ([(self.start, self.end)] if self.start < self.end else [(self.start, 24), (0, self.end)]):
+                if b > a:
+                    p.drawRoundedRect(QRectF(at(a), top, at(b) - at(a), tall), r, r)
+        now = datetime.now()
+        x = at(now.hour + now.minute / 60)
+        p.setPen(QPen(T.colour("text"), max(2, T.px(2))))
+        p.drawLine(QPointF(x, top - T.px(4)), QPointF(x, top + tall + T.px(4)))
+        p.setPen(T.colour("text"))
+        say = self.words()
+        p.drawText(QPointF(1, fm.ascent()), say)
+        note = f"Now, {now:%I:%M %p}".replace(", 0", ", ")
+        wide = fm.horizontalAdvance(note)
+        nx = min(max(1.0, x - wide / 2), self.width() - wide)
+        if nx > fm.horizontalAdvance(say) + T.px(14):
+            p.setPen(T.colour("muted"))
+            p.drawText(QPointF(nx, fm.ascent()), note)
+        p.setPen(T.colour("muted"))
+        base = top + tall + T.px(8) + fm.ascent()
+        for h in (0, 6, 12, 18, 24):
+            name = self.clock(h)
+            wide = fm.horizontalAdvance(name)
+            p.drawText(QPointF(min(max(1.0, at(h) - wide / 2), self.width() - wide), base), name)
+        p.end()
 
 
 class Tiles(QWidget):

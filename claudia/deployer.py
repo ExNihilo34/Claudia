@@ -24,6 +24,27 @@ log = logging.getLogger(__name__)
 HEARTBEAT_WINDOW = timedelta(minutes=15)
 POLL_SECONDS = 10.0
 KEEP_BACKUPS = 10
+
+
+def _minutes(d: timedelta) -> str:
+    s = round(d.total_seconds())
+    return f"{s // 60} minutes" if s >= 120 else f"{s} seconds"
+
+
+def patience(settings: Any = None) -> timedelta:
+    """How long a new version has to give a sign of life: [deploy] heartbeat_timeout_s (4.20.0: until then it had no effect)."""
+    try:
+        return timedelta(seconds=min(900.0, max(10.0, float(settings.heartbeat_timeout_s))))
+    except (AttributeError, TypeError, ValueError):
+        return HEARTBEAT_WINDOW
+
+
+def keep(settings: Any = None) -> int:
+    """How many backups stay for each agent: [deploy] backups_keep."""
+    try:
+        return min(100, max(1, int(settings.backups_keep)))
+    except (AttributeError, TypeError, ValueError):
+        return KEEP_BACKUPS
 BACKTEST_TIMEOUT = 1800.0
 ALWAYS_GATED = frozenset({"zapp"})     # cannot be lowered from Discord or config
 _SEMVER_RE = re.compile(r"(\d+\.\d+\.\d+)")
@@ -365,7 +386,7 @@ class _Ops:
             self.guard.write_text(path, str(target) + "\n")
 
     def wait_heartbeat(self, since: datetime) -> datetime | None:
-        deadline = since + HEARTBEAT_WINDOW
+        deadline = since + patience(self.settings)
         while True:
             beat = heartbeat_time(self.entry.health_file())
             if beat is not None and beat > _utc(since):
@@ -467,7 +488,7 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
         result.events.append(f"backup {zip_path.name}")
         if bdir.is_dir():
             zips = sorted(bdir.glob("*.zip"), key=lambda p: (p.stat().st_mtime, p.name), reverse=True)
-            for old in zips[KEEP_BACKUPS:]:
+            for old in zips[keep(ops.settings):]:
                 ops.guard.unlink(old)
 
         # 2. repoint CURRENT and restart
@@ -499,7 +520,7 @@ def deploy(agent: str, version_folder: Path, registry: Any, *, guard: Any = None
             beat = None
         if beat is None:
             why = (f"restart failed: {restart_error}" if restart_error
-                   else "no heartbeat within 15 minutes")
+                   else f"no heartbeat within {_minutes(patience(ops.settings))}")
             ops.restore(result, previous, why, proposal)
             record["rolled_back"] = True
             ops.save_history(hist_path, hist)

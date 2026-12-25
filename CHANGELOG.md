@@ -1,5 +1,18 @@
 # Claudia changelog (code folder)
 
+- v4.20.0-public.1 | 2026-12-24 | Quiet hours, and settings that do what they say. Package version: 4.20.0.
+  - Settings has "Quiet hours", drawn on a bar of the day. Between them Claudia collects her news and posts one message
+    in the morning, with the time beside each line. An agent with real money going down or stopping, and a switch that
+    went wrong, are said at once. If you write to her at night she answers, and for half an hour everything comes
+    directly. The window shows everything live. Off until you choose an hour. What is held survives a restart.
+  - Six settings had no effect: the hour the break room is read, the hours between reminders, the days before a change
+    is measured, the hours the other agents have to answer, the seconds to wait after switching on, and the backups kept
+    per agent. They were saved and then never read. Now they do what they say. With the values as shipped, only the hour
+    is different: the break room is read at 6 AM, not 24 hours after the last time.
+  - The same goes for the look-back of the break room, the days a repeated idea counts as the same, and the two values
+    for building without asking, which can only make that stricter.
+  - claudia/quiet.py, tests/unit/test_v4200_quiet_and_settings.py, tests/desktop/test_quiet_shown.py.
+
 - v4.19.0-public.1 | 2026-12-24 | A restart in the middle of a build leaves nothing hanging. Package version: 4.19.0.
   - When the computer or Claudia restarted during a build, the proposal said "Building" for ever: it could not be
     resumed, and what it had cost was missing from the week's budget. Now she looks at the build's own folder when she

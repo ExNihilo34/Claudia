@@ -36,7 +36,7 @@ def health(s: Snapshot) -> dict[str, tuple[str, str]]:
         part = s.month_usd / s.month_cap
         answers = (("bad", f"The {money(s.month_cap)} for this month are used up. Commands starting with ! still work.") if part >= 1 else
                    ("warn" if part >= .8 else "good", f"{money(s.month_usd)} of {money(s.month_cap)} used this month."))
-    return {"The agents": agents, "Her answers": answers, "Discord": ("warn", c.discord) if c.discord else ("good", "Connected.") if c.linked else ("muted", "She has not said yet.")}
+    return {"The agents": agents, "Her answers": answers, "Discord": ("warn", c.discord) if c.discord else ("good", f"Connected. {c.quiet}".strip()) if c.linked else ("muted", "She has not said yet.")}
 
 
 class ToolsPage(Page):

@@ -43,6 +43,7 @@ class Field:
 
 
 MODELS = (("anthropic_only", "Claude models only"), ("tri_provider", "Claude, OpenAI and Gemini"))
+HOURS = tuple((str(h), f"{h % 12 or 12} {'AM' if h < 12 else 'PM'}") for h in range(24))
 GROUPS: list[tuple[str, str, list[Field]]] = [
     ("Money limits", "The most Claudia may spend. Zero means nothing is allowed.", [
         Field("limits.job_cap_usd", "One build", "The most a single build may cost.", "float", 0, 1000, 8.0, "$"),
@@ -62,6 +63,11 @@ GROUPS: list[tuple[str, str, list[Field]]] = [
         Field("schedule.certification_hours", "Hours to wait for the other agents", "Then the proposal expires.", "float", 1, 720, 48.0),
         Field("deploy.heartbeat_timeout_s", "Seconds to wait after switching on", "No sign of life by then: Claudia goes back to the old version.", "float", 10, 900, 900.0),
         Field("deploy.backups_keep", "Backups kept per agent", "The oldest is removed when a newer one is made.", "int", 1, 100, 10),
+    ]),
+    ("Quiet hours", "At night Claudia collects her news for one message in the morning. An agent with real money going down, or a switch that went wrong, is said at once. "
+     "If you write to her, she answers. This window always shows everything.", [
+        Field("schedule.quiet_from", "Quiet from", "", "choice", default="", choices=(("", "Never quiet"), *HOURS)),
+        Field("schedule.quiet_to", "Until", "Then the message comes.", "choice", default="7", choices=HOURS),
     ]),
     ("Who writes Claudia's words", "Her answers, reading the break room, scoring ideas and the meeting room. The builder keeps its own models.", [
         Field("env:CLAUDIA_WRITER", "Written by", "Oracle is your own AI server: free, and private. If it does not answer, Claudia says so. She never uses a paid model instead.", "choice",
@@ -138,7 +144,7 @@ class SettingsFiles:
                 value = holder.get(name, f.default)
                 if where == "evolve.monthly_topup_allowance_usd" and "monthly_topup_allowance" in holder:
                     value = min(holder.get(name, 10000.0), holder["monthly_topup_allowance"])      # the one in force
-                out[where] = value
+                out[where] = str(value) if f.kind == "choice" else value
         return out
 
     def oracle(self) -> Any:

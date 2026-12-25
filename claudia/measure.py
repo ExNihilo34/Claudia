@@ -26,6 +26,23 @@ from claudia.proposals import parse_ts
 log = logging.getLogger(__name__)
 
 WINDOW = timedelta(days=7)
+
+
+def window(settings: Any = None, home: Path | None = None) -> timedelta:
+    """The days before and after a change that are compared: [schedule] measure_days (4.20.0: until then it had no effect)."""
+    days = getattr(settings, "measure_days", None)
+    if days is None and home is not None:
+        from .config import load_toml
+        try:
+            days = (load_toml(Path(home) / "config" / "claudia.toml").get("schedule") or {}).get("measure_days")
+        except Exception:  # noqa: BLE001 - a damaged settings file: the usual week
+            days = None
+    try:
+        return timedelta(days=min(90, max(1, int(days))))
+    except (TypeError, ValueError, OverflowError):
+        return WINDOW
+
+
 MIN_SAMPLES = 5          # readings needed before AND after; a source may set its own `min_samples`
 # 4.4.0: from the second full day on, a look a day. Looking often finds more by luck, so an early word needs twice the
 # readings and ten times the certainty. It only informs: the 7-day result still comes, and only that may revert anything.
@@ -295,7 +312,7 @@ def _deployed_at(p: Any, ctx: Any) -> datetime | None:
     return None
 
 
-def gather(p: Any, entry: Any, deployed: datetime, now: datetime) -> dict | None:
+def gather(p: Any, entry: Any, deployed: datetime, now: datetime, span: timedelta = WINDOW) -> dict | None:
     """The readings around one deploy, or None when the agent has no source for this metric. Read only."""
     source = pick_source(entry, p.metric)
     if source is None:
@@ -308,10 +325,10 @@ def gather(p: Any, entry: Any, deployed: datetime, now: datetime) -> dict | None
         need = int(source.get("min_samples", MIN_SAMPLES))
     except (TypeError, ValueError):
         need = MIN_SAMPLES
-    end = min(now, deployed + WINDOW) + timedelta(seconds=1)
-    got = outside.for_source(entry, source, _readings(rows, name, deployed - WINDOW, deployed), _readings(rows, name, deployed, end), deployed - WINDOW, end)
+    end = min(now, deployed + span) + timedelta(seconds=1)
+    got = outside.for_source(entry, source, _readings(rows, name, deployed - span, deployed), _readings(rows, name, deployed, end), deployed - span, end)
     return {"path": str(path), "lower_better": direction.startswith("low") or direction in ("down", "min", "decrease"),
-            "min_samples": need, "deployed": deployed, **got}
+            "min_samples": need, "deployed": deployed, "days": span.days, **got}
 
 
 def judge(got: dict, **kw: Any) -> dict:
@@ -332,7 +349,7 @@ def series(proposal: dict, home: Path, now: datetime) -> dict | None:
     since = parse_ts(row.get("deployed_at") or row.get("ts") or p.deployed_at)
     if since is None:
         return None
-    got = gather(p, Registry.load(Path(home) / "config" / "agents.toml").get(p.target_agent), _utc(since), _utc(now))
+    got = gather(p, Registry.load(Path(home) / "config" / "agents.toml").get(p.target_agent), _utc(since), _utc(now), window(home=home))
     return got if got and (got["before"] or got["after"]) else None
 
 
@@ -341,21 +358,22 @@ def early_look(p: Any, ctx: Any, now: datetime) -> dict | None:
     clearly making things worse. Never changes the proposal's status and never reverts anything."""
     now = _utc(now)
     deployed = _deployed_at(p, ctx)
-    if deployed is None or not deployed + EARLY_AFTER <= now < deployed + WINDOW:
+    span = window(getattr(ctx, "settings", None))
+    if deployed is None or not deployed + EARLY_AFTER <= now < deployed + span:
         return None
     entry = ctx.registry.get(p.target_agent)
-    got = gather(p, entry, deployed, now)
+    got = gather(p, entry, deployed, now, span)
     if got is None:
         return None
     seen = judge(got, min_samples=got["min_samples"] * EARLY_SAMPLES, alpha=EARLY_ALPHA)
     told = bool((p.early or {}).get("told"))
-    p.early = {"at": now.isoformat(), "day": (now - deployed).days, "told": told or seen["worse"],
+    p.early = {"at": now.isoformat(), "day": (now - deployed).days, "of": span.days, "told": told or seen["worse"],
                **{k: seen[k] for k in ("verdict", "worse", "before", "after", "n_before", "n_after", "p_value", "reason", "left_out")}}
     ctx.store.save(p)
     if seen["worse"] and not told:
         log.info("early look: %s is clearly worse after %d days", p.id, p.early["day"])
         if getattr(ctx, "messenger", None) is not None:
-            ctx.messenger.send(None, f"Early sign, day {p.early['day']} of 7: {p.id} ({entry.name}) makes '{p.metric}' worse "
+            ctx.messenger.send(None, f"Early sign, day {p.early['day']} of {span.days}: {p.id} ({entry.name}) makes '{p.metric}' worse "
                                f"({seen['before']} -> {seen['after']}; {seen['n_before']} readings before, {seen['n_after']} after). "
                                f"I changed nothing. Use !rollback {entry.name} if you do not want to wait for the full week.",
                                key=f"early:{p.id}")
@@ -373,7 +391,7 @@ def _counted(p: Any, entry: Any, ctx: Any, deployed: datetime, now: datetime) ->
     try:
         logs = Path(ctx.settings.base_dir) / "logs"
         old = str((deployer.find_deploy(deployer._history_path(getattr(ctx, "guard", None), ctx.settings), p.id) or {}).get("old_version") or "")
-        o = followup.look(p.change, entry.name, aftercare.folders_for(Path(entry.folder), Path(entry.current_folder()), old), logs, deployed, now)
+        o = followup.look(p.change, entry.name, aftercare.folders_for(Path(entry.folder), Path(entry.current_folder()), old), logs, deployed, now, window(ctx.settings))
     except (AttributeError, OSError, TypeError, ValueError):
         log.debug("could not count the problem again for %s", p.id, exc_info=True)
         return None
@@ -395,12 +413,13 @@ def measure(p: Any, ctx: Any, now: datetime) -> dict:
     if deployed is None:
         raise ValueError(f"No deploy time recorded for {p.id}.")
 
-    got = gather(p, entry, deployed, now)
+    span = window(getattr(ctx, "settings", None))
+    got = gather(p, entry, deployed, now, span)
     result: dict = {"measured_at": now.isoformat(), "deployed_at": deployed.isoformat(),
                     "metric": p.metric, "source": None, "before": None, "after": None,
                     "n_before": 0, "n_after": 0, "p_value": None, "method": "median + rank test",
                     "worse": False, "verdict": NOT_MEASURABLE, "reason": "",
-                    "complete_window": now >= deployed + WINDOW}
+                    "complete_window": now >= deployed + span}
     counted = _counted(p, entry, ctx, deployed, now)
     if counted is not None:
         result.update(counted)
@@ -422,7 +441,7 @@ def measure(p: Any, ctx: Any, now: datetime) -> dict:
     if state is not None and hasattr(state, "save"):
         state.save()
 
-    p.set_status("measured", f"7-day result: {result['verdict']}")
+    p.set_status("measured", f"{span.days}-day result: {result['verdict']}")
     if store is not None:
         store.save(p)
     counts = f"{result['n_before']} readings before, {result['n_after']} after"

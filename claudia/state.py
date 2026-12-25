@@ -135,7 +135,7 @@ class State:
         g = self.graduation(agent)
         if clean:
             g["count"] += 1
-            if g["count"] >= GRADUATION_THRESHOLD:
+            if g["count"] >= max(GRADUATION_THRESHOLD, int(getattr(self, "graduation_threshold", None) or 0)):      # stricter is possible, looser is not
                 g["graduated"] = True
         else:
             g = {"count": 0, "graduated": False}

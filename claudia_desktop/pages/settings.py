@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QGridLayout,
 from ..core import Snapshot
 from ..settings_files import FIELDS, GROUPS, Field, SettingsError, SettingsFiles
 from ..theme import SIZES, T
-from ..widgets import Banner, Pane, Scroll, Sheet, button, column, label, row, set_tone
+from ..widgets import Banner, DayBar, Pane, Scroll, Sheet, button, column, label, row, set_tone
 from . import Page
 
 
@@ -74,6 +74,9 @@ class SettingsPage(Page):
                 grid.addWidget(w, i, 1, Qt.AlignmentFlag.AlignVCenter)
                 self.inputs[f.where] = w
             p.lay.addLayout(grid)
+            if any(f.where == "schedule.quiet_from" for f in fields):
+                self.day = DayBar()
+                p.lay.addWidget(self.day)
             if any(f.env == "ORACLE_API_KEY" for f in fields):
                 self.try_it = button("Try Oracle", self._try_oracle, tip="Sends one tiny question, free")
                 self.tried = label("", "muted", select=True)
@@ -231,6 +234,8 @@ class SettingsPage(Page):
     def _touch(self, *_a) -> None:
         if self._loading or not hasattr(self, "bar"):
             return
+        start = self.inputs["schedule.quiet_from"].currentData()
+        self.day.set(int(start) if start else None, int(self.inputs["schedule.quiet_to"].currentData() or 7), int(self.inputs["schedule.scribe_hour"].value()))
         n = len(self.changes())
         self.bar.setVisible(bool(n))
         self.changed.setText(f"{n} change{'s' if n != 1 else ''} not saved yet")

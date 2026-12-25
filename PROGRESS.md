@@ -2,6 +2,11 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 21: 4.20.0, quiet hours, and settings that work (2026-12-24)
+
+**Defect.** Six fields in Settings were saved and never read. **Improvement.** Quiet hours. **Design.** A bar of the day
+under the two hours. **Checks (PASS).** tests/unit/test_v4200_quiet_and_settings.py, tests/desktop/test_quiet_shown.py.
+
 ## Run 20: 4.19.0, after a restart (2026-12-24)
 
 **Defect.** A proposal whose build was cut off by a restart stayed "Building" for ever and its cost never reached the

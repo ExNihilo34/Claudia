@@ -18,6 +18,14 @@ from .safety import redact
 log = logging.getLogger(__name__)
 
 EXPIRY = timedelta(hours=48)
+
+
+def hours(settings: Any = None) -> float:
+    """How long the other agents have to answer: [schedule] certification_hours (4.20.0: until then it had no effect)."""
+    try:
+        return min(720.0, max(1.0, float(settings.certification_hours)))
+    except (AttributeError, TypeError, ValueError):
+        return EXPIRY.total_seconds() / 3600
 ANSWER_RE = re.compile(r"\bcertif\w*\s+([A-Za-z0-9_.:-]+)\s*[:,-]?\s*(yes|no|y|n)\b", re.IGNORECASE)
 
 
@@ -71,6 +79,7 @@ def request(
     store: Any,
     channel_id: int | None = None,
     now: datetime | None = None,
+    hours_left: float = 48.0,
 ) -> None:
     """Mark the proposal awaiting_certification and ask the two uninvolved agents in #break-room."""
     now = now or utcnow()
@@ -97,7 +106,7 @@ def request(
     text = (
         f"Certification request {p.id}: {p.author} proposes for {p.target_agent}: "
         f"{_safe_for_discord(str(p.change))[:300]} (metric: {_safe_for_discord(str(p.metric))[:120]}). "
-        f"{' and '.join(mentions)}: please reply 'certify {p.id} yes' or 'certify {p.id} no' within 48 h."
+        f"{' and '.join(mentions)}: please reply 'certify {p.id} yes' or 'certify {p.id} no' within {hours_left:g} h."
     )
     if messenger is not None:
         messenger.send(channel_id, text, key=f"cert-{p.id}")
@@ -149,19 +158,19 @@ def _requested_at(p: Proposal) -> datetime | None:
     return parse_ts(p.created_at)
 
 
-def expire_stale(store: Any, now: datetime) -> list[Proposal]:
-    """Expire proposals that have waited for certification longer than 48 h."""
+def expire_stale(store: Any, now: datetime, wait: float = 48.0) -> list[Proposal]:
+    """Expire proposals that have waited longer for certification than they may."""
     expired: list[Proposal] = []
     for p in store.by_status("awaiting_certification"):
         since = _requested_at(p)
         if since is None:
             continue
         try:
-            stale = now - since >= EXPIRY
+            stale = now - since >= timedelta(hours=wait)
         except TypeError:
             continue
         if stale:
-            p.set_status("expired", "not certified within 48 h", now=now)
+            p.set_status("expired", f"not certified within {wait:g} h", now=now)
             store.save(p)
             expired.append(p)
     return expired

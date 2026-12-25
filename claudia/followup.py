@@ -43,12 +43,13 @@ class Outcome:
     after: int
     since: timedelta                     # how long the change has been live, at most a week
     chance: float                        # that nothing changed and this came by luck
+    days: int                            # how many days before the change were counted
     verdict: str                         # better | worse | no clear change | too early to say
 
     def words(self) -> str:
         what = "This problem came" if self.kind == "problem" else "It went down"
         n = lambda k: "not once" if not k else "once" if k == 1 else "twice" if k == 2 else f"{k} times"  # noqa: E731
-        text = f"{what} {n(self.before)} in the 7 days before the change and {n(self.after)} in the {uptime.length_words(self.since)} since. "
+        text = f"{what} {n(self.before)} in the {self.days} days before the change and {n(self.after)} in the {uptime.length_words(self.since)} since. "
         return text + {"better": "That is hardly chance: it helped." if self.after else "That is hardly chance: it stopped.",
                        "worse": "It comes more often than before.", "no clear change": "That can still be chance.",
                        "too early to say": "Too early to say whether it helped."}[self.verdict]
@@ -60,38 +61,38 @@ def chance(before: int, after: int, share: float) -> float:
     return sum(math.comb(n, k) * share ** k * (1 - share) ** (n - k) for k in range(after + 1)) if n else 1.0
 
 
-def judge(kind: str, before: int, after: int, was: timedelta, since: timedelta, live: timedelta) -> Outcome:
+def judge(kind: str, before: int, after: int, was: timedelta, since: timedelta, live: timedelta, window: timedelta = WINDOW) -> Outcome:
     share = since / (was + since) if was + since else 0.5
     less, more = chance(before, after, share), chance(after, before, 1 - share)
-    verdict = "better" if less < SURE else "worse" if more < SURE else "no clear change" if live >= WINDOW else "too early to say"
-    return Outcome(kind, before, after, min(live, WINDOW), min(less, more), verdict)
+    verdict = "better" if less < SURE else "worse" if more < SURE else "no clear change" if live >= window else "too early to say"
+    return Outcome(kind, before, after, min(live, window), min(less, more), window.days, verdict)
 
 
 def _ran(spans: list, start: datetime, end: datetime) -> timedelta:
     return sum((max(timedelta(), min(s.end, end) - max(s.start, start)) for s in spans if s.kind in (uptime.UP, uptime.DOWN)), timedelta())
 
 
-def look(text: str, agent: str, folders: Iterable[Path], logs: Path, deployed: datetime, now: datetime) -> Outcome | None:
+def look(text: str, agent: str, folders: Iterable[Path], logs: Path, deployed: datetime, now: datetime, window: timedelta = WINDOW) -> Outcome | None:
     """None when the request names no problem, or when the record does not reach back over the week before."""
     found = subject(text)
     if found is None or now <= deployed:
         return None
     kind, key = found
-    start, end = deployed - WINDOW, min(now, deployed + WINDOW)
+    start, end = deployed - window, min(now, deployed + window)
     spans = uptime.spans(logs, end, days=max(8, (end - start).days + 1)).get(agent) or []
     was, since = _ran(spans, start, deployed), _ran(spans, deployed, end)
     if kind == "outage":
-        if was < WINDOW / 2:
+        if was < window / 2:
             return None
         falls = [s.start for s in spans if s.kind == uptime.DOWN]
-        return judge(kind, sum(start < t <= deployed for t in falls), sum(deployed < t <= end for t in falls), was, since, now - deployed)
+        return judge(kind, sum(start < t <= deployed for t in falls), sum(deployed < t <= end for t in falls), was, since, now - deployed, window)
     rows = _read(folders, start)
     if not rows or rows[0][0] > deployed - timedelta(days=1):
         return None
-    if was < WINDOW / 2:                              # no record of when it ran: take the clock
-        was, since = WINDOW, end - deployed
+    if was < window / 2:                              # no record of when it ran: take the clock
+        was, since = window, end - deployed
     times = [t for t, _bad, words in problems.events(rows) if alike(problems.redact(words)[:300]) == key and t <= end]
-    return judge(kind, sum(t <= deployed for t in times), sum(t > deployed for t in times), was, since, now - deployed)
+    return judge(kind, sum(t <= deployed for t in times), sum(t > deployed for t in times), was, since, now - deployed, window)
 
 
 def live_since(p: dict) -> datetime | None:

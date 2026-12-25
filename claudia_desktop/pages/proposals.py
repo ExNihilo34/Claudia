@@ -231,7 +231,7 @@ class ProposalsPage(Page):
         self._work(p, st, run)
         early = p.get("early") if st == "shipped" and isinstance(p.get("early"), dict) else None
         if early and early.get("worse"):
-            self.notes.addWidget(Banner(f"Early sign, day {early.get('day')} of 7: this makes {_metric(p)} worse, typically {early.get('before')} before and "
+            self.notes.addWidget(Banner(f"Early sign, day {early.get('day')} of {early.get('of') or 7}: this makes {_metric(p)} worse, typically {early.get('before')} before and "
                                         f"{early.get('after')} after. Nothing was undone. You can go back now or wait for the full week.", "bad"))
         self._chart(p, st)
         if p.get("measure_note"):
@@ -286,6 +286,7 @@ class ProposalsPage(Page):
         """For a change that was asked for because of a problem: whether that problem still comes. Counted off the window's thread."""
         from claudia import aftercare, followup
         from claudia.fleet import utcnow
+        from claudia.measure import window
         pid, since = p["id"], followup.live_since(p) if st in ("shipped", "measured") else None
         card = self.app.snap.card(str(p.get("target_agent")))
         if since is None or card is None or not followup.subject(p.get("change")):
@@ -297,7 +298,7 @@ class ProposalsPage(Page):
         def make():
             home = Path(card["home"])
             old = next((str(d.get("old_version") or "") for d in self.app.snap.deploys if d.get("proposal_id") == pid), "")
-            return followup.look(p["change"], card["name"], aftercare.folders_for(home, Path(card.get("code") or home), old), self.app.home / "logs", since, utcnow())
+            return followup.look(p["change"], card["name"], aftercare.folders_for(home, Path(card.get("code") or home), old), self.app.home / "logs", since, utcnow(), window(home=self.app.home))
 
         def show(o) -> None:
             if self.pid == pid:
@@ -334,7 +335,7 @@ class ProposalsPage(Page):
                 self.chart.setProperty("pid", pid)
                 self.chart.set(got["before"], got["after"], got["deployed"], " s" if "second" in str(p.get("metric")) else "", got["left_before"] + got["left_after"])
                 early = p.get("early") if isinstance(p.get("early"), dict) else {}
-                end = local(got["deployed"] + timedelta(days=7), "%B %d")
+                end = local(got["deployed"] + timedelta(days=got["days"]), "%B %d")
                 self.chart_note.setText(f"{_metric(p).capitalize()}: {'lower' if got['lower_better'] else 'higher'} is better. "
                                         + ("Open circles do not count: the log shows an outside failure in those minutes. " if got["left_before"] or got["left_after"] else "")
                                         + ("" if st == "measured" else f"The result comes on {end}." + (f" So far: {early['verdict']}." if early.get("verdict") else "")))

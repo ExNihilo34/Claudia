@@ -82,6 +82,12 @@ def record(home: Path, who: str, text: str, *, via: str = "", kind: str = "messa
         text = redact(text)
     except Exception:  # noqa: BLE001 - the app may load this file on its own
         pass
+    if who == "owner":
+        try:
+            from . import quiet
+            quiet.heard_owner(now)
+        except ImportError:                 # the app may load this file on its own
+            pass
     row = {"ts": (now or _now()).isoformat(), "who": who, "via": via, "kind": kind, "text": str(text)}
     if req:
         row["req"] = req

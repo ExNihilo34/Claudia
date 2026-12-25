@@ -45,6 +45,7 @@ with private details removed. A public edition is named after the private versio
 | 4.17.0-public.1 | 2026-12-24 | The week on one page: who ran, what is new, what got better or worse, what it cost. | 11 new tests, among them: a problem counts as gone only while its agent still writes. |
 | 4.18.0-public.1 | 2026-12-24 | After a fix goes live its problem is counted again, so "did it work?" has an answer. | 15 new tests, among them: an agent that was switched off has not been cured. |
 | 4.19.0-public.1 | 2026-12-24 | Builds and switches that a restart cut off are settled at the next start, their cost counted. | 12 new tests for builds and switches that a restart cut off. |
+| 4.20.0-public.1 | 2026-12-24 | Quiet hours with one message in the morning; six settings that had no effect now work. | 21 new tests for quiet hours and for the settings that had no effect. |
 
 ## Next candidates (best first; re-ranked every week)
 

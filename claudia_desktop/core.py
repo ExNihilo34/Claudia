@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from claudia import aftercare, builds, changes, emergency, fleet, inbox, link, telemetry, uptime
+from claudia import aftercare, builds, changes, emergency, fleet, inbox, link, quiet, telemetry, uptime
 from claudia.fleet import parse_ts, read_json
 
 MIN_CLAUDIA = (3, 1, 0)            # the first Claudia that reads the inbox
@@ -93,6 +93,7 @@ class Claudia:
     rehearsal: bool = False
     age_s: float | None = None
     discord: str = ""          # why Discord is away; everything in the window works without it
+    quiet: str = ""            # "Quiet until 7 AM. 3 messages wait."
     linked: bool = False       # she wrote down that the line to Discord is up
 
 
@@ -117,7 +118,7 @@ def claudia_state(home: Path, now: datetime | None = None) -> Claudia:
         out.reason = f"The running Claudia is {out.version or 'an older version'}. These buttons need 3.1.0 or newer."
     else:
         out.ready, out.reason = True, "Claudia is running and listening."
-        out.discord, out.linked = link.read(home), link.connected(home)
+        out.discord, out.linked, out.quiet = link.read(home), link.connected(home), quiet.words(home, now)
     return out
 
 

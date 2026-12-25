@@ -67,6 +67,10 @@ certification_hours = 48
 graduation_threshold = 10
 # Hours the owner has to veto a graduated Tier 1 proposal before it goes ahead.
 graduation_veto_hours = 24
+# Quiet hours (PC local time, "0" to "23"): between them Claudia holds her news and posts one message at the end.
+# Blank quiet_from means never. What cannot wait (an agent with real money going down) is always said at once.
+quiet_from = ""
+quiet_to = "7"
 # Days after a deploy before the before/after measurement runs.
 measure_days = 7
 # Days within which a repeated proposal (same target and change) counts as a duplicate.

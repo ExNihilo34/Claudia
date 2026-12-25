@@ -291,6 +291,7 @@ UPDATE_SUMMARIES = {
     "4.17.0": "the week on one page, in the window and as !week",
     "4.18.0": "after a fix goes live, its problem is counted again",
     "4.19.0": "a restart during a build leaves nothing hanging",
+    "4.20.0": "quiet hours; six settings that had no effect now work",
 }
 
 
