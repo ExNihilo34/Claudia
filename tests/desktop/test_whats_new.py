@@ -67,6 +67,7 @@ def test_not_now_hides_the_banner_without_marking_it_seen(qapp, home):
 def _dialogs(monkeypatch):
     """Dialogs are really laid out, looked at, and closed."""
     from PySide6.QtWidgets import QApplication, QDialog
+    from claudia_desktop.tour_view import TourSheet
     from claudia_desktop.widgets import Fold
     seen = []
 
@@ -76,6 +77,10 @@ def _dialogs(monkeypatch):
         folds = self.findChildren(Fold)
         button_top = self.ok.mapTo(self, self.ok.rect().topLeft()).y()
         lowest = max(a.mapTo(self, a.rect().bottomLeft()).y() for a in self.findChildren(QAbstractScrollArea))
+        if isinstance(self, TourSheet):                    # 4.50.0: what is worth seeing comes first, the list one click behind
+            assert lowest <= button_top, "the welcome runs under the buttons at large text"
+            self._all()
+            return QDialog.DialogCode.Accepted
         seen.append(([f.title for f in folds], [f.arrow.isChecked() for f in folds], lowest <= button_top, self))
         folds[1].arrow.click()
         seen.append(folds[1].inside.isVisible())

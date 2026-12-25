@@ -347,6 +347,11 @@ class SettingsPage(Page):
     def open_item(self, key: str) -> None:
         if self.search.text():
             self.search.setText("")
+        field = self.inputs.get(key)                        # one setting: its group in view, and the cursor in it
+        if field is not None:
+            self.scroll.ensureWidgetVisible(field, 0, T.px(120))
+            field.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            return
         g = self.groups.get(key)
         if g:
             self.scroll.ensureWidgetVisible(g, 0, T.px(10))

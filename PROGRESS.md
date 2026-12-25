@@ -2,6 +2,13 @@
 
 Latest checkpoint first. Assignment `CLAUDIA-REBUILD-20261224-1806`.
 
+## Run 51: 4.50.0, a welcome after a big step up (2026-12-24)
+
+**Seen** by opening "What's new" as the owner will, coming from 3.4.1: 50 folded versions in a narrow sheet. **Design.** A sheet
+of nine cards with icons (claudia/highlights.py holds the words, claudia_desktop/tour_view.py draws them) in two columns, or one
+when the text is large; text buttons in line with the text everywhere. **Improvement.** Go to finds each setting and puts the
+cursor in it. **Checks (PASS).** 6 new tests; the banner, the sheet and where it leads looked at in dark 100 % and light 130 %.
+
 ## Run 50: 4.49.0, made for a wide screen (2026-12-24)
 
 **Seen** by looking at every page at 3440 x 1440: fields 1,500 pixels from their names, Settings three screens long with two thirds

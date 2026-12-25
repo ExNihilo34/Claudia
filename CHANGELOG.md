@@ -1,5 +1,14 @@
 # Claudia changelog (code folder)
 
+- v4.50.0-public.1 | 2026-12-24 | A welcome that is worth reading after a big step up. Package version: 4.50.0.
+  - After an update over many versions, "What's new" opened a list of fifty. Now it shows the nine things worth seeing
+    first, each in one sentence with a "Show me" that goes there. "Every version" still opens the full list.
+  - The same is there at any time: Ctrl+K, "What Claudia can do".
+  - Ctrl+K also finds every single setting. Type "quiet" or "limit" and you land in the right field.
+  - Text buttons such as "What happened?" and "All changes" now stand in line with the text above them.
+  - claudia/highlights.py, claudia_desktop/tour_view.py, claudia_desktop/pages/fleet.py, claudia_desktop/pages/settings.py,
+    claudia_desktop/window.py, claudia_desktop/theme.py, tests/desktop/test_tour.py, tests/desktop/test_whats_new.py.
+
 - v4.49.0-public.1 | 2026-12-24 | Made for a wide screen. Package version: 4.49.0.
   - On a wide screen the Settings page stands in three columns, so every setting is in view at once on a 3440 x 1440
     display. The fields used to stretch across the whole screen, far from their names. The Tools page does the same.

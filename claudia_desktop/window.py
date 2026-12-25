@@ -25,6 +25,7 @@ from .pages.proposals import ProposalsPage
 from .pages.settings import SettingsPage
 from .pages.spending import SpendingPage
 from .pages.tools import ToolsPage
+from .settings_files import GROUPS
 from .theme import T
 from .widgets import Item, LogoMark, NavButton, RowList, Sheet, Status, button, column, label, row
 from .tray import Tray
@@ -166,7 +167,10 @@ class Palette(QDialog):
                 Item("x5", "Light or dark", "This window", data=lambda: a.set_look(theme=("contrast_" if T.name.startswith("contrast") else "") + ("light" if T.is_dark else "dark"))),
                 Item("x10", "Normal contrast" if T.name.startswith("contrast") else "High contrast", "This window",
                      data=lambda: a.set_look(theme=T.name.removeprefix("contrast_") if T.name.startswith("contrast") else f"contrast_{T.name}")),
-                Item("x6", "Keyboard shortcuts", "Help", data=a.shortcuts)]
+                Item("x6", "Keyboard shortcuts", "Help", data=a.shortcuts),
+                Item("x11", "What Claudia can do", "Help", data=lambda: a.pages["fleet"].show_tour()),
+                Item("x12", "Connect an iPhone", "Settings", data=lambda: a.go("settings", "iPhone"))]
+        out += [Item("s" + f.where, f.label, f"Setting, {title}", data=lambda w=f.where: a.go("settings", w)) for title, _words, fields in GROUPS for f in fields]
         out += [Item("h" + c["name"], f"{c['name']} help file", "To give to Claude", data=lambda n=c["name"]: a.help_file(n)) for c in s.cards]
         out += [Item("l" + c["name"], f"{c['name']} log", "Logs", data=lambda n=c["name"]: a.go("logs", n)) for c in s.cards]
         out += [Item("q" + p["id"], f"{p.get('target_agent')}: {p.get('change')}", core.STATUS_WORDS.get(p.get("status"), ""), data=lambda i=p["id"]: a.go("proposals", i)) for p in s.proposals[:200]]

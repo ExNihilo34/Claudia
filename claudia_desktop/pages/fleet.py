@@ -9,10 +9,11 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout, QWidget
 
-from claudia import __version__, firststeps, outages, restarts, uptime, whatsnew
+from claudia import __version__, firststeps, highlights, outages, restarts, uptime, whatsnew
 
 from ..core import OWN_APP_ONLY, Snapshot, attention, clock, is_stopped, local, news, news_line, when
 from ..theme import T
+from ..tour_view import TourSheet
 from ..widgets import (Banner, Empty, Facts, Flow, Fold, Item, MasterDetail, Pane, RowList, Scroll, Sheet, Status, Strip, button, clear, column, confirm,
                        label, row, stacked)
 from . import Page
@@ -21,6 +22,7 @@ STATE_TONE = {"good": "good", "warn": "warn", "bad": "bad"}
 
 
 CHANGES = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
+MANY = 8                                                  # more versions than this are not a list to read
 
 
 class FirstSteps(QWidget):
@@ -188,7 +190,7 @@ class FleetPage(Page):
         fresh = whatsnew.since(CHANGES, self.counts_from)
         if fresh:
             more = f" That and {len(fresh) - 1} more since you last looked." if len(fresh) > 1 else ""
-            self.updated.show_text(f"Claudia is now {__version__}, with a window of her own. {len(fresh)} versions to look through." if seen is None else
+            self.updated.show_text(f"Claudia is now {__version__}, with a window of her own. See what is worth knowing first." if seen is None else
                                    f"Claudia is now {__version__}. {fresh[0].title}{more}")
         else:
             self.updated.hide()
@@ -395,7 +397,36 @@ class FleetPage(Page):
         self.show_snapshot(self.app.snap)
 
     def show_whats_new(self) -> None:
+        """A few versions as a list. After a big step up, first what is worth seeing: a long list is no welcome."""
         entries = whatsnew.since(CHANGES, self.counts_from or str(self.app.ui.get("version_seen") or "0.0.0"))
+        tour = highlights.since(self.counts_from)
+        if len(entries) > MANY and len(tour) > 2:
+            s = TourSheet(self, tour, len(entries))
+            s.exec()
+            if s.wants_all:
+                self._every_version(entries)
+            self._versions_seen()
+            self._tour_goes(s)
+        else:
+            self._every_version(entries)
+            self._versions_seen()
+
+    def show_tour(self) -> None:
+        """The same from "Go to", at any time."""
+        s = TourSheet(self, highlights.since(None))
+        s.exec()
+        if s.wants_all:
+            self._every_version(whatsnew.read(CHANGES))
+        self._tour_goes(s)
+
+    def _tour_goes(self, s: TourSheet) -> None:
+        h = s.gone_to
+        if h and h.page:
+            self.app.go(h.page, h.item)
+        elif h:
+            self.app.shortcuts()
+
+    def _every_version(self, entries: list) -> None:
         window = [e for e in entries if e.version == (4, 0, 0)]              # from 3.x: the window itself is the news to start with
         entries = window + [e for e in entries if e not in window]
         many = len(entries) > 3
@@ -411,6 +442,8 @@ class FleetPage(Page):
         scroll.setMinimumHeight(min(T.px(460), T.px(90) * max(1, len(entries)) + 40))
         s.body.addWidget(scroll)
         s.exec()
+
+    def _versions_seen(self) -> None:
         self.counts_from = __version__
         self.app.ui["version_seen"] = __version__
         self.app._remember()

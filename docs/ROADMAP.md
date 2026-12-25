@@ -75,6 +75,7 @@ with private details removed. A public edition is named after the private versio
 | 4.47.0-public.1 | 2026-12-24 | The line to the iPhone never shares a port with another program, and the window helps when the phone cannot get through. | 10 new: a port another program holds, a port a phone already knows, the narrow firewall rule, somebody at the door, and the sheet when nobody comes. |
 | 4.48.0-public.1 | 2026-12-24 | The conversation says in words what a button sent and what an answer is about. A number that is none is shown as unknown, wherever it comes from. | 23 new: every command a button can send has words, decisions name the agent and the change, NaN from an agent, half an emoji, missing limits, and the mark for the iPhone. |
 | 4.49.0-public.1 | 2026-12-24 | A wide screen is used: settings and tools in columns, a proposal beside its history, names near their values. | 13 new: how many columns fit, even columns in reading order, hidden panes, names near values at three widths, the two pages at 3440 and 1100 pixels, today and yesterday. |
+| 4.50.0-public.1 | 2026-12-24 | After a step over many versions, nine things worth seeing with a button to each, instead of a list of fifty. Ctrl+K finds single settings. | 6 new: every highlight leads to a page that exists, only what is new since then, the way to the full list, a few versions stay a list, and a setting found from Ctrl+K. |
 
 ## Next candidates (best first; re-ranked every week)
 

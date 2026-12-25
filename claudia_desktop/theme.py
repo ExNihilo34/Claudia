@@ -146,7 +146,7 @@ QPushButton:disabled {{ border-color: {c['muted']}; }}
 QPushButton[kind="quiet"]:disabled {{ text-decoration: none; }}
 QPushButton:focus, QPushButton[kind="stop"]:focus, QPushButton[kind="primary"]:focus, QPushButton[kind="quiet"]:focus {{ border: 3px solid {c['focus']}; }}
 QPushButton:focus, QPushButton[kind="stop"]:focus, QPushButton[kind="primary"]:focus {{ padding: {x(7) - 2}px {x(14) - 2}px; }}
-QPushButton[kind="quiet"]:focus {{ padding: {x(6) - 2}px {x(8) - 2}px; }}
+QPushButton[kind="quiet"]:focus {{ padding: {x(6) - 2}px {x(8) - 2}px {x(6) - 2}px {x(3) - 2}px; }}
 QTabBar::tab:selected {{ font-weight: 600; }}
 """
 
@@ -184,9 +184,9 @@ QPushButton[kind="danger"]:hover {{ background: {c['danger_fill']}; color: #ffff
 QPushButton[kind="danger"]:focus {{ border: 2px solid {c['focus']}; }}
 QPushButton[kind="stop"] {{ background: {c['danger_fill']}; color: #ffffff; border-color: {c['danger_fill']}; font-weight: 600; }}
 QPushButton[kind="stop"]:hover {{ border-color: {c['text']}; }} QPushButton[kind="stop"]:focus {{ border: 2px solid {c['focus']}; }}
-QPushButton[kind="quiet"] {{ background: transparent; border-color: transparent; color: {c['accent']}; padding: {x(6)}px {x(8)}px; text-align: left; }}
+QPushButton[kind="quiet"] {{ background: transparent; border-color: transparent; color: {c['accent']}; padding: {x(6)}px {x(8)}px {x(6)}px {x(3)}px; text-align: left; }}
 QPushButton[kind="quiet"]:hover {{ background: {c['surface2']}; }}
-QPushButton[kind="quiet"]:focus {{ border: 2px solid {c['focus']}; padding: {x(6) - 1}px {x(8) - 1}px; }}
+QPushButton[kind="quiet"]:focus {{ border: 2px solid {c['focus']}; padding: {x(6) - 1}px {x(8) - 1}px {x(6) - 1}px {x(3) - 1}px; }}
 QPushButton[kind="quiet"]:disabled {{ color: {c['muted']}; border-color: transparent; }}
 QPushButton[kind="chip"] {{ border-radius: {x(12)}px; padding: {x(4)}px {x(12)}px; background: transparent; }}
 QPushButton[kind="chip"]:checked {{ background: {c['select']}; border-color: {c['accent']}; color: {c['text']}; }}

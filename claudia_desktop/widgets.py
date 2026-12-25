@@ -702,6 +702,7 @@ class Sheet(QDialog):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setModal(True)
+        self.comfort = 500                                             # the width that reads well for what is inside
         self.lay = column(self, 12, 22)
         self.lay.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         self.lay.addWidget(label(title, "head"))
@@ -729,7 +730,7 @@ class Sheet(QDialog):
     def _fit(self) -> None:
         """As tall as the words need at a comfortable width, never larger than the screen or the window behind it."""
         room = self.screen().availableGeometry().size()
-        w = min(T.px(500), room.width() - 40)
+        w = min(T.px(self.comfort), room.width() - 40)
         need = self._need(w)
         for part in self.findChildren(QAbstractScrollArea):            # a small screen: what scrolls gives way, never the buttons
             spare = part.minimumHeight() - T.px(110)
